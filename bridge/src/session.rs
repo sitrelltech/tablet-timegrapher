@@ -44,6 +44,19 @@ const SPARK_S: f64 = 60.0;
 const ANCHOR_BEATS: usize = 16;
 /// Breaks said in the status line: the newest of them.
 const MAX_NOTICES: usize = 20;
+/// The strip's rows are set by the middle of the readings of this long
+/// before each beat, seconds ([`steady_aheads`]): long enough that a
+/// stretch of readings whose unlock was found in the wrong place (on a
+/// faint signal, twenty seconds of them and more) does not move the rows.
+const ROWS_OVER_S: f64 = 240.0;
+/// How much of what the readings have said of which side's unlock is the
+/// earlier is kept at each new reading ([`Session::note_sides`]): about a
+/// minute's worth, so a few readings that say the other do not turn the
+/// rows round.
+const SIDES_KEEP: f64 = 0.99;
+/// The most one reading counts for in that, ms of its unlock's lead: a
+/// reading far out says no more than a sure one.
+const SIDES_MOST_MS: f64 = 2.0;
 
 /// What the app asks of a session when it starts one.
 #[derive(Debug, Clone, Deserialize)]
@@ -236,6 +249,46 @@ fn ahead_at(readings: &[(f64, f64)], t: f64) -> f64 {
     }
 }
 
+/// For each of `readings` (a time and its [`unlock_ahead`], oldest first)
+/// from the one before `from` on: the middle of the readings of the
+/// `over_s` seconds up to it.
+///
+/// How far one side's unlock leads the other's belongs to the escapement:
+/// it is the same from beat to beat, and where the stud stands does not
+/// change it. A single reading of it is not so steady. The unlock is the
+/// faintest sound of a beat, and on a weak signal core finds it in a
+/// different place for seconds at a time (seen on a real watch at 8 times
+/// the noise: a 4 s reading's unlock beat error anywhere from -0.7 to
+/// 16 ms, around a middle of 1.1 that a bench timegrapher agreed with,
+/// while the drop's stayed within half a millisecond). Rows set by each
+/// reading wandered apart and together with it, which read as the watch
+/// going out of beat and back. Set by the middle of many readings, the
+/// rows stand as far apart as the watch has them and move only as its
+/// beats do: at once, when the stud is moved.
+fn steady_aheads(readings: &[(f64, f64)], from: f64, over_s: f64) -> Vec<(f64, f64)> {
+    let first = readings.partition_point(|r| r.0 < from).saturating_sub(1);
+    let mut near = Vec::new();
+    (first..readings.len())
+        .map(|i| {
+            let (t, _) = readings[i];
+            let oldest = readings.partition_point(|r| r.0 <= t - over_s);
+            near.clear();
+            near.extend(readings[oldest..=i].iter().map(|r| r.1));
+            let mid = near.len() / 2;
+            let (_, upper, _) = near.select_nth_unstable_by(mid, f64::total_cmp);
+            let upper = *upper;
+            let middle = if near.len() % 2 == 1 {
+                upper
+            } else {
+                // An even count's middle is half way between its two.
+                let lower = near[..mid].iter().copied().fold(f64::MIN, f64::max);
+                (lower + upper) / 2.0
+            };
+            (t, middle)
+        })
+        .collect()
+}
+
 impl TrendPoint {
     /// The reading `r` as the trend's point at `at` seconds.
     fn at(at: f64, r: &LiveReading) -> Self {
@@ -387,9 +440,12 @@ pub struct Session {
     strip_generation: u64,
     /// Which side's unlock comes the earlier before its beat: 1 the
     /// Tick's, -1 the Tock's, 0 until a reading says ([`tick_ahead`]).
-    /// Kept from the reading on the cards, and turned round when core
-    /// names the sides the other way.
+    /// Kept from what the readings on the cards have said ([`Self::sides`]),
+    /// and turned round when core names the sides the other way.
     tick_ahead: f64,
+    /// What the cards' readings have said of which side's unlock is the
+    /// earlier, the newer counting for more: over zero the Tick's.
+    sides: f64,
 
     trend: Vec<TrendPoint>,
     trend_step_s: f64,
@@ -597,6 +653,7 @@ impl Session {
             numbering: NumberingSeen::default(),
             strip_generation: 0,
             tick_ahead: 0.0,
+            sides: 0.0,
             trend: Vec::new(),
             trend_step_s: 1.0,
             trend_newest: None,
@@ -791,20 +848,28 @@ impl Session {
         if let (Some(was), Some(now)) = (was, now) {
             if (now - was).rem_euclid(2) == 1 {
                 self.tick_ahead = -self.tick_ahead;
+                self.sides = -self.sides;
             }
         }
     }
 
-    /// Which side's unlock comes the earlier, from the reading on the
-    /// cards. A reading with no unlock doesn't say, and the last that did
-    /// stands.
+    /// Which side's unlock comes the earlier, from the readings on the
+    /// cards: what most of the last minute's said, each counting by how
+    /// far apart it had the unlocks. One reading does not turn the rows
+    /// round: on a faint signal a reading's unlock is at times found in
+    /// the wrong place, and its beat error then has the other sign. A
+    /// reading with no unlock doesn't say, and what the others said stands.
     fn note_sides(&mut self) {
-        let says = self
-            .last
-            .as_ref()
-            .and_then(|r| tick_ahead(r.beat_error_unlock_ms, r.beat_error_ms));
-        if let Some(sign) = says {
-            self.tick_ahead = sign;
+        let Some(r) = self.last.as_ref() else {
+            return;
+        };
+        let says = tick_ahead(r.beat_error_unlock_ms, r.beat_error_ms)
+            .zip(unlock_ahead(r.beat_error_unlock_ms, r.beat_error_ms));
+        if let Some((sign, ahead)) = says {
+            self.sides = self.sides * SIDES_KEEP + sign * ahead.min(SIDES_MOST_MS);
+            if self.sides != 0.0 {
+                self.tick_ahead = self.sides.signum();
+            }
         }
     }
 
@@ -1408,7 +1473,9 @@ impl Session {
         let from = beats.partition_point(|b| b.time < t - span);
         let ahead = match rows {
             Rows::AtTheBeat => Vec::new(),
-            Rows::AtTheUnlock => self.unlock_aheads(),
+            Rows::AtTheUnlock => {
+                steady_aheads(&self.unlock_aheads(), t - span, ROWS_OVER_S)
+            }
         };
         let strip: Vec<[f64; 3]> = match (self.anchor, period) {
             (Some(anchor), Some(p)) => beats[from..]
@@ -2274,5 +2341,54 @@ mod tests {
         assert_eq!(ahead_at(&readings, 16.0), 0.5);
         assert_eq!(ahead_at(&readings, 99.0), 0.5);
         assert_eq!(ahead_at(&[], 5.0), 0.0);
+    }
+
+    /// A watch whose unlocks stand 1.1 ms apart, read each second on a
+    /// faint signal: one reading in four finds an unlock somewhere else,
+    /// for twenty seconds on end at one point. The rows stay where the
+    /// watch has them.
+    #[test]
+    fn readings_that_miss_the_unlock_do_not_move_the_rows() {
+        let wrong = [16.71, 9.12, 0.31, 5.81, 11.01, 0.18, 2.18, 0.35];
+        let readings: Vec<(f64, f64)> = (1..=300)
+            .map(|s| {
+                let lost = s % 4 == 0 || (160..180).contains(&s);
+                let ahead = if lost {
+                    wrong[s % wrong.len()]
+                } else {
+                    1.1 + 0.02 * ((s % 5) as f64 - 2.0)
+                };
+                (s as f64, ahead)
+            })
+            .collect();
+        let steady = steady_aheads(&readings, 0.0, ROWS_OVER_S);
+        assert_eq!(steady.len(), readings.len(), "one for each reading");
+        for (t, ahead) in &steady {
+            if *t >= 8.0 {
+                assert!((ahead - 1.1).abs() < 0.05, "{ahead} ms at {t} s");
+            }
+        }
+        // Only the readings a strip's beats can be nearest to are worked out.
+        let strip = steady_aheads(&readings, 270.0, ROWS_OVER_S);
+        assert_eq!(strip.first().map(|r| r.0), Some(269.0));
+        assert_eq!(strip.last(), steady.last());
+        // The first readings of a take are all there is to go by.
+        assert_eq!(
+            steady_aheads(&[(1.0, 0.4)], 0.0, ROWS_OVER_S),
+            vec![(1.0, 0.4)]
+        );
+        assert_eq!(
+            steady_aheads(&[(1.0, 0.4), (2.0, 0.6)], 0.0, ROWS_OVER_S)[1],
+            (2.0, 0.5)
+        );
+        assert!(steady_aheads(&[], 0.0, ROWS_OVER_S).is_empty());
+        // Readings older than the time it is taken over are let go.
+        let moved: Vec<(f64, f64)> = (1..=600)
+            .map(|s| (s as f64, if s <= 300 { 0.2 } else { 0.9 }))
+            .collect();
+        assert_eq!(
+            steady_aheads(&moved, 590.0, ROWS_OVER_S).last(),
+            Some(&(600.0, 0.9))
+        );
     }
 }
