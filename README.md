@@ -16,9 +16,13 @@ not an Open Timegrapher release: see [NOTICE.md](NOTICE.md).
 
 ![A test 24 hours after, set against the full-wind test](docs/screens/positions-24-hours.png)
 
-All three are the app on an emulator, hearing core's synthetic watch. In
-the third, the full-wind half is a results file written for the check and
-dated a day back: nothing here was a day old.
+![A real watch's recording played through the app](docs/screens/real-recording.png)
+
+All four are the app on an emulator. The first three hear core's synthetic
+watch; in the third, the full-wind half is a results file written for the
+check and dated a day back: nothing here was a day old. The fourth is a
+real watch: 80 s from Peter Hudson's public corpus of recordings
+(`peterhudson/timegrapher-corpus`, CC0), played with Play a File.
 
 ## How it is put together
 
@@ -160,6 +164,20 @@ What the tests hold the readings to:
 | A 24 hour half beside its full-wind test | core's `session::comparison` of the same figures | the same |
 | The strip's overlays | the trend's own readings, on core's round scales | the same |
 | The profile's sounds and dB scale | core's `tick_profiles` of the same sound | 0.05 ms; the dB as computed |
+| A real watch's recording, second by second | the trend `timegrapher analyze --trend` writes for the same file | on average 0.05 s/d and 0.8° apart; see below |
+
+The last row is not like the others, and was run once by hand (the
+recording, 80 s from Pete's corpus, is not in this repository). The app
+shows core's live read, as the desktop app does while it listens; the
+command line reads the whole file afterwards. On a synthetic watch the two
+agree to the last digit. On this real one they are two reads of a noisy
+sound: over the 67 seconds both read, the mean rate was 0.05 s/d apart and
+the mean amplitude 0.8°; second by second the median difference was
+0.07 s/d and 0.2°, and the largest 1.9 s/d and 10°. Beat error from the
+unlock, which is faint in this recording, differed most: 0.35 ms at the
+median. In the recording's last ten seconds core's live read found four
+breaks and began again, so the take ended with Finding the Beat on the
+cards where the command line still gives a figure.
 
 ## Trying it without a watch
 
@@ -190,11 +208,12 @@ Microphone.
 
 ## What has not been tried, and what is not built
 
-- **No physical tablet and no real watch yet.** Every check so far used
-  core's synthetic watch through the path a microphone takes, on an Android
-  16 tablet emulator, whose own microphone only proved that capture opens,
-  runs and keeps a take. The first run on a tablet with a watch on a
-  microphone is still to do.
+- **No physical tablet, and no watch on a microphone yet.** The automated
+  checks use core's synthetic watch through the path a microphone takes, on
+  an Android 16 tablet emulator, whose own microphone only proved that
+  capture opens, runs and keeps a take. One real watch's recording has been
+  played through the app with Play a File (above). The first run on a
+  tablet with a watch on a microphone is still to do.
 - Android mutes the microphone of an app that is not on screen, so a take
   only hears the watch while the app is in front. Keep the Screen On is on
   by default for that reason.
