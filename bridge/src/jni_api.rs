@@ -15,7 +15,7 @@ use jni::JNIEnv;
 use serde_json::Value;
 
 use crate::catalog;
-use crate::session::{Config, Session};
+use crate::session::{Config, Rows, Session};
 use crate::sources::{lock, Demo, Shared};
 
 type Handle = Arc<Shared>;
@@ -323,13 +323,19 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_snapsh
     _class: JClass<'l>,
     handle: jlong,
     strip_s: jdouble,
+    rows_at_unlock: jni::sys::jboolean,
 ) -> jstring {
     doc(&mut env, |_| {
         let s = unsafe { session(handle) }?;
         if let Some(why) = s.failed() {
             return Err(why);
         }
-        let mut snap = lock(&s.session).snapshot(strip_s);
+        let rows = if rows_at_unlock != 0 {
+            Rows::AtTheUnlock
+        } else {
+            Rows::AtTheBeat
+        };
+        let mut snap = lock(&s.session).snapshot_rows(strip_s, rows);
         if let Some(o) = snap.as_object_mut() {
             o.insert(
                 "source".into(),

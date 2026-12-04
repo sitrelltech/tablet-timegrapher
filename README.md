@@ -116,10 +116,14 @@ icon in the top row) shows its level and what Android opened.
   core's own caveats as chips.
 - **Paper Strip**, across or down, with the positions and their settling.
   Rate, Amplitude and Beat Error can be drawn over it as lines, each on its
-  own scale, and so can the Rate Line: all off to begin with. The paper runs under the newest beat, or with Keep the Paper
-  Still (Settings > Paper Strip) stays where it is while the trace is drawn
-  across it and starts again from the first edge, as on a bench
-  timegrapher:
+  own scale, and so can the Rate Line: all off to begin with. While
+  listening a pen draws each beat as it passes, a moment behind the sound,
+  and the row of Tick dots and the row of Tock dots stand the Beat Error
+  card's figure apart, as a bench timegrapher draws them (both are switches
+  in Settings > Paper Strip; off, the strip is the desktop app's). The
+  paper runs under the newest beat, or with Keep the Paper Still stays
+  where it is while the trace is drawn across it and starts again from the
+  first edge:
 
   ![The strip with the paper kept still](docs/screens/paper-still.png)
 - **Tick Tock Profile** under the strip: each side's typical sound with

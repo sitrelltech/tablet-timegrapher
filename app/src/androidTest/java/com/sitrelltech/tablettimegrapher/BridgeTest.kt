@@ -128,6 +128,15 @@ class BridgeTest {
             assertEquals(1.0 / 6.0, snap.strip.periodS!!, 1e-9)
             assertTrue(beats.side.toSet() == setOf<Byte>(0, 1))
             assertEquals(snap.trend.t.size, snap.trend.rate.size)
+            // Asked for by the unlock, the strip's two rows stand the card's figure apart: 0.80 ms here.
+            assertEquals("beat", snap.strip.rows)
+            val rows = s.snapshot(30.0, rowsAtUnlock = true)!!.strip
+            assertEquals("unlock", rows.rows)
+            val (tick, tock) = rows.beats.let { b ->
+                val lead = { side: Byte -> b.leadMs.filterIndexed { i, _ -> b.side[i] == side }.map { it.toDouble() }.average() }
+                lead(0) to lead(1)
+            }
+            assertEquals(0.8, kotlin.math.abs(tick - tock), 0.06)
             // The reading itself comes as core writes it.
             val reading = snap.reading!!
             assertEquals(21_600, reading["bph"].toString().toInt())

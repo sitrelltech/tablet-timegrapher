@@ -103,4 +103,38 @@ class PaperTimeTest {
         assertEquals(1f / 3f, a0, close)
         assertEquals(1f, a1, close)
     }
+
+    @Test
+    fun thePenMovesSteadilyThoughTheSoundComesInHalfSeconds() {
+        // Sound handed over half a second at a time, the screen drawn sixty times a second.
+        var heard = 20.0
+        var pen = Pen.place(heard)
+        var largest = 0.0
+        var smallest = Double.MAX_VALUE
+        for (frame in 1..600) {
+            if (frame % 30 == 0) heard += 0.5
+            val next = Pen.move(pen, heard, 1.0 / 60)
+            largest = maxOf(largest, next - pen)
+            smallest = minOf(smallest, next - pen)
+            pen = next
+            assertTrue("never past the sound", pen <= heard)
+        }
+        // Each frame it moves on about a sixtieth of a second, never a jump and never back.
+        assertTrue("largest step $largest s", largest < 1.7 / 60)
+        assertTrue("smallest step $smallest s", smallest > 0.5 / 60)
+        // And it keeps its place: about nine tenths of a second behind.
+        assertEquals(Pen.BEHIND_S + 0.25, heard - pen, 0.3)
+    }
+
+    @Test
+    fun thePenJoinsATakeItHasLost() {
+        // Far behind, as when a kept take opens with minutes already read: it does not chase.
+        assertEquals(Pen.place(300.0), Pen.move(2.0, 300.0, 1.0 / 60), 1e-9)
+        // A new take begun: the sound is behind the pen.
+        assertEquals(0.0, Pen.move(40.0, 0.3, 1.0 / 60), 1e-9)
+        // A frame that came very late.
+        assertEquals(Pen.place(11.0), Pen.move(9.5, 11.0, 2.5), 1e-9)
+        // Before nine tenths of a second are heard there is nothing behind the sound to draw.
+        assertEquals(0.0, Pen.place(0.4), 1e-9)
+    }
 }

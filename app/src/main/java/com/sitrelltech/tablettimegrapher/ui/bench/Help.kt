@@ -63,9 +63,13 @@ object Help {
         "- The big figure is timed from the unlock, the first sound of each beat, where that is found: " +
             "the usual reading, and the one to quote. Where it isn't found, the figure is timed from the " +
             "drop, drawn grey, and the card says so.",
-        "- The smaller one under it is timed from the beat as a whole, nearer the drop. It is the gap " +
-            "between the row of Tick dots and the row of Tock dots on the Paper Strip, so the two rows " +
-            "can lie together while the big figure is not zero.",
+        "- The smaller one under it is timed from the beat as a whole, nearer the drop.",
+        "- On the Paper Strip the row of Tick dots and the row of Tock dots stand the big figure apart: " +
+            "each row is set where its side's unlock came, as a bench timegrapher draws them. With " +
+            "Settings > Paper Strip > Rows the Beat Error Apart off, each dot is at its beat and the rows " +
+            "stand the smaller figure apart, as on Open Timegrapher's strip.",
+        "- To bring a watch into beat, move the stud until the big figure is at its least: the two rows " +
+            "come together as it falls.",
         "- Press the figure for the beat error as an angle of the balance's swing, which stays the same " +
             "as the amplitude falls.",
         "## Reading It",
@@ -128,7 +132,11 @@ object Help {
         "## What It Shows",
         "- A watch that gains draws a line that climbs; one that loses, a line that falls. A watch on " +
             "time draws a level line.",
-        "- The gap between the row of Tick dots and the row of Tock dots is the beat error.",
+        "- The gap between the row of Tick dots and the row of Tock dots is the beat error: the Beat " +
+            "Error card's figure, each row set where its side's unlock came. Settings > Paper Strip > Rows " +
+            "the Beat Error Apart, off, leaves each dot at its beat instead.",
+        "- While listening, a pen draws each beat as it passes, a moment behind the sound (Settings > " +
+            "Paper Strip > Draw Beat by Beat). Beats close together along the paper are drawn finer.",
         "- The band along the top is the position: solid while the watch settles after a move, then " +
             "fading to a steady level. Beats heard while it settles are drawn faint.",
         "## Controls",

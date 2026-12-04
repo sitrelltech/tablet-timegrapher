@@ -183,6 +183,8 @@ data class Strip(
     @SerialName("span_s") val spanS: Double = 30.0,
     @SerialName("period_s") val periodS: Double? = null,
     val generation: Long = 0,
+    /** Where the two rows are set: "beat", each dot at its beat; "unlock", each row where its side's unlock came. */
+    val rows: String = "beat",
     @Serializable(with = BeatsSerializer::class) val beats: Beats = Beats.EMPTY,
     val breaks: List<Double> = emptyList(),
     val moves: List<Move> = emptyList(),

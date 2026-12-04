@@ -605,6 +605,21 @@ private fun PaperStripSection(vm: BenchViewModel, settings: AppSettings) {
         ) {
             Switch(settings.stripStill, { v -> vm.update { it.copy(stripStill = v) } })
         }
+        SettingsRow(
+            "Rows the Beat Error Apart",
+            "The row of Tick dots and the row of Tock dots are set where each side's unlock came, so the gap " +
+                "between them is the Beat Error card's figure, as a bench timegrapher draws it. Off, each dot " +
+                "is at its beat, nearer the drop, as Open Timegrapher's strip draws it.",
+        ) {
+            Switch(settings.stripRowsAtUnlock, { v -> vm.update { it.copy(stripRowsAtUnlock = v) } })
+        }
+        SettingsRow(
+            "Draw Beat by Beat",
+            "While listening, a pen moves steadily a moment behind the sound and draws each beat as it " +
+                "passes. Off, the beats of each half second come onto the paper together.",
+        ) {
+            Switch(settings.stripSmooth, { v -> vm.update { it.copy(stripSmooth = v) } })
+        }
         SettingsRow("Rate Line", "Draws the line a watch at the rate shown would draw through the beats.") {
             Switch(settings.rateLine, { v -> vm.update { it.copy(rateLine = v) } })
         }

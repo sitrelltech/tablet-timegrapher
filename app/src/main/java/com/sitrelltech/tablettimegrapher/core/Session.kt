@@ -39,8 +39,12 @@ class Session private constructor(handle: Long) : AutoCloseable {
         )
     }
 
-    fun snapshot(stripSeconds: Double): Snapshot? = use { h ->
-        BridgeJson.decodeFromString(Snapshot.serializer(), Native.snapshot(h, stripSeconds))
+    /**
+     * Everything the screen draws. With [rowsAtUnlock] the strip's two rows of dots are set where each
+     * side's unlock came, so they stand the unlock's beat error apart; without, each dot is at its beat.
+     */
+    fun snapshot(stripSeconds: Double, rowsAtUnlock: Boolean = false): Snapshot? = use { h ->
+        BridgeJson.decodeFromString(Snapshot.serializer(), Native.snapshot(h, stripSeconds, rowsAtUnlock))
     }
 
     fun readingOver(endSeconds: Double, measureSeconds: Double): ReadingOver? = use { h ->

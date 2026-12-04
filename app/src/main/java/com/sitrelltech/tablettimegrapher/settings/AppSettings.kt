@@ -103,6 +103,17 @@ data class AppSettings(
     /** Keep the paper still: the trace is drawn across it and starts again from the first edge. */
     val stripStill: Boolean = false,
     /**
+     * The Tick's row and the Tock's are set where each side's unlock came, so they stand the Beat Error
+     * card's figure apart, as a bench timegrapher that times each beat's first sound draws them. Off,
+     * each dot is at its beat as core times it, nearer the drop, as Open Timegrapher's strip draws it.
+     */
+    val stripRowsAtUnlock: Boolean = true,
+    /**
+     * While listening the trace is drawn beat by beat by a pen that moves steadily, a moment behind the
+     * sound. Off, the beats of each half second come onto the paper together, as the analysis hands them over.
+     */
+    val stripSmooth: Boolean = true,
+    /**
      * The line a watch at the rate shown would draw through the beats. Off
      * to begin with, as every line over the paper is: a bench's paper has
      * only the beats on it unless more is asked for.

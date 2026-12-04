@@ -475,8 +475,67 @@ gave no second figure. Now:
   one to quote, the drop's a second opinion) and core's BE Angle;
 - the help says the strip's gap is the smaller figure.
 
-Not done: the strip still places its dots by the beat, as the desktop's
-does. Placing them by the unlock, so that the two rows stand the big
-figure apart, as on a timegrapher that triggers on the first sound, would
-need each beat's unlock time from core. Which of the two a Weishi shows for
-this watch has not been compared.
+Which of the two a bench timegrapher shows, and what the strip does about
+it, is in 34.
+
+### 34. The strip drawn as a bench timegrapher draws it
+
+The owner put the same watch on a Weishi 1900 (2026-12-04) and sent two
+photographs and a film of it: "we should try and get the draw that
+smooth."
+
+**What the Weishi showed.** Beat error 1.1 ms, with two lines a little
+apart: it times the first sound, as the card's figure does (1.01 ms), and
+draws its two lines that far apart. So the app's strip, with its rows
+together at the drop's 0.015 ms, was the one that disagreed with the bench.
+
+**Why its trace is smooth,** measured on the film:
+
+- it draws one pixel for each beat, so a sweep of its screen takes 80 s at
+  21,600 bph and the dots join into a line;
+- its screen is about 30 ms tall, some 0.2 ms to a pixel, so a beat's
+  scatter of a tenth of a millisecond does not show;
+- it draws each beat as it hears it.
+
+This app's strip at 30 s and ±10 ms on a tablet shows each beat about seven
+times as far along and five times as far across, so it shows the scatter;
+and core hands beats over half a second at a time, so the trace moved in
+steps of half a second.
+
+**What was changed,** all in how beats are placed, none in what is
+measured:
+
+- **Draw Beat by Beat** (Settings > Paper Strip, on): while listening the
+  strip is drawn up to a moment that runs on at the sound's own speed,
+  0.9 s behind what has been heard (`Pen`), and a beat is drawn when that
+  moment reaches it. On the emulator the paper then moved in every frame
+  of a recording of the screen, 5 px at a time, where it had moved once in
+  half a second or more. The cards are not delayed.
+- **Finer dots where beats are close** along the paper, down to under a
+  third of the size, so a strip of a minute or more reads as two thin lines.
+- **Rows the Beat Error Apart** (Settings > Paper Strip, on): the Tick's
+  row and the Tock's are set where each side's unlock came. Core times a
+  beat at its drop and has no time for each beat's unlock; it does read
+  both beat errors, and what the unlock's is more than the drop's is how
+  much earlier one side's unlock comes before its beat than the other's.
+  Half of that each way moves the rows from the drop's beat error apart to
+  the unlock's (`Rows::AtTheUnlock` in `bridge/src/session.rs`). The size
+  is taken from the trend's reading nearest each beat. The side is taken
+  from the reading on the cards, and turned round when core names the
+  sides the other way: readings kept from before core renamed them carry
+  the old signs, which first set a few seconds of beats the wrong way.
+  On the owner's recording the rows then stood 0.99 ms apart, the card
+  reading 1.01; at the beat, 0.016 ms.
+
+Off, both leave the strip as the desktop app draws it. On is the default
+because the bench this app is for is the Weishi's.
+
+**What this is not.** The rows' gap is the unlock's beat error, but each
+dot is still core's beat, moved by an average for its side: a dot's own
+scatter is the drop's, which is smaller than a first sound's would be. And
+the gap follows a change of beat error as the card does, over the ten
+seconds or more the unlock is read over, not at once as the Weishi's does.
+
+**The Weishi's own scale** is close to Length 1 min and Width ±20 ms, both
+already offered. Not tried on the Fire tablet yet: whether drawing thirty
+times a second costs it too much, on top of the analysis.

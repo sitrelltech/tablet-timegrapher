@@ -180,6 +180,60 @@ struct TrendPoint {
     /// The beat error's size, ms: its sign stays inside core.
     beat_error: Option<f64>,
     source: Option<BeatErrorSource>,
+    /// How much earlier one side's unlock comes before its beat than the
+    /// other's, ms ([`unlock_ahead`]): what sets the strip's rows where
+    /// the unlocks came ([`Rows`]).
+    unlock_ahead: Option<f64>,
+}
+
+/// Where the strip's two rows of dots are set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rows {
+    /// Each dot at its beat as core times it, nearer the drop: the rows
+    /// stand the drop's beat error apart, as on the desktop app's strip.
+    AtTheBeat,
+    /// Each row moved to where its side's unlock came, so the rows stand
+    /// the unlock's beat error apart: the card's figure, and what a
+    /// timegrapher that times each beat's first sound draws.
+    AtTheUnlock,
+}
+
+/// How much earlier one side's unlock comes before its beat than the
+/// other's, ms, as a reading's two beat errors give it: the size of the
+/// unlock's less the drop's (both signed, Tick late positive). It belongs
+/// to the escapement, and is the same wherever the hairspring's stud
+/// stands. Zero where only the drop was timed: the figure is then the
+/// drop's, and the rows are left where the beats put them.
+fn unlock_ahead(unlock: Option<f64>, drop: Option<f64>) -> Option<f64> {
+    let drop = drop?;
+    Some(unlock.map_or(0.0, |u| (u - drop).abs()))
+}
+
+/// Which side's unlock is the earlier, by the same two beat errors: 1 for
+/// the Tick's, -1 for the Tock's. None where they don't say.
+fn tick_ahead(unlock: Option<f64>, drop: Option<f64>) -> Option<f64> {
+    // Tick late is positive in both, so an unlock's beat error under the
+    // drop's is a Tick whose unlock comes the earlier.
+    let more = unlock? - drop?;
+    (more != 0.0).then(|| -more.signum())
+}
+
+/// The [`unlock_ahead`] of the reading nearest `t` among `readings`, each
+/// a time and its figure, oldest first.
+fn ahead_at(readings: &[(f64, f64)], t: f64) -> f64 {
+    let i = readings.partition_point(|r| r.0 < t);
+    let before = i.checked_sub(1).and_then(|j| readings.get(j));
+    match (before, readings.get(i)) {
+        (Some(a), Some(b)) => {
+            if t - a.0 <= b.0 - t {
+                a.1
+            } else {
+                b.1
+            }
+        }
+        (Some(only), None) | (None, Some(only)) => only.1,
+        (None, None) => 0.0,
+    }
 }
 
 impl TrendPoint {
@@ -195,6 +249,7 @@ impl TrendPoint {
             tock: t.amplitude_odd_deg,
             beat_error: be.map(|(v, _)| v.abs()),
             source: be.map(|(_, s)| s),
+            unlock_ahead: unlock_ahead(t.beat_error_unlock_ms, t.beat_error_ms),
         }
     }
 
@@ -330,6 +385,11 @@ pub struct Session {
     anchor: Option<Anchor>,
     numbering: NumberingSeen,
     strip_generation: u64,
+    /// Which side's unlock comes the earlier before its beat: 1 the
+    /// Tick's, -1 the Tock's, 0 until a reading says ([`tick_ahead`]).
+    /// Kept from the reading on the cards, and turned round when core
+    /// names the sides the other way.
+    tick_ahead: f64,
 
     trend: Vec<TrendPoint>,
     trend_step_s: f64,
@@ -536,6 +596,7 @@ impl Session {
             anchor: None,
             numbering: NumberingSeen::default(),
             strip_generation: 0,
+            tick_ahead: 0.0,
             trend: Vec::new(),
             trend_step_s: 1.0,
             trend_newest: None,
@@ -670,12 +731,7 @@ impl Session {
         let t = self.live.duration_s();
         self.follow_clock(t);
         // The strip follows the beats through a settle too.
-        if self
-            .live
-            .follow_numbering(&mut self.anchor, &mut self.numbering)
-        {
-            self.strip_generation += 1;
-        }
+        self.follow_numbering();
         self.anchor_from_first_beats();
         self.test_tick(t);
         if self.state != State::Listening {
@@ -707,6 +763,7 @@ impl Session {
             self.next_second += 1.0;
         }
         self.last = Some(r);
+        self.note_sides();
     }
 
     /// Put the rates on the correction known for this input, as core's
@@ -716,6 +773,39 @@ impl Session {
             .clock_ppm
             .and_then(|ppm| reading::fixed_clock(ppm, duration_s));
         self.live.set_rate_clock(fit.as_ref());
+    }
+
+    /// Follow core's renumbering of the beats already given: the strip's
+    /// anchor moves with them, and where the sides were named the other
+    /// way round, which side's unlock is the earlier turns round too.
+    fn follow_numbering(&mut self) {
+        let was = self.anchor.as_ref().map(|a| a.index);
+        if !self
+            .live
+            .follow_numbering(&mut self.anchor, &mut self.numbering)
+        {
+            return;
+        }
+        self.strip_generation += 1;
+        let now = self.anchor.as_ref().map(|a| a.index);
+        if let (Some(was), Some(now)) = (was, now) {
+            if (now - was).rem_euclid(2) == 1 {
+                self.tick_ahead = -self.tick_ahead;
+            }
+        }
+    }
+
+    /// Which side's unlock comes the earlier, from the reading on the
+    /// cards. A reading with no unlock doesn't say, and the last that did
+    /// stands.
+    fn note_sides(&mut self) {
+        let says = self
+            .last
+            .as_ref()
+            .and_then(|r| tick_ahead(r.beat_error_unlock_ms, r.beat_error_ms));
+        if let Some(sign) = says {
+            self.tick_ahead = sign;
+        }
     }
 
     fn anchor_from_first_beats(&mut self) {
@@ -957,6 +1047,7 @@ impl Session {
         let settling = self.settle_left(self.live.duration_s()).is_some();
         if self.live.duration_s() > 0.0 && !settling {
             self.last = Some(self.live.reading(self.average_s));
+            self.note_sides();
         }
     }
 
@@ -1036,18 +1127,14 @@ impl Session {
         // The test's positions read once more, now on the take as a file
         // reads: the figures a saved take gives when it is opened again.
         self.finish_test();
-        if self
-            .live
-            .follow_numbering(&mut self.anchor, &mut self.numbering)
-        {
-            self.strip_generation += 1;
-        }
+        self.follow_numbering();
         self.anchor_from_first_beats();
         if self.live.duration_s() > 0.0 {
             let r = self.live.reading(self.average_s);
             // The figure the cards stop on, as the trend's newest point.
             self.keep(r.time_s, &r);
             self.last = Some(r);
+            self.note_sides();
         }
         self.passes += 1;
         self.rec.take()
@@ -1280,8 +1367,29 @@ impl Session {
         facts(&take, lift, if heard { r.beats_used } else { 0 })
     }
 
-    /// Everything the screen draws, as one document.
+    /// Everything the screen draws, as one document, each dot of the
+    /// strip at its beat.
     pub fn snapshot(&self, strip_s: f64) -> Value {
+        self.snapshot_rows(strip_s, Rows::AtTheBeat)
+    }
+
+    /// Each of the trend's readings with how much earlier one side's
+    /// unlock comes than the other's ([`unlock_ahead`]), oldest first: the
+    /// last minute's at each second, and the trend's own before that.
+    fn unlock_aheads(&self) -> Vec<(f64, f64)> {
+        let recent_from = self.spark.front().map_or(f64::INFINITY, |p| p.t);
+        self.trend
+            .iter()
+            .chain(&self.trend_newest)
+            .filter(|p| p.t < recent_from)
+            .chain(self.spark.iter())
+            .filter_map(|p| Some((p.t, p.unlock_ahead?)))
+            .collect()
+    }
+
+    /// Everything the screen draws, as one document, with the strip's
+    /// rows set as `rows` says.
+    pub fn snapshot_rows(&self, strip_s: f64, rows: Rows) -> Value {
         let t = self.live.duration_s();
         let running = self.state == State::Listening;
         let settling = if running { self.settle_left(t) } else { None };
@@ -1298,15 +1406,26 @@ impl Session {
             tg::live::DEFAULT_STRIP_S
         };
         let from = beats.partition_point(|b| b.time < t - span);
+        let ahead = match rows {
+            Rows::AtTheBeat => Vec::new(),
+            Rows::AtTheUnlock => self.unlock_aheads(),
+        };
         let strip: Vec<[f64; 3]> = match (self.anchor, period) {
             (Some(anchor), Some(p)) => beats[from..]
                 .iter()
                 .filter(|b| b.is_good())
                 .map(|b| {
+                    let side = b.index.rem_euclid(2);
+                    // Core times a beat at its drop, so the rows already
+                    // stand the drop's beat error apart. Half of what the
+                    // unlock's is more, each way, makes it the unlock's:
+                    // the earlier side's row early, the other's as far late.
+                    let half = self.tick_ahead * ahead_at(&ahead, b.time) / 2.0;
+                    let shift = if side == 0 { half } else { -half };
                     [
                         (b.time * 1e4).round() / 1e4,
-                        (anchor.lead_ms(b, p) * 1e3).round() / 1e3,
-                        b.index.rem_euclid(2) as f64,
+                        ((anchor.lead_ms(b, p) + shift) * 1e3).round() / 1e3,
+                        side as f64,
                     ]
                 })
                 .collect(),
@@ -1363,6 +1482,10 @@ impl Session {
                 "span_s": span,
                 "period_s": period,
                 "generation": self.strip_generation,
+                "rows": match rows {
+                    Rows::AtTheBeat => "beat",
+                    Rows::AtTheUnlock => "unlock",
+                },
                 "beats": strip,
                 "breaks": self.live.breaks(),
                 "moves": self.moves.iter().map(|(at, p)| json!({
@@ -2107,4 +2230,49 @@ pub fn position_doc(p: Position) -> Value {
         // pose, so no surface works out a face or a crown's side itself.
         "pose": tg::pose::pose(p),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The watch that asked for it: its drops even to 0.015 ms, its Tick's
+    /// unlock 1.01 ms ahead of its Tock's. Moved, the rows stand the
+    /// unlock's beat error apart, the Tick's the earlier.
+    #[test]
+    fn the_rows_are_moved_to_stand_the_unlocks_beat_error_apart() {
+        let (unlock, drop) = (Some(-1.0086), Some(0.0147));
+        let ahead = unlock_ahead(unlock, drop).expect("both were timed");
+        let tick = tick_ahead(unlock, drop).expect("they differ");
+        assert_eq!(tick, 1.0, "the Tick's unlock is the earlier");
+        // As core's beats set the rows: the Tick's lead less the Tock's is
+        // the drop's beat error with its sign turned, late being less lead.
+        let (tick_row, tock_row) = (-0.0147 / 2.0, 0.0147 / 2.0);
+        let half = tick * ahead / 2.0;
+        let apart = (tick_row + half) - (tock_row - half);
+        assert!((apart - 1.0086).abs() < 1e-12, "{apart} ms apart");
+        // The sides named the other way round, every sign turns and the
+        // size stays: the same rows, the Tock's now the earlier.
+        let (unlock, drop) = (Some(1.0086), Some(-0.0147));
+        assert_eq!(unlock_ahead(unlock, drop), Some(ahead));
+        assert_eq!(tick_ahead(unlock, drop), Some(-1.0));
+        // With no unlock timed the figure is the drop's, and so are the rows.
+        assert_eq!(unlock_ahead(None, Some(0.0147)), Some(0.0));
+        assert_eq!(unlock_ahead(Some(-1.0), None), None);
+        assert_eq!(tick_ahead(None, Some(0.0147)), None);
+    }
+
+    /// Each beat is moved by the reading nearest it; before the first
+    /// reading and after the last, by that one.
+    #[test]
+    fn a_beat_is_moved_by_the_reading_nearest_it() {
+        let readings = [(10.0, 0.1), (11.0, 0.2), (20.0, 0.5)];
+        assert_eq!(ahead_at(&readings, 0.0), 0.1);
+        assert_eq!(ahead_at(&readings, 10.4), 0.1);
+        assert_eq!(ahead_at(&readings, 10.6), 0.2);
+        assert_eq!(ahead_at(&readings, 15.5), 0.2);
+        assert_eq!(ahead_at(&readings, 16.0), 0.5);
+        assert_eq!(ahead_at(&readings, 99.0), 0.5);
+        assert_eq!(ahead_at(&[], 5.0), 0.0);
+    }
 }

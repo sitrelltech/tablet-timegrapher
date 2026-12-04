@@ -82,3 +82,37 @@ internal class PaperTime(recordedS: Double, val spanS: Double, val still: Boolea
         const val GAP = 0.04
     }
 }
+
+/**
+ * The pen that draws the strip while listening: the moment the paper is
+ * drawn up to. It keeps a set place behind the sound and moves at the
+ * sound's own speed, so the trace grows steadily though the beats are
+ * handed over half a second at a time.
+ */
+internal object Pen {
+    /**
+     * How far behind the sound it draws, seconds: a little more than the
+     * half second between two passes of core's analysis, so the beats up
+     * to it have already been handed over.
+     */
+    const val BEHIND_S = 0.9
+
+    /** Further behind its place than this, or a frame this long late, it joins the sound again and does not chase it. */
+    private const val LOST_S = 3.0
+
+    /** Where it belongs when [heardS] seconds have been heard. */
+    fun place(heardS: Double): Double = max(heardS - BEHIND_S, 0.0)
+
+    /**
+     * Where it is [dtS] seconds on from [at], with [heardS] heard by now:
+     * on at the sound's own speed, a little quicker or slower to keep its
+     * place, and never past what has been heard.
+     */
+    fun move(at: Double, heardS: Double, dtS: Double): Double {
+        val place = place(heardS)
+        // A take just begun or opened, a stall, or a new take: join it.
+        if (place - at > LOST_S || at > heardS + 1e-6 || dtS > 1.0 || dtS < 0.0) return place
+        val speed = (1.0 + (place - at) * 0.6).coerceIn(0.6, 1.6)
+        return min(at + dtS * speed, heardS)
+    }
+}

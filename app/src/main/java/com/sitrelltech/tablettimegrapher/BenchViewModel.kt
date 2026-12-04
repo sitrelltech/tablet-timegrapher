@@ -81,6 +81,10 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     init {
         audio.registerAudioDeviceCallback(plugged, null)
         engine.setStripSeconds(stripSeconds(settings.value))
+        // Where the strip's rows are set is a setting the bridge needs with each snapshot.
+        viewModelScope.launch {
+            settings.collect { engine.setRowsAtUnlock(it.stripRowsAtUnlock) }
+        }
         // A take that is to be kept moves into Takes once core has finished its files.
         viewModelScope.launch {
             engine.phase.collect { phase -> if (phase == Phase.Stopped) keepIfAsked() }

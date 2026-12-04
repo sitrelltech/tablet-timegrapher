@@ -100,6 +100,7 @@ private fun Strip(vm: BenchViewModel, settings: AppSettings, snapshot: Snapshot?
         across = settings.stripAcross,
         rateLine = settings.rateLine,
         still = settings.stripStill,
+        smooth = settings.stripSmooth,
         overlays = buildSet {
             if (settings.overlayRate) add("rate")
             if (settings.overlayAmplitude) add("amplitude")

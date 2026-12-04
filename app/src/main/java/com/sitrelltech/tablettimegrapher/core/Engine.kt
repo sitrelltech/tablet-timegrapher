@@ -73,6 +73,7 @@ class Engine {
     private var mic: MicCapture? = null
     private var poll: Job? = null
     @Volatile private var stripSeconds = 30.0
+    @Volatile private var rowsAtUnlock = false
     @Volatile private var dirty = false
     @Volatile private var lengthS = 0
     @Volatile private var wantProfiles = false
@@ -100,6 +101,14 @@ class Engine {
             profileDecibels = decibels
             scopeSpan = span
             scopeRing = ring
+            dirty = true
+        }
+    }
+
+    /** Say whether the strip's rows are set where each side's unlock came, or each dot at its beat. */
+    fun setRowsAtUnlock(on: Boolean) {
+        if (on != rowsAtUnlock) {
+            rowsAtUnlock = on
             dirty = true
         }
     }
@@ -197,7 +206,7 @@ class Engine {
                         // The Scope draws the profile's marks, so it asks for both.
                         if (wantProfiles || wantScope) _profiles.value = s.profiles(profileDecibels && wantProfiles)
                         if (wantScope) _scope.value = s.scope(scopeSpan, scopeRing)
-                        s.snapshot(stripSeconds)?.let { snap ->
+                        s.snapshot(stripSeconds, rowsAtUnlock)?.let { snap ->
                             // A take's own table is read only while its pane shows; a test's as it runs.
                             if (wantPositions || snap.test != null) _positions.value = s.positions()
                             _snapshot.value = snap

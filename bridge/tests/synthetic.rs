@@ -177,6 +177,45 @@ fn the_strip_holds_each_beat_once_with_its_side() {
     }
 }
 
+/// Asked for by its unlocks, the strip's two rows stand the card's figure
+/// apart: the Tick's lead less the Tock's is the unlock's beat error with
+/// its sign turned. On the synthetic watch the drop's is the same, so the
+/// rows are where the beats' own times put them.
+#[test]
+fn the_strips_rows_stand_the_unlocks_beat_error_apart() {
+    let audio = watch(60.0, 28_800, 270.0, 5.0, 0.4);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    feed(&mut s, &audio.samples, audio.sample_rate);
+    let apart = |snap: &Value| {
+        let beats = snap["strip"]["beats"].as_array().expect("beats");
+        let mean = |side: f64| {
+            let leads: Vec<f64> = beats.iter().filter(|b| num(&b[2]) == side).map(|b| num(&b[1])).collect();
+            leads.iter().sum::<f64>() / leads.len() as f64
+        };
+        mean(0.0) - mean(1.0)
+    };
+    let at_beat = s.snapshot(30.0);
+    let at_unlock = s.snapshot_rows(30.0, tgbridge::session::Rows::AtTheUnlock);
+    assert_eq!(at_beat["strip"]["rows"], "beat");
+    assert_eq!(at_unlock["strip"]["rows"], "unlock");
+    let unlock = num(&at_unlock["reading"]["beat_error_unlock_ms"]);
+    let drop = num(&at_unlock["reading"]["beat_error_ms"]);
+    println!("rows apart {:+.3} ms at the beat, {:+.3} ms at the unlock; core reads {drop:+.3} from the drop, {unlock:+.3} from the unlock",
+        apart(&at_beat), apart(&at_unlock));
+    assert!((apart(&at_beat) + drop).abs() < 0.03, "at the beat the rows are the drop's apart");
+    assert!((apart(&at_unlock) + unlock).abs() < 0.03, "at the unlock, the unlock's");
+    assert!((unlock.abs() - 0.4).abs() < 0.08);
+    // Every beat is still there, each on its own side.
+    assert_eq!(
+        at_beat["strip"]["beats"].as_array().unwrap().len(),
+        at_unlock["strip"]["beats"].as_array().unwrap().len()
+    );
+}
+
 /// With no watch on the stand the cards say so in core's words, and give
 /// no figures.
 #[test]

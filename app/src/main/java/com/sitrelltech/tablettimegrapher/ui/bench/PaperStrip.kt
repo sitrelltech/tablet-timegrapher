@@ -4,7 +4,12 @@ package com.sitrelltech.tablettimegrapher.ui.bench
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DoubleState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -37,6 +42,39 @@ import kotlin.math.min
 
 /** On a still paper, how strongly what is left of the page before is drawn: it is about to be drawn over. */
 private const val OLD_PAGE = 0.45f
+
+/** The pen is moved this often, nanoseconds: thirty times a second is as smooth as it needs, at half the drawing. */
+private const val PEN_FRAME_NS = 30_000_000L
+
+/**
+ * The moment the strip is drawn up to while [steady]: it runs on at the
+ * sound's own speed, a moment behind what has been heard ([Pen]), so each
+ * beat comes onto the paper as that moment reaches it, one by one, as a pen
+ * draws. Core hands beats over half a second at a time; drawn as they come,
+ * the trace moves in jerks.
+ */
+@Composable
+private fun rememberPen(heardS: Double, steady: Boolean): DoubleState {
+    val heard = rememberUpdatedState(heardS)
+    val pen = remember { mutableDoubleStateOf(heardS) }
+    LaunchedEffect(steady) {
+        if (!steady) return@LaunchedEffect
+        var t = Pen.place(heard.value)
+        pen.doubleValue = t
+        var last = withFrameNanos { it }
+        var moved = last
+        while (true) {
+            val now = withFrameNanos { it }
+            t = Pen.move(t, heard.value, (now - last) / 1e9)
+            last = now
+            if (now - moved >= PEN_FRAME_NS) {
+                pen.doubleValue = t
+                moved = now
+            }
+        }
+    }
+    return pen
+}
 
 // The four values below, the time axis's steps and `wrap` are the desktop
 // app's (`crates/timegrapher-app/src/theme.rs` and `strip.rs` at Open
@@ -87,7 +125,8 @@ private fun leadLabel(ms: Double): String {
  * The paper strip: each beat a dot, Tick and Tock in their colours, drawn
  * by how early or late it came against a steady beat. A watch that gains
  * climbs; one that loses falls; the gap between the two rows is the beat
- * error. The beats, their leads and their sides are core's; this only
+ * error, the unlock's or the drop's as the bridge was asked to set the
+ * rows. The beats, their leads and their sides are core's; this only
  * places them.
  *
  * Above the plot runs the position track: one stretch per position, solid
@@ -109,9 +148,15 @@ fun PaperStrip(
     overlays: Set<String> = emptySet(),
     /** Keep the paper still: the trace is drawn across it and starts again from the first edge. */
     still: Boolean = false,
+    /** While listening, draw beat by beat with a pen that moves steadily a moment behind the sound. */
+    smooth: Boolean = false,
 ) {
     val p = LocalPalette.current
-    val measurer = rememberTextMeasurer()
+    // The axes' words are measured on every frame the pen moves: enough are kept to measure each once.
+    val measurer = rememberTextMeasurer(cacheSize = 64)
+    val heardS = snapshot?.recordedS ?: 0.0
+    val steady = smooth && snapshot?.listening == true
+    val pen = rememberPen(heardS, steady)
     val small = Type.small()
     val heading = Type.heading()
     val secondary = Type.secondary()
@@ -125,8 +170,10 @@ fun PaperStrip(
         val scales = drawn.map { o ->
             OverlayScale(o, overlayColor(p, o.key), overlayInk(p, o.key), measurer, small, this)
         }
+        // Read here, so a move of the pen draws the strip again and nothing else.
+        val drawnTo = if (steady) pen.doubleValue else heardS
         val g = Geometry(
-            this, across, snapshot?.recordedS ?: 0.0, spanS, halfWidthMs,
+            this, across, drawnTo, spanS, halfWidthMs,
             columns = scales.map { it.column },
             rows = scales.size,
             still = still,
@@ -569,11 +616,15 @@ private fun DrawScope.drawUnused(g: Geometry, unused: List<Unused>, p: Palette, 
 
 private fun DrawScope.drawBeats(g: Geometry, strip: Strip, p: Palette, unused: List<Unused> = emptyList()) {
     val beats = strip.beats
-    val radius = 2.dp.toPx()
+    // Beats close together along the paper are drawn finer, so a long
+    // strip's rows read as two thin lines and not as a band.
+    val apart = strip.periodS?.let { (g.alongLength / g.spanS * it).toFloat() } ?: Float.MAX_VALUE
+    val radius = (apart * 0.45f).coerceIn(0.9.dp.toPx(), 2.dp.toPx())
     val settles = strip.settles
     for (i in 0 until beats.size) {
         val t = beats.time[i]
-        if (!g.time.shows(t)) continue
+        // Nothing ahead of the pen: a beat is drawn when the pen reaches it.
+        if (!g.time.shows(t) || t > g.time.now) continue
         val at = g.point(t, wrap(beats.leadMs[i].toDouble(), g.half))
         val color = if (beats.side[i].toInt() == 0) p.tick else p.tock
         // Beats heard while the watch settles are drawn faint: they are not read.
