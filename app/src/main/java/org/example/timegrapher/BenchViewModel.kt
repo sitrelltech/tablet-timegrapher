@@ -104,15 +104,21 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     /** The takes kept on the tablet, newest first. */
     val takes: StateFlow<List<TakeDoc>> = _takes.asStateFlow()
 
+    /** The Takes folder as it is now; a folder that can't be read lists nothing and says why. */
+    private fun listTakes(): List<TakeDoc> = try {
+        takesIn(takesDir.absolutePath)
+    } catch (e: IllegalStateException) {
+        engine.report(e.message ?: "The takes could not be listed.")
+        emptyList()
+    } catch (e: IllegalArgumentException) {
+        // A document the bridge sent that this app could not read.
+        engine.report("The takes could not be listed: ${e.message ?: "no reason given"}.")
+        emptyList()
+    }
+
     /** Read the Takes folder again. */
     fun refreshTakes() {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                _takes.value = takesIn(takesDir.absolutePath)
-            } catch (e: IllegalStateException) {
-                engine.report(e.message ?: "The takes could not be listed.")
-            }
-        }
+        viewModelScope.launch(Dispatchers.IO) { _takes.value = listTakes() }
     }
 
     /** Open a kept take again on the bench: its sound, with its own watch, calibre and positions. */
@@ -137,7 +143,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val dir = kept(take)
             if (dir == null || !dir.deleteRecursively()) engine.report("The take could not be deleted.")
-            _takes.value = takesIn(takesDir.absolutePath)
+            _takes.value = listTakes()
         }
     }
 
@@ -233,7 +239,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
                 _kept.value = false
                 engine.report("The take could not be moved into Takes.")
             }
-            _takes.value = takesIn(takesDir.absolutePath)
+            _takes.value = listTakes()
         }
     }
 

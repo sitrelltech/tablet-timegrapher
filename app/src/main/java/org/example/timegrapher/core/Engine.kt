@@ -207,6 +207,10 @@ class Engine {
                     } catch (e: IllegalStateException) {
                         _problem.value = e.message ?: "The analysis stopped."
                         if (_phase.value == Phase.Listening) stop()
+                    } catch (e: IllegalArgumentException) {
+                        // A document the bridge sent that this app could not read: said, never a crash.
+                        _problem.value = "A reading could not be shown: ${e.message?.lineSequence()?.firstOrNull() ?: "no reason given"}"
+                        if (_phase.value == Phase.Listening) stop()
                     }
                 }
                 if (lengthS > 0 && _phase.value == Phase.Listening && m.seconds >= lengthS) {
