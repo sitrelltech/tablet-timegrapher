@@ -2,16 +2,20 @@ package org.example.timegrapher.ui.bench
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +45,7 @@ import org.example.timegrapher.ui.theme.LocalPalette
 import org.example.timegrapher.ui.theme.LocalTextScale
 import org.example.timegrapher.ui.theme.Type
 import org.example.timegrapher.ui.widgets.Card
+import org.example.timegrapher.ui.widgets.Enlarged
 import org.example.timegrapher.ui.widgets.IconButton
 import org.example.timegrapher.ui.widgets.Icons
 import org.example.timegrapher.ui.widgets.MenuItem
@@ -57,6 +62,9 @@ internal fun degrees(v: Double): String =
 /** The lift angles offered beside a typed one, as the desktop app offers them. */
 private val LiftPresets = listOf(44.0, 49.0, 50.0, 52.0, 53.0, 55.0)
 
+/** The most the plain bench's readings are enlarged by: what a third of a tablet's width has room for. */
+private const val PLAIN_READINGS = 1.8f
+
 /** What can lie over the bench, one at a time. */
 private enum class Over { Settings, TypeLift, TypeRate, StopTest }
 
@@ -67,6 +75,10 @@ private enum class Menu { Calibre, Lift, Rate, Average }
  * The bench: one top row, the readings cards, the pane under them and one
  * status line, as Open Timegrapher's bench is laid out, with controls
  * sized for a finger.
+ *
+ * The plain bench, which the app starts with, is for a workbench where a
+ * watch is being regulated: the three readings large, the Paper Strip, and
+ * the settings to one side. Every pane is one press away.
  */
 @Composable
 fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
@@ -82,7 +94,8 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
     val scope by vm.engine.scope.collectAsStateWithLifecycle()
     val positions by vm.engine.positions.collectAsStateWithLifecycle()
     var over by remember { mutableStateOf<Over?>(null) }
-    LaunchedEffect(settings.pane) { vm.engine.showPositions(settings.pane == Pane.PositionsTest) }
+    val plain = settings.plainBench
+    LaunchedEffect(settings.pane, plain) { vm.engine.showPositions(!plain && settings.pane == Pane.PositionsTest) }
     // Stop asks first while a Positions Test runs: what it keeps is said in core's words.
     val test = snapshot?.test?.takeIf { it.running && phase == Phase.Listening }
     val onToggle = {
@@ -94,7 +107,7 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
     }
 
     // The sound panes sit under the Paper Strip; core is asked for them only while they show.
-    val lower = if (settings.pane == Pane.PaperStrip) settings.lower else Lower.None
+    val lower = if (!plain && settings.pane == Pane.PaperStrip) settings.lower else Lower.None
     val scopeSpan = settings.scopeSpan.ifEmpty { vm.core.scope.span }
     val scopeRing = settings.scopeRing.takeIf { it > 0 } ?: vm.core.scope.ring
     LaunchedEffect(lower, settings.profileDecibels, scopeSpan, scopeRing) {
@@ -109,6 +122,8 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
 
     Column(Modifier.fillMaxSize().background(p.window).safeDrawingPadding()) {
         TopRow(
+            plain = plain,
+            onPlain = { on -> vm.update { it.copy(plainBench = on) } },
             pane = settings.pane,
             lower = lower,
             onPane = { pane -> vm.update { it.copy(pane = pane) } },
@@ -118,7 +133,16 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
             },
             onSettings = { over = Over.Settings },
         )
-        Column(
+        if (plain) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Dimens.gap12)) {
+                ReadingsCards(
+                    vm, settings, snapshot, phase, kept, onToggle,
+                    onTypeLift = { over = Over.TypeLift },
+                    onTypeRate = { over = Over.TypeRate },
+                    plain = { m -> Card(m, padding = 0.dp) { PlainStrip(vm, settings, snapshot) } },
+                )
+            }
+        } else Column(
             Modifier.weight(1f).padding(horizontal = Dimens.gap12),
             verticalArrangement = Arrangement.spacedBy(Dimens.gap12),
         ) {
@@ -194,9 +218,15 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
     }
 }
 
-/** The top row: the pane icons, each lit while its pane is on show, and the Settings gear at the far right. */
+/**
+ * The top row: the pane icons, each lit while its pane is on show, and the
+ * Settings gear at the far right. The plain bench has no panes to pick: its
+ * row offers them all back instead.
+ */
 @Composable
 private fun TopRow(
+    plain: Boolean,
+    onPlain: (Boolean) -> Unit,
     pane: Pane,
     lower: Lower,
     onPane: (Pane) -> Unit,
@@ -209,6 +239,13 @@ private fun TopRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Txt("Bench", Type.heading(), modifier = Modifier.padding(start = 4.dp, end = 12.dp))
+        if (plain) {
+            Spacer(Modifier.weight(1f))
+            WordButton("All Panes", { onPlain(false) })
+            ToolSeparator()
+            IconButton(Icons.settings, "Settings", onSettings)
+            return@Row
+        }
         ToolSeparator()
         IconButton(Icons.paperStrip, Pane.PaperStrip.title, { onPane(Pane.PaperStrip) }, lit = pane == Pane.PaperStrip)
         IconButton(Icons.profile, Lower.Profile.title, { onLower(Lower.Profile) }, lit = lower == Lower.Profile)
@@ -223,6 +260,7 @@ private fun TopRow(
         ToolSeparator()
         IconButton(Icons.takes, Pane.Takes.title, { onPane(Pane.Takes) }, lit = pane == Pane.Takes)
         Spacer(Modifier.weight(1f))
+        WordButton("Plain Bench", { onPlain(true) })
         ToolSeparator()
         IconButton(Icons.settings, "Settings", onSettings)
     }
@@ -237,7 +275,11 @@ internal fun listenWords(phase: Phase, snapshot: Snapshot?): String = when (phas
     Phase.Stopped -> if (snapshot == null) "Not Started" else "Stopped"
 }
 
-/** The six readings cards: Position, Calibre, Listen, Rate, Amplitude, Beat Error. */
+/**
+ * The six readings cards: Position, Calibre, Listen, Rate, Amplitude, Beat
+ * Error. With [plain], the whole plain bench: the three settings cards down
+ * one side, the three readings enlarged, and under them what [plain] draws.
+ */
 @Composable
 private fun ReadingsCards(
     vm: BenchViewModel,
@@ -248,6 +290,7 @@ private fun ReadingsCards(
     onToggle: () -> Unit,
     onTypeLift: () -> Unit,
     onTypeRate: () -> Unit,
+    plain: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val core = vm.core
     var menu by remember { mutableStateOf<Menu?>(null) }
@@ -362,6 +405,37 @@ private fun ReadingsCards(
             }
         },
     )
+
+    if (plain != null) {
+        val gap = Arrangement.spacedBy(Dimens.gap12)
+        val scale = LocalTextScale.current
+        Row(Modifier.fillMaxSize(), horizontalArrangement = gap) {
+            // The settings, to one side: seldom touched while a watch is being regulated.
+            Column(
+                Modifier.width(264.dp * scale).fillMaxHeight().verticalScroll(rememberScrollState()),
+                verticalArrangement = gap,
+            ) {
+                listen(Modifier.fillMaxWidth())
+                position(Modifier.fillMaxWidth())
+                calibre(Modifier.fillMaxWidth())
+            }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                // The readings as large as a third of the width has room for.
+                val by = ((maxWidth - Dimens.gap12 * 2) / 3 / (178.dp * scale)).coerceIn(1f, PLAIN_READINGS)
+                Column(Modifier.fillMaxSize(), verticalArrangement = gap) {
+                    Enlarged(by) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gap12 / by)) {
+                            RateCard(snapshot, Modifier.weight(1f))
+                            AmplitudeCard(snapshot, Modifier.weight(1f))
+                            BeatErrorCard(snapshot, Modifier.weight(1f))
+                        }
+                    }
+                    plain(Modifier.fillMaxWidth().weight(1f))
+                }
+            }
+        }
+        return
+    }
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = Arrangement.spacedBy(Dimens.gap12)

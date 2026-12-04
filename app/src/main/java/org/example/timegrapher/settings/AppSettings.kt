@@ -87,6 +87,11 @@ data class AppSettings(
     val textScale: Float = 1.0f,
     val pane: Pane = Pane.PaperStrip,
     val lower: Lower = Lower.Profile,
+    /**
+     * The plain bench: the three readings large and the Paper Strip, the
+     * settings to one side. Off, the bench has every pane, as the desktop's.
+     */
+    val plainBench: Boolean = true,
 
     // The paper strip.
     val stripHalfWidthMs: Double = 10.0,

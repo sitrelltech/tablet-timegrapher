@@ -10,7 +10,9 @@ Every figure is measured by Peter Hudson's `timegrapher-core`, used
 unchanged as a library. This app only listens, asks core, and draws. It is
 not an Open Timegrapher release: see [NOTICE.md](NOTICE.md).
 
-![The bench: the cards, the Paper Strip and the Tick Tock Profile](docs/screens/bench.png)
+![The plain bench the app starts with: the readings large, the Paper Strip, the settings to one side](docs/screens/plain-bench.png)
+
+![The bench with all its panes: the cards, the Paper Strip and the Tick Tock Profile](docs/screens/bench.png)
 
 ![A Positions Test finished: the table and the position lines](docs/screens/positions-test.png)
 
@@ -18,11 +20,12 @@ not an Open Timegrapher release: see [NOTICE.md](NOTICE.md).
 
 ![A real watch's recording played through the app](docs/screens/real-recording.png)
 
-All four are the app on an emulator. The first three hear core's synthetic
-watch; in the third, the full-wind half is a results file written for the
-check and dated a day back: nothing here was a day old. The fourth is a
-real watch: 80 s from Peter Hudson's public corpus of recordings
-(`peterhudson/timegrapher-corpus`, CC0), played with Play a File.
+All are the app on an emulator. The first and the last hear a real watch:
+80 s from Peter Hudson's public corpus of recordings
+(`peterhudson/timegrapher-corpus`, CC0), played with Play a File. The
+others hear core's synthetic watch; in the 24 hour picture, the full-wind
+half is a results file written for the check and dated a day back: nothing
+here was a day old.
 
 ## How it is put together
 
@@ -90,6 +93,11 @@ icon in the top row) shows its level and what Android opened.
 
 ## What it has
 
+- **The plain bench**, which the app starts with: Rate, Amplitude and Beat
+  Error large, the Paper Strip under them, and Listen, Position and Calibre
+  down one side, for regulating a watch at a workbench. **All Panes** in
+  its top row brings everything below; **Plain Bench** there, or in
+  Settings > Display, goes back.
 - **The bench:** Position, Calibre (core's table, with lift angle and beat
   rate; beat rate Auto unless set), Listen (with Save and Average Over),
   Rate, Amplitude (with Tick and Tock) and Beat Error, each with its ± and

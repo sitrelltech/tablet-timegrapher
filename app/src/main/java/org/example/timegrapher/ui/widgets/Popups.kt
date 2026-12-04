@@ -61,7 +61,8 @@ data class MenuItem<T>(
 
 /** The surface every pop-up sits on: the card colour, rounded, with a shadow. */
 @Composable
-private fun PopupSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+private fun PopupSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Unenlarged {
+    // A pop-up from an enlarged card is at the bench's own size: it is read close to.
     val p = LocalPalette.current
     Column(
         modifier

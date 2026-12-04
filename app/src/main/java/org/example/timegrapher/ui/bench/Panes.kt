@@ -78,29 +78,44 @@ fun PaneBody(
         when (settings.pane) {
             Pane.PaperStrip -> {
                 StripToolbar(vm, settings)
-                PaperStrip(
-                    snapshot = snapshot,
-                    halfWidthMs = settings.stripHalfWidthMs,
-                    spanS = vm.stripSeconds(settings),
-                    across = settings.stripAcross,
-                    rateLine = settings.rateLine,
-                    still = settings.stripStill,
-                    overlays = buildSet {
-                        if (settings.overlayRate) add("rate")
-                        if (settings.overlayAmplitude) add("amplitude")
-                        if (settings.overlayBeatError) {
-                            add("beat_error_unlock")
-                            add("beat_error_drop")
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize().padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
-                )
+                Strip(vm, settings, snapshot)
             }
             Pane.Charts -> ChartsPane(vm, settings, snapshot)
             Pane.Signal -> SignalPane(settings, snapshot, phase, meter, opened)
             Pane.PositionsTest -> PositionsPane(vm, snapshot, phase, positions, onStartTest)
             Pane.Takes -> TakesPane(vm, settings, phase)
         }
+    }
+}
+
+/** The Paper Strip as Settings has it: its width, length, direction, and what is drawn over it. */
+@Composable
+private fun Strip(vm: BenchViewModel, settings: AppSettings, snapshot: Snapshot?) {
+    PaperStrip(
+        snapshot = snapshot,
+        halfWidthMs = settings.stripHalfWidthMs,
+        spanS = vm.stripSeconds(settings),
+        across = settings.stripAcross,
+        rateLine = settings.rateLine,
+        still = settings.stripStill,
+        overlays = buildSet {
+            if (settings.overlayRate) add("rate")
+            if (settings.overlayAmplitude) add("amplitude")
+            if (settings.overlayBeatError) {
+                add("beat_error_unlock")
+                add("beat_error_drop")
+            }
+        },
+        modifier = Modifier.fillMaxSize().padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
+    )
+}
+
+/** The Paper Strip alone, for the plain bench: its name, Centre, and the strip as Settings has it. */
+@Composable
+internal fun PlainStrip(vm: BenchViewModel, settings: AppSettings, snapshot: Snapshot?) {
+    Column(Modifier.fillMaxSize()) {
+        StripToolbar(vm, settings, plain = true)
+        Strip(vm, settings, snapshot)
     }
 }
 
@@ -115,12 +130,19 @@ internal fun PaneTitle(title: String, modifier: Modifier = Modifier) {
  * control, with a separator between groups, and its actions at the right.
  */
 @Composable
-private fun StripToolbar(vm: BenchViewModel, settings: AppSettings) {
+private fun StripToolbar(vm: BenchViewModel, settings: AppSettings, plain: Boolean = false) {
     val p = LocalPalette.current
     var menu by remember { mutableStateOf<String?>(null) }
     val under = below(Dimens.control + 4.dp)
     ToolRow(Modifier.fillMaxWidth().height(Dimens.topRow).padding(horizontal = Dimens.gap12)) {
         Txt(Pane.PaperStrip.title, Type.caption(), color = p.text, modifier = Modifier.padding(end = 8.dp))
+        if (plain) {
+            // The plain bench keeps the strip's one action; the rest is in Settings > Paper Strip.
+            Spacer(Modifier.weight(1f))
+            IconButton(Icons.centre, "Centre: puts the newest beats on the centre line", { vm.engine.recentre() })
+            CardHelp(Pane.PaperStrip.title, Help.strip)
+            return@ToolRow
+        }
         ToolSeparator()
         // Draw Over the Strip: each reading as a line against the same time, on its own scale.
         IconButton(

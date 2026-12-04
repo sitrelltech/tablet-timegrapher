@@ -276,3 +276,30 @@ differently. What is left of the page before is drawn fainter, a gap is
 kept clear ahead of the newest beat, and the axis writes at each place the
 time of what is drawn there. The placing is `PaperTime`
 (`app/src/main/java/.../ui/bench/PaperTime.kt`), with its own unit tests.
+
+### 28. The plain bench
+
+Decided by the owner on 2026-12-04. The tablet's main work is on a
+workbench, regulating a watch, as a Weishi 1900 or 6000 III is used; the
+analysis panes are more than that needs, though welcome ("the additional
+is ok"). Asked whether the app should start with a plain bench, the three
+readings large and the strip, with the analysis panes tucked away, the
+owner said yes.
+
+So the app starts with the plain bench (Settings > Display > Plain Bench,
+on). It shows Rate, Amplitude and Beat Error enlarged, the Paper Strip
+under them with only Centre in its row, and the Listen, Position and
+Calibre cards down one side. All Panes in the top row gives the bench as
+the desktop app lays it out, with every pane. Nothing was removed.
+
+It is this app's own layout, by the owner's choice, where the rule
+elsewhere is to look as the desktop app does: the cards, colours, words
+and the strip are the same, only arranged and enlarged. The readings are
+the same cards drawn larger (`Enlarged`), so no figure is written twice;
+what opens from them, such as a card's help, stays at the bench's own
+size. The plain bench has no strip toolbar, so what is drawn over the
+strip is now in Settings > Paper Strip too, with the rest of the strip's
+settings.
+
+Not tried: the plain bench at Text Size Large and Larger, or on a tablet
+narrower than the emulator's.

@@ -508,6 +508,16 @@ private fun DemoGroup(vm: BenchViewModel, settings: AppSettings) {
 
 @Composable
 private fun DisplaySection(vm: BenchViewModel, settings: AppSettings) {
+    SettingsGroup("Bench") {
+        SettingsRow(
+            "Plain Bench",
+            "The three readings large and the Paper Strip, with the settings to one side: for regulating a " +
+                "watch at a workbench. Off, the bench has every pane, as Open Timegrapher's.",
+            first = true,
+        ) {
+            Switch(settings.plainBench, { v -> vm.update { it.copy(plainBench = v) } })
+        }
+    }
     SettingsGroup("Appearance") {
         SettingsRowUnder("Theme", "Dark suits a bench lamp; Light suits daylight.", first = true) {
             Segmented(
@@ -577,6 +587,17 @@ private fun PaperStripSection(vm: BenchViewModel, settings: AppSettings) {
         }
         SettingsRow("Rate Line", "Draws the line a watch at the rate shown would draw through the beats.") {
             Switch(settings.rateLine, { v -> vm.update { it.copy(rateLine = v) } })
+        }
+    }
+    SettingsGroup("Draw Over the Strip") {
+        SettingsRow("Rate", "The rate as a line over the beats, on its own scale.", first = true) {
+            Switch(settings.overlayRate, { v -> vm.update { it.copy(overlayRate = v) } })
+        }
+        SettingsRow("Amplitude", "The amplitude as a line over the beats, on its own scale.") {
+            Switch(settings.overlayAmplitude, { v -> vm.update { it.copy(overlayAmplitude = v) } })
+        }
+        SettingsRow("Beat Error", "The beat error from the unlock and from the drop, as lines over the beats.") {
+            Switch(settings.overlayBeatError, { v -> vm.update { it.copy(overlayBeatError = v) } })
         }
     }
 }
