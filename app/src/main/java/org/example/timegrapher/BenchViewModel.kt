@@ -68,6 +68,14 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     /** Whether the take on the bench is kept: while listening, whether it will be at Stop. */
     val kept: StateFlow<Boolean> = _kept.asStateFlow()
 
+    /** The folder in Takes the take on the bench was kept as, so deleting it there is known here. */
+    @Volatile
+    private var benchTake: File? = null
+
+    /** Whether the take on the bench was kept and then deleted from Takes: its sound is gone. */
+    @Volatile
+    private var benchTakeDeleted = false
+
     init {
         audio.registerAudioDeviceCallback(plugged, null)
         engine.setStripSeconds(stripSeconds(settings.value))
@@ -132,6 +140,8 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         }
         val s = settings.value
         _kept.value = false
+        benchTake = null
+        benchTakeDeleted = false
         val config = SessionConfig(averageS = averageS, settleS = settleS, notchHz = s.notchHz, software = software)
         engine.setStripSeconds(stripSeconds(s))
         engine.start(Input.Take(take.dir, OPEN_SPEED), config, 0)
@@ -145,7 +155,15 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteTake(take: TakeDoc) {
         viewModelScope.launch(Dispatchers.IO) {
             val dir = kept(take)
-            if (dir == null || !dir.deleteRecursively()) engine.report("The take could not be deleted.")
+            val path = dir?.canonicalPath
+            if (dir == null || !dir.deleteRecursively()) {
+                engine.report("The take could not be deleted.")
+            } else if (path == benchTake?.canonicalPath) {
+                // It was the take on the bench: the bench no longer says it is kept.
+                benchTake = null
+                benchTakeDeleted = true
+                _kept.value = false
+            }
             _takes.value = listTakes()
         }
     }
@@ -226,6 +244,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             "Only what the microphone hears is a take to keep. A recording played or the demo watch is not."
         phase == Phase.Idle -> "There is no take on the bench yet. Listen starts one."
         engine.snapshot.value?.status?.takeDir == null -> "This take's sound was not recorded, so there is nothing to keep."
+        benchTakeDeleted -> "This take was deleted from Takes: its sound is gone, so there is nothing to keep."
         else -> null
     }
 
@@ -238,7 +257,9 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             var to = File(takesDir, dir.name)
             var n = 2
             while (to.exists()) to = File(takesDir, "${dir.name}-${n++}")
-            if (!dir.renameTo(to)) {
+            if (dir.renameTo(to)) {
+                benchTake = to
+            } else {
                 _kept.value = false
                 engine.report("The take could not be moved into Takes.")
             }
@@ -337,6 +358,8 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             scratchDir.deleteRecursively()
         }
         _kept.value = recording && s.saveTakes
+        benchTake = null
+        benchTakeDeleted = false
         val config = SessionConfig(
             bph = s.bph,
             liftDeg = s.liftDeg,
