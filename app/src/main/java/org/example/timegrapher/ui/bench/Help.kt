@@ -1,0 +1,163 @@
+package org.example.timegrapher.ui.bench
+
+import org.example.timegrapher.core.CoreInfo
+import org.example.timegrapher.core.Native
+
+/**
+ * What each "?" says. The texts follow Open Timegrapher's own help, cut to
+ * what this app shows and reworded where a press stands in for a hover.
+ *
+ * Each is a list of lines in the guide's shape: the first answers "what is
+ * this?" in a sentence; a line starting `## ` heads a group; `- ` is a
+ * bullet. A figure core owns (the default lift angle, the settle) is asked
+ * of core where it is said, never typed here.
+ */
+object Help {
+    val rate = listOf(
+        "How many seconds a day the watch would gain (+) or lose (−) if it kept running exactly as it did " +
+            "over the beats the reading was fitted to.",
+        "## What It Shows",
+        "- It comes from a straight line fitted to the time of every beat. A watch on time beats exactly " +
+            "as often as its beat rate says, a gaining one a little more often.",
+        "- The fit takes the tick and the tock together, so beat error doesn't move it.",
+        "- The line under it is the last minute of the figure.",
+        "## The ± Figure",
+        "- The ± is how far the figure could be off from the scatter of its rates over the run so far: a " +
+            "property of the measurement, not of the watch.",
+        "- It needs some minutes of beats, so the first readings have none.",
+        "- Anything the ± can't show (a short stretch, missing beats) is named beside the title.",
+        "## The Input's Clock",
+        "- The rate is read on the microphone's own clock. A sound input's crystal runs a steady few " +
+            "tens of parts per million off, which moves every rate read on it by a second or more a day.",
+        "- Settings > Microphone > Input Clock takes that error once you know it. Until then, pressing " +
+            "the figure says the input's clock is not corrected.",
+    )
+
+    val amplitude = listOf(
+        "How far the balance swings each way from rest, in degrees, averaged over the ticks and tocks of " +
+            "the averaging time.",
+        "## What It Shows",
+        "- It is worked out from the time between the unlock and the drop of each beat (the Unlock and " +
+            "Drop marks on the Tick Tock Profile) and the lift angle.",
+        "- So it is only as right as the lift angle, the Lift on the Calibre card.",
+        "- Tick and Tock, under the figure, are the amplitude measured from each kind of beat alone.",
+        "## The ± Figure",
+        "- The ± is roughly how far the amplitude could be off from the scatter of its short pieces " +
+            "alone. It is precision, not accuracy.",
+        "- The amplitude moves with the lift angle in proportion, so a lift angle that is a little out " +
+            "matters more than the ±.",
+        "- Anything the ± can't show (a lift angle assumed, clipped beats, a short stretch) is named " +
+            "beside the title.",
+    )
+
+    val beatError = listOf(
+        "How unevenly the tick and the tock are spaced, in milliseconds: zero when the balance's rest " +
+            "point sits exactly midway between the pallet stones' lifting.",
+        "## What It Shows",
+        "- The figure is timed from the unlock, the first sound of each beat, where that is found. " +
+            "Where it isn't, it is timed from the drop, drawn grey, and the card says so.",
+        "- On the Paper Strip it is the gap between the row of Tick dots and the row of Tock dots.",
+        "## Reading It",
+        "- It is shown as a size. Which beat is the tick depends on where the analysis first locks on, " +
+            "so which side is longer can flip from one run to the next.",
+        "- The ± is the scatter of its short pieces. Anything it can't show (clipped beats, a short " +
+            "stretch) is named beside the title.",
+    )
+
+    val position: List<String> by lazy {
+        val settle = Native.durationText(CoreInfo.instance.settleS)
+        listOf(
+            "The position the watch is in on the stand: Dial Up, Dial Down, or standing on its edge with " +
+                "the crown up, down, left or right.",
+            "## What It Shows",
+            "- The picture shows the watch as it lies, the hour that points up at the top. Beside it is " +
+                "the position's name.",
+            "## Controls",
+            "- The six buttons DU, DD, CU, CD, CL and CR set it.",
+            "## Changing It",
+            "- Changing it while listening marks a new stretch on the strip. The readings then use only " +
+                "this position's beats.",
+            "- The settling after a move ($settle unless set in Settings > Test Period) is left out of " +
+                "the readings. A kept take notes each position.",
+        )
+    }
+
+    val listen = listOf(
+        "Listen starts the microphone; Stop lets go of it and keeps everything on show.",
+        "## Controls",
+        "- Listen: starts a new take from the input chosen in Settings > Microphone.",
+        "- Save: lit while the take is kept. What the microphone hears is kept at Stop unless Settings > " +
+            "Takes says otherwise; press Save to keep a take that would not be.",
+        "- Average Over: how many seconds of beats each reading is worked out over. Longer is steadier, " +
+            "shorter follows changes sooner.",
+        "- The time is how long the take has run; with a Test Length set, it shows that too.",
+    )
+
+    val calibre: List<String> by lazy {
+        val lift = degrees(CoreInfo.instance.defaultLiftDeg)
+        listOf(
+            "What the readings are worked out for: the watch's calibre, its beat rate and its lift " +
+                "angle, the three in one place.",
+            "## Controls",
+            "- Calibre: pick it from the table and it sets the beat rate and the lift angle.",
+            "- Beat Rate: with no calibre set it is Auto, the standard rate nearest to the beats of the " +
+                "first few seconds, shown beside it. Hold keeps the rate Auto found.",
+            "- Lift: with no calibre set, Lift is the default $lift.",
+            "- Set either here, for a watch that beats at an unusual rate or runs far off, or whose lift " +
+                "angle you know.",
+            "## Words",
+            "- A beat rate is how many beats the watch makes an hour, ticks and tocks counted alike.",
+            "- The lift angle is what Amplitude is worked out from.",
+        )
+    }
+
+    val strip = listOf(
+        "Each beat as a dot, Tick and Tock in their colours, placed by how early or late it came against " +
+            "a steady beat.",
+        "## What It Shows",
+        "- A watch that gains draws a line that climbs; one that loses, a line that falls. A watch on " +
+            "time draws a level line.",
+        "- The gap between the row of Tick dots and the row of Tock dots is the beat error.",
+        "- The band along the top is the position: solid while the watch settles after a move, then " +
+            "fading to a steady level. Beats heard while it settles are drawn faint.",
+        "## Controls",
+        "- Width: how many milliseconds early or late the strip shows either side of its centre line. " +
+            "A dot that runs off one edge comes back at the other.",
+        "- Length: how many seconds of beats it shows.",
+        "- Centre: puts the newest beats on the centre line.",
+        "- Rate Line: the line a watch at the rate shown would draw.",
+        "- Direction: Across runs time left to right; Down runs the paper down the screen.",
+    )
+
+    val charts = listOf(
+        "Rate, amplitude and beat error over the whole take, one chart above the other, each point a " +
+            "reading over the averaging time.",
+        "## What It Shows",
+        "- The charts share one time axis, the take from its start.",
+        "- Amplitude draws Tick's and Tock's own amplitudes beside the average.",
+        "- A beat error timed from the drop, where the unlock was not found, is drawn grey.",
+        "## Controls",
+        "- The three toggles at the left show or hide Rate, Amplitude and Beat Error.",
+    )
+
+    val profile = listOf(
+        "The typical sound of a tick (blue) and a tock (deep orange).",
+        "## What It Shows",
+        "- The line is the beats' typical loudness, the band where the middle of them fall. Time runs " +
+            "in ms from the drop.",
+        "- A line from the top is an edge: Unlock, Drop or Peak. Amplitude comes from unlock to drop, " +
+            "the beat error from the unlocks.",
+        "- A bar across the curve marks where an edge meets it.",
+        "## Facts",
+        "- Each plot's top left gives its side's time from unlock to drop.",
+        "- The dashed line is the noise floor.",
+    )
+
+    val scope = listOf(
+        "The sound of the latest beats as it came in: what an oscilloscope on the microphone would show.",
+        "## What It Shows",
+        "- The Tick above the Tock, each drawn from before its unlock to after its drop.",
+        "- Several beats are drawn over each other, the older ones fainter: one shows exactly what was " +
+            "heard, several show how much the beats vary, which the Tick Tock Profile averages away.",
+    )
+}

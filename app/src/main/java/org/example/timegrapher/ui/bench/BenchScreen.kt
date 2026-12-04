@@ -72,6 +72,7 @@ fun BenchScreen(vm: BenchViewModel, onListen: () -> Unit) {
     val meter by vm.engine.meter.collectAsStateWithLifecycle()
     val problem by vm.engine.problem.collectAsStateWithLifecycle()
     val opened by vm.engine.opened.collectAsStateWithLifecycle()
+    val kept by vm.kept.collectAsStateWithLifecycle()
     var over by remember { mutableStateOf<Over?>(null) }
 
     Column(Modifier.fillMaxSize().background(p.window).safeDrawingPadding()) {
@@ -85,7 +86,7 @@ fun BenchScreen(vm: BenchViewModel, onListen: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(Dimens.gap12),
         ) {
             ReadingsCards(
-                vm, settings, snapshot, phase, onListen,
+                vm, settings, snapshot, phase, kept, onListen,
                 onTypeLift = { over = Over.TypeLift },
                 onTypeRate = { over = Over.TypeRate },
             )
@@ -93,7 +94,7 @@ fun BenchScreen(vm: BenchViewModel, onListen: () -> Unit) {
                 PaneBody(vm, settings, snapshot, phase, meter, opened)
             }
         }
-        StatusBar(settings, snapshot, phase, problem, opened, onDismissProblem = { vm.engine.clearProblem() })
+        StatusBar(settings, snapshot, phase, problem, opened, kept, onDismissProblem = { vm.engine.clearProblem() })
     }
 
     when (over) {
@@ -161,6 +162,7 @@ private fun ReadingsCards(
     settings: AppSettings,
     snapshot: Snapshot?,
     phase: Phase,
+    kept: Boolean,
     onListen: () -> Unit,
     onTypeLift: () -> Unit,
     onTypeRate: () -> Unit,
@@ -262,6 +264,9 @@ private fun ReadingsCards(
         onToggle = { if (phase == Phase.Listening) vm.stop() else onListen() },
         onAverage = { menu = Menu.Average },
         modifier = m,
+        kept = kept && snapshot?.status?.takeDir != null,
+        saveRefused = vm.saveRefused(phase),
+        onSave = vm::keepTake,
         averageMenu = {
             if (menu == Menu.Average) {
                 PopupMenu(

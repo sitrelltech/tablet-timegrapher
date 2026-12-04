@@ -183,6 +183,17 @@ data class Spark(
     @SerialName("beat_error") val beatError: List<Double?> = emptyList(),
 )
 
+/** How the watch is seen in a position (core's `pose`): which side faces you, which hour is up, where the crown is. */
+@Serializable
+data class Pose(
+    /** "dial" or "back". */
+    val face: String = "dial",
+    /** The hour at the top, degrees clockwise from 12H on the dial; null lying flat. */
+    @SerialName("top_deg") val topDeg: Double? = null,
+    /** Where the crown is on the drawing, degrees clockwise from its top. */
+    @SerialName("crown_deg") val crownDeg: Double = 90.0,
+)
+
 @Serializable
 data class PositionDoc(
     val code: String,
@@ -191,6 +202,7 @@ data class PositionDoc(
     val label: String = "",
     val description: String = "",
     val vertical: Boolean = false,
+    val pose: Pose = Pose(),
 )
 
 @Serializable

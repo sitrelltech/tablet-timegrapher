@@ -180,6 +180,52 @@ fun Popover(
 }
 
 /**
+ * What a "?" opens: the first line answers "what is this?", a line that
+ * starts `## ` heads a group and `- ` is a bullet, its words hanging from
+ * its mark, as Open Timegrapher's own help is laid out.
+ */
+@Composable
+fun HelpPopover(
+    title: String,
+    lines: List<String>,
+    onDismiss: () -> Unit,
+    offset: IntOffset = IntOffset(0, 0),
+    alignment: Alignment = Alignment.TopStart,
+) {
+    val p = LocalPalette.current
+    Popup(
+        alignment = alignment,
+        offset = offset,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true),
+    ) {
+        PopupSurface(Modifier.widthIn(max = 400.dp)) {
+            Column(
+                Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Txt(title, Type.bodyStrong())
+                for (line in lines) {
+                    when {
+                        line.startsWith("## ") -> Txt(
+                            line.removePrefix("## "),
+                            Type.secondary().copy(fontWeight = FontWeight.SemiBold),
+                            color = p.text,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                        line.startsWith("- ") -> Row {
+                            Txt("\u2022", Type.secondary(), color = p.textTertiary, modifier = Modifier.width(12.dp))
+                            Txt(line.removePrefix("- "), Type.secondary(), color = p.text)
+                        }
+                        else -> Txt(line, Type.secondary(), color = p.text)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
  * A sheet over the window, which it dims: Settings, or a question. Its
  * title is at the top left and its buttons at the top right, the default
  * one rightmost, as the desktop's Settings sheet has Done.

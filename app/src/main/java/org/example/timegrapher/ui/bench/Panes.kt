@@ -84,6 +84,7 @@ fun PaneBody(
                     modifier = Modifier.fillMaxSize().padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
                 )
             }
+            Pane.Charts -> ChartsPane(vm, settings, snapshot)
             Pane.Signal -> SignalPane(settings, snapshot, phase, meter, opened)
             else -> PaneTitle(settings.pane.title)
         }

@@ -1050,5 +1050,8 @@ pub fn position_doc(p: Position) -> Value {
         "label": p.display_label(),
         "description": p.description(),
         "vertical": p.is_vertical(),
+        // How the watch is seen in this position, for its drawing: core's
+        // pose, so no surface works out a face or a crown's side itself.
+        "pose": tg::pose::pose(p),
     })
 }

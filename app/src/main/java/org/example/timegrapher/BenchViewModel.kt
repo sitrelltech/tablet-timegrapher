@@ -48,9 +48,18 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>?) = rescan()
     }
 
+    private val _kept = MutableStateFlow(false)
+
+    /** Whether the take on the bench is kept: while listening, whether it will be at Stop. */
+    val kept: StateFlow<Boolean> = _kept.asStateFlow()
+
     init {
         audio.registerAudioDeviceCallback(plugged, null)
         engine.setStripSeconds(stripSeconds(settings.value))
+        // A take that is to be kept moves into Takes once core has finished its files.
+        viewModelScope.launch {
+            engine.phase.collect { phase -> if (phase == Phase.Stopped) keepIfAsked() }
+        }
     }
 
     override fun onCleared() {
@@ -63,13 +72,51 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         _inputs.value = Inputs.list(getApplication())
     }
 
-    /** Where takes are kept: the app's own folder on the tablet's shared storage. */
-    val takesDir: File
+    private val storage: File
         get() {
             val app = getApplication<Application>()
-            val root = app.getExternalFilesDir(null) ?: app.filesDir
-            return File(root, "takes").apply { mkdirs() }
+            return app.getExternalFilesDir(null) ?: app.filesDir
         }
+
+    /** Where takes are kept: the app's own folder on the tablet's shared storage. */
+    val takesDir: File get() = File(storage, "takes").apply { mkdirs() }
+
+    /**
+     * Where a take is written while it is heard. Kept, it moves into
+     * [takesDir]; not kept, it goes when the next take starts.
+     */
+    private val scratchDir: File get() = File(storage, "scratch").apply { mkdirs() }
+
+    /** Save was pressed: keep the take on the bench, now or at Stop. */
+    fun keepTake() {
+        _kept.value = true
+        if (engine.phase.value == Phase.Stopped) keepIfAsked()
+    }
+
+    /** Why Save has nothing to keep, when it hasn't; null when it has. */
+    fun saveRefused(phase: Phase): String? = when {
+        settings.value.input != InputKind.Microphone && phase != Phase.Idle ->
+            "Only what the microphone hears is a take to keep. A recording played or the demo watch is not."
+        phase == Phase.Idle -> "There is no take on the bench yet. Listen starts one."
+        engine.snapshot.value?.status?.takeDir == null -> "This take's sound was not recorded, so there is nothing to keep."
+        else -> null
+    }
+
+    private fun keepIfAsked() {
+        if (!_kept.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val dir = engine.snapshot.value?.status?.takeDir?.let(::File) ?: return@launch
+            // Already in Takes, or not there to move.
+            if (!dir.exists() || dir.parentFile?.canonicalPath != scratchDir.canonicalPath) return@launch
+            var to = File(takesDir, dir.name)
+            var n = 2
+            while (to.exists()) to = File(takesDir, "${dir.name}-${n++}")
+            if (!dir.renameTo(to)) {
+                _kept.value = false
+                engine.report("The take could not be moved into Takes.")
+            }
+        }
+    }
 
     fun update(change: (AppSettings) -> AppSettings) = store.update(change)
 
@@ -96,6 +143,12 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     fun listen() {
         val s = settings.value
         val app = getApplication<Application>()
+        val recording = s.input == InputKind.Microphone
+        if (recording) {
+            // The last take that was not kept goes now.
+            scratchDir.deleteRecursively()
+        }
+        _kept.value = recording && s.saveTakes
         val config = SessionConfig(
             bph = s.bph,
             liftDeg = s.liftDeg,
@@ -106,8 +159,8 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             settleS = settleS,
             clockPpm = if (s.input == InputKind.Microphone) s.clockPpm[clockKey(s)] else null,
             notchHz = s.notchHz,
-            // Only what a microphone heard is a take to keep.
-            saveDir = if (s.saveTakes && s.input == InputKind.Microphone) takesDir.absolutePath else null,
+            // Only what a microphone heard is a take: it is written as it is heard, and kept at Stop or let go.
+            saveDir = if (recording) scratchDir.absolutePath else null,
             software = software,
         )
         val input = when (s.input) {

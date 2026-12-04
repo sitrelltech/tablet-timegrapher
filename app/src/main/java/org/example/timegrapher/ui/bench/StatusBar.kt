@@ -43,6 +43,7 @@ fun StatusBar(
     phase: Phase,
     problem: String?,
     opened: MicCapture.Opened?,
+    kept: Boolean,
     onDismissProblem: () -> Unit,
 ) {
     val p = LocalPalette.current
@@ -82,9 +83,9 @@ fun StatusBar(
                 Txt(
                     when {
                         status?.recordError != null -> status.recordError
-                        status?.saving == true -> "Keeping the Take"
-                        status?.takeDir != null -> "Take Kept"
-                        else -> "Not Kept"
+                        status?.takeDir == null || !kept -> "Not Kept"
+                        phase == Phase.Listening -> "Keeping the Take"
+                        else -> "Take Kept"
                     },
                     Type.small(),
                     maxLines = 1,

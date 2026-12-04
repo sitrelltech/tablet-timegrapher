@@ -58,6 +58,8 @@ import org.example.timegrapher.ui.theme.LocalTextScale
 import org.example.timegrapher.ui.theme.Type
 import org.example.timegrapher.ui.widgets.Card
 import org.example.timegrapher.ui.widgets.Chip
+import org.example.timegrapher.ui.widgets.HelpDot
+import org.example.timegrapher.ui.widgets.HelpPopover
 import org.example.timegrapher.ui.widgets.Icon
 import org.example.timegrapher.ui.widgets.Icons
 import org.example.timegrapher.ui.widgets.MenuField
@@ -75,7 +77,7 @@ internal val FigureRow = 48.dp
 internal val ControlsRow = Dimens.control
 
 /** How wide a card's sparkline is: the last minute, at the right of its controls row. */
-internal val SparkWidth = 76.dp
+internal val SparkWidth = 62.dp
 
 /** A readings card's height at every width, whatever it shows. */
 val ReadingsCardHeight = TitleRow + FigureRow + ControlsRow + Dimens.gap8 * 2 + Dimens.cardPadding * 2
@@ -89,6 +91,7 @@ val ReadingsCardHeight = TitleRow + FigureRow + ControlsRow + Dimens.gap8 * 2 + 
 fun ReadingsCard(
     title: String,
     modifier: Modifier = Modifier,
+    help: List<String> = emptyList(),
     trailing: @Composable RowScope.() -> Unit = {},
     figure: @Composable () -> Unit,
     controls: @Composable () -> Unit,
@@ -100,13 +103,24 @@ fun ReadingsCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Txt(title, Type.caption(), maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                Txt(title, Type.caption(), maxLines = 1, softWrap = false)
                 Spacer(Modifier.weight(1f))
                 trailing()
+                if (help.isNotEmpty()) CardHelp(title, help)
             }
             Box(Modifier.fillMaxWidth().height(FigureRow), contentAlignment = Alignment.CenterStart) { figure() }
             Box(Modifier.fillMaxWidth().height(ControlsRow), contentAlignment = Alignment.CenterStart) { controls() }
         }
+    }
+}
+
+/** A card's "?", in the top-right corner of its title row: its help opens under it. */
+@Composable
+internal fun CardHelp(title: String, lines: List<String>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        HelpDot({ open = !open }, Modifier.size(TitleRow + 6.dp), open = open)
+        if (open) HelpPopover(title, lines, { open = false }, below(TitleRow + 8.dp), Alignment.TopEnd)
     }
 }
 
@@ -141,10 +155,20 @@ private fun FigureOrWait(
     unit: String,
     wait: Words?,
     greyed: Boolean = false,
+    title: String = "",
+    about: List<String> = emptyList(),
 ) {
     val p = LocalPalette.current
+    var told by remember { mutableStateOf(false) }
     when {
-        figure != null -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        figure != null -> Row(
+            Modifier
+                .fillMaxWidth()
+                // Pressing the figure says what a hover says on the desktop.
+                .clickable(remember { MutableInteractionSource() }, indication = null, enabled = about.isNotEmpty()) { told = true },
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            if (told) Popover(title, about, { told = false }, below(FigureRow))
             FittedText(
                 figure,
                 Type.figure(34f).copy(color = if (greyed) p.textSecondary else p.text),
@@ -251,21 +275,6 @@ internal fun Sparkline(
     }
 }
 
-/** Small grey words under a figure that open core's sentence when pressed. */
-@Composable
-private fun PressableNote(text: String, title: String, lines: List<String>, modifier: Modifier = Modifier) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        Txt(
-            text,
-            Type.small(),
-            maxLines = 2,
-            modifier = Modifier.clickable(remember { MutableInteractionSource() }, indication = null) { open = true },
-        )
-        if (open) Popover(title, lines, { open = false }, below(24.dp))
-    }
-}
-
 @Composable
 fun RateCard(snapshot: Snapshot?, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
@@ -273,20 +282,20 @@ fun RateCard(snapshot: Snapshot?, modifier: Modifier = Modifier) {
     ReadingsCard(
         title = "Rate",
         modifier = modifier,
+        help = Help.rate,
         trailing = { LimitsChip("Rate", card?.chips.orEmpty()) },
-        figure = { FigureOrWait(card?.figure, card?.pm, card?.unit ?: "s/d", card?.wait ?: notListening(snapshot)) },
+        figure = {
+            // What the figure rests on: the clock it is read on, as core says it.
+            val about = listOfNotNull(card?.clock?.long) + card?.chips.orEmpty().map { it.long }
+            FigureOrWait(
+                card?.figure, card?.pm, card?.unit ?: "s/d", card?.wait ?: notListening(snapshot),
+                title = "Rate", about = about,
+            )
+        },
         controls = {
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                val clock = card?.clock
-                if (clock != null) {
-                    PressableNote(chipWords(clock.short), "Rate", listOf(clock.long), Modifier.weight(1f))
-                    Spacer(Modifier.width(8.dp))
-                } else {
-                    Spacer(Modifier.weight(1f))
-                }
-                snapshot?.spark?.let { s ->
-                    Sparkline(s.t, s.rate, s.spanS, p.rate, 2.0, Modifier.width(SparkWidth).fillMaxHeight())
-                }
+            // The last minute of the figure, across the card.
+            snapshot?.spark?.let { s ->
+                Sparkline(s.t, s.rate, s.spanS, p.rate, 2.0, Modifier.fillMaxSize())
             }
         },
     )
@@ -299,9 +308,17 @@ fun AmplitudeCard(snapshot: Snapshot?, modifier: Modifier = Modifier) {
     ReadingsCard(
         title = "Amplitude",
         modifier = modifier,
+        help = Help.amplitude,
         trailing = { LimitsChip("Amplitude", card?.chips.orEmpty()) },
         // The degree sign is part of the figure and of its ±, so no unit follows.
-        figure = { FigureOrWait(card?.figure, card?.pm, "", card?.wait ?: notListening(snapshot)) },
+        figure = {
+            val lift = snapshot?.cards?.lift?.words?.replaceFirstChar { it.uppercase() }?.let { "$it." }
+            val about = listOfNotNull(lift) + card?.chips.orEmpty().map { it.long }
+            FigureOrWait(
+                card?.figure, card?.pm, "", card?.wait ?: notListening(snapshot),
+                title = "Amplitude", about = about,
+            )
+        },
         controls = {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 val (tick, tock) = card?.tick to card?.tock
@@ -330,9 +347,14 @@ fun BeatErrorCard(snapshot: Snapshot?, modifier: Modifier = Modifier) {
     ReadingsCard(
         title = "Beat Error",
         modifier = modifier,
+        help = Help.beatError,
         trailing = { LimitsChip("Beat Error", card?.chips.orEmpty()) },
         figure = {
-            FigureOrWait(card?.figure, card?.pm, card?.unit ?: "ms", card?.wait ?: notListening(snapshot), card?.greyed == true)
+            val about = listOfNotNull(card?.sourceLabel?.let { "$it." }) + card?.chips.orEmpty().map { it.long }
+            FigureOrWait(
+                card?.figure, card?.pm, card?.unit ?: "ms", card?.wait ?: notListening(snapshot), card?.greyed == true,
+                title = "Beat Error", about = about,
+            )
         },
         controls = {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -377,9 +399,11 @@ fun PositionCard(
     Card(modifier.height(ReadingsCardHeight)) {
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.gap8)) {
             Row(Modifier.fillMaxWidth().height(TitleRow), verticalAlignment = Alignment.CenterVertically) {
-                Txt("Position", Type.caption(), maxLines = 1)
+                // The watch as it lies, then its name: what the six buttons below set.
+                if (now != null) PositionGlyph(now.pose, p.positions, Modifier.padding(end = 6.dp))
+                Txt(now?.name ?: "Position", Type.caption(), color = p.text, maxLines = 1, softWrap = false)
                 Spacer(Modifier.weight(1f))
-                Txt(now?.name.orEmpty(), Type.caption(), color = p.text, maxLines = 1)
+                CardHelp("Position", Help.position)
             }
             // Two rows of three, each button big enough for a finger.
             val rows = positions.chunked(3)
@@ -447,6 +471,7 @@ fun CalibreCard(
     ReadingsCard(
         title = "Calibre",
         modifier = modifier,
+        help = Help.calibre,
         figure = {
             Box(Modifier.fillMaxWidth()) {
                 MenuField(calibre.ifEmpty { "Not Set" }, onCalibre, Modifier.fillMaxWidth())
@@ -478,6 +503,11 @@ fun ListenCard(
     onToggle: () -> Unit,
     onAverage: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Whether the take on the bench is kept, or will be at Stop. */
+    kept: Boolean = false,
+    /** Why Save can't be pressed, when it can't; null when it can. */
+    saveRefused: String? = null,
+    onSave: () -> Unit = {},
     averageMenu: @Composable () -> Unit = {},
 ) {
     val p = LocalPalette.current
@@ -486,6 +516,7 @@ fun ListenCard(
     ReadingsCard(
         title = "Listen",
         modifier = modifier,
+        help = Help.listen,
         figure = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val source = remember { MutableInteractionSource() }
@@ -503,10 +534,45 @@ fun ListenCard(
                 ) {
                     Icon(if (running) Icons.stop else Icons.play, p.onAccent, size = 28.dp)
                 }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(8.dp))
+                // Save: one icon, lit while the take is kept.
+                var why by remember { mutableStateOf(false) }
+                Box {
+                    val saveSource = remember { MutableInteractionSource() }
+                    val savePressed by saveSource.collectIsPressedAsState()
+                    Box(
+                        Modifier
+                            .size(width = 40.dp, height = FigureRow)
+                            .alpha(if (saveRefused != null) 0.4f else 1f)
+                            .clip(RoundedCornerShape(Dimens.controlRadius))
+                            .background(
+                                when {
+                                    kept -> p.accent.copy(alpha = if (p.dark) 0.26f else 0.16f)
+                                    savePressed -> p.controlActive
+                                    else -> p.control
+                                },
+                            )
+                            .semantics { contentDescription = if (kept) "Save: the take is kept" else "Save: keep this take" }
+                            .clickable(saveSource, indication = null, role = Role.Button) {
+                                if (saveRefused != null || kept) why = true else onSave()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.save, if (kept) p.accent else p.textSecondary, size = 22.dp)
+                    }
+                    if (why) {
+                        Popover(
+                            "Save",
+                            listOf(saveRefused ?: "This take is kept. The Takes pane lists it."),
+                            { why = false },
+                            below(FigureRow + 4.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
                 Column {
-                    Txt(elapsed, Type.figure(22f), maxLines = 1)
-                    Txt(state, Type.small(), maxLines = 1)
+                    Txt(elapsed, Type.figure(22f), maxLines = 1, softWrap = false)
+                    Txt(state, Type.small(), maxLines = 1, softWrap = false)
                 }
             }
         },

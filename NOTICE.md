@@ -27,6 +27,9 @@ it has its own name and its own icon. Its screens follow Open Timegrapher's
 published design guide, and its colours are read from timegrapher-core's
 palette.
 
+The words under each "?" (`app/src/main/java/org/example/timegrapher/ui/bench/Help.kt`)
+follow Open Timegrapher's own help texts, cut to what this app shows.
+
 ## Fonts
 
 The app's typeface, Inter 4 by Rasmus Andersson and the Inter Project
