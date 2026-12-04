@@ -33,6 +33,9 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
+/** On a still paper, how strongly what is left of the page before is drawn: it is about to be drawn over. */
+private const val OLD_PAGE = 0.45f
+
 /** The position track fades over this long after a settle, seconds (design guide, 11). */
 private const val TRACK_FADE_S = 40.0
 
@@ -82,6 +85,10 @@ private fun leadLabel(ms: Double): String {
  *
  * Above the plot runs the position track: one stretch per position, solid
  * while the watch settles, then fading to a steady level.
+ *
+ * The paper moves under the newest beat, or with [still] keeps still while
+ * the trace is drawn across it and starts again from the first edge
+ * ([PaperTime]).
  */
 @Composable
 fun PaperStrip(
@@ -93,6 +100,8 @@ fun PaperStrip(
     modifier: Modifier = Modifier,
     /** The keys of the readings to draw over the strip, each on its own scale. */
     overlays: Set<String> = emptySet(),
+    /** Keep the paper still: the trace is drawn across it and starts again from the first edge. */
+    still: Boolean = false,
 ) {
     val p = LocalPalette.current
     val measurer = rememberTextMeasurer()
@@ -113,6 +122,7 @@ fun PaperStrip(
             this, across, snapshot?.recordedS ?: 0.0, spanS, halfWidthMs,
             columns = scales.map { it.column },
             rows = scales.size,
+            still = still,
         )
         val unused = snapshot?.test?.unused.orEmpty().filter { !it.settling }
         drawTrackAndWash(g, strip, p, measurer, small)
@@ -125,6 +135,7 @@ fun PaperStrip(
             // Over the beats, as the desktop's strip draws them: the overlays, then the rate line.
             for (s in scales) drawOverlayLine(g, s)
             if (rateLine && rate != null) drawRateLine(g, strip, rate, p)
+            if (g.time.still && g.time.now > 0.0) drawPen(g, p)
         }
         drawKey(g, p, measurer, small)
         // With nothing to draw, say why, in the words the cards use.
@@ -208,6 +219,8 @@ private class Geometry(
     val columns: List<Float> = emptyList(),
     /** How many overlay axes take a row above an upright strip. */
     rows: Int = 0,
+    /** Whether the paper keeps still and the trace is drawn across it. */
+    still: Boolean = false,
 ) {
     val size: Size = scope.size
     private val d = scope.density
@@ -217,9 +230,8 @@ private class Geometry(
     val plot: Rect
     val track: Rect
 
-    /** The newest moment shown, and the oldest. A take shorter than the strip starts at its left. */
-    val end = max(recordedS, spanS)
-    val start = end - spanS
+    /** Where each moment of the take lies along the paper. */
+    val time = PaperTime(recordedS, spanS, still)
 
     init {
         if (across) {
@@ -240,11 +252,10 @@ private class Geometry(
         }
     }
 
-    /** How far along the paper a time is, 0 at the oldest edge to 1 at the newest. */
-    fun along(t: Double): Float = ((t - start) / spanS).toFloat()
+    fun point(t: Double, ms: Double): Offset = at(time.along(t), ms)
 
-    fun point(t: Double, ms: Double): Offset {
-        val a = along(t)
+    /** The point [a] of the way along the paper, from its first edge (0) to its far one (1), [ms] early. */
+    fun at(a: Float, ms: Double): Offset {
         val c = (ms / half).toFloat()
         return if (across) {
             // Early is up.
@@ -255,10 +266,9 @@ private class Geometry(
         }
     }
 
-    /** The whole width of [within] over the times [t0, t1]. */
+    /** The whole width of [within] over the times [t0, t1], which lie on one page of the paper. */
     fun span(t0: Double, t1: Double, within: Rect): Rect {
-        val a0 = along(t0).coerceIn(0f, 1f)
-        val a1 = along(t1).coerceIn(0f, 1f)
+        val (a0, a1) = time.ends(t0, t1)
         return if (across) {
             Rect(plot.left + a0 * plot.width, within.top, plot.left + a1 * plot.width, within.bottom)
         } else {
@@ -299,10 +309,7 @@ private fun DrawScope.fillAlong(g: Geometry, within: Rect, t0: Double, t1: Doubl
 private fun DrawScope.drawTrackAndWash(g: Geometry, strip: Strip, p: Palette, measurer: TextMeasurer, small: TextStyle) {
     // An unmarked track, so the row is there whether or not a take is.
     drawRect(p.control.copy(alpha = 0.5f), g.track.topLeft, g.track.size)
-    for (s in stretches(strip, g.end)) {
-        val a = max(s.from, g.start)
-        val b = min(s.to, g.end)
-        if (b <= a) continue
+    for (s in stretches(strip, g.time.newest)) for ((a, b) in g.time.pieces(s.from, s.to)) {
         val teal = p.positions
         for ((within, strength) in listOf(g.track to 1f, g.plot to TRACK_WASH)) {
             // Solid while the watch settles.
@@ -328,7 +335,10 @@ private fun DrawScope.drawTrackAndWash(g: Geometry, strip: Strip, p: Palette, me
         if (!g.across) continue
         // The settle band is named by a word that fits it; the position's
         // name starts after the band, on a plate of the card's colour.
-        val band = g.span(a, min(s.settled, b), g.track)
+        val whole = g.span(a, b, g.track)
+        val settleEnd = min(s.settled, b)
+        // With the settle over before this piece begins, the band is nothing at its start.
+        val band = if (settleEnd > a) g.span(a, settleEnd, g.track) else Rect(whole.left, whole.top, whole.left, whole.bottom)
         val word = when {
             band.width >= 64.dp.toPx() -> "Settling"
             band.width >= 28.dp.toPx() -> "STL"
@@ -340,17 +350,16 @@ private fun DrawScope.drawTrackAndWash(g: Geometry, strip: Strip, p: Palette, me
             drawText(w, topLeft = Offset(band.center.x - w.size.width / 2, band.center.y - w.size.height / 2))
         }
         val name = measurer.measure(s.label, small.copy(color = p.text))
-        val x = max(band.right, g.track.left) + 3.dp.toPx()
-        val room = g.span(a, b, g.track).right - x
+        val x = band.right + 3.dp.toPx()
+        val room = whole.right - x
         if (name.size.width + 8.dp.toPx() <= room) {
             val plate = Rect(x, g.track.top + 1.dp.toPx(), x + name.size.width + 8.dp.toPx(), g.track.bottom - 1.dp.toPx())
             drawRoundRect(p.card, plate.topLeft, plate.size, CornerRadius(3.dp.toPx()))
             drawText(name, topLeft = Offset(plate.left + 4.dp.toPx(), plate.center.y - name.size.height / 2))
         }
-        // A thin line marks each change.
-        if (s.from > g.start) {
-            val at = g.span(s.from, s.from, g.plot).left
-            drawLine(p.axis, Offset(at, g.track.top), Offset(at, g.plot.bottom), 1.dp.toPx())
+        // A thin line marks each change, where the piece begins with it.
+        if (a == s.from && s.from > g.time.oldest) {
+            drawLine(p.axis, Offset(whole.left, g.track.top), Offset(whole.left, g.plot.bottom), 1.dp.toPx())
         }
     }
 }
@@ -365,8 +374,8 @@ private fun DrawScope.drawGrid(g: Geometry, p: Palette, measurer: TextMeasurer, 
     val roomy = !g.across || g.plot.height >= line * 5.6f
     val some = !g.across || g.plot.height >= line * 3.4f
     for (ms in marks) {
-        val a = g.point(g.start, ms)
-        val b = g.point(g.end, ms)
+        val a = g.at(0f, ms)
+        val b = g.at(1f, ms)
         drawLine(if (ms == 0.0) p.axis else p.grid, a, b, hair)
         if (ms != 0.0 && !roomy) continue
         val text = if (ms == 0.0) "0 ms" else leadLabel(ms)
@@ -392,11 +401,16 @@ private fun DrawScope.drawGrid(g: Geometry, p: Palette, measurer: TextMeasurer, 
     val pxPerSecond = g.alongLength / g.spanS
     val least = if (g.across) 84.dp.toPx() else 44.dp.toPx()
     val step = TimeSteps.firstOrNull { it * pxPerSecond >= least } ?: TimeSteps.last()
-    var t = floor(g.start / step) * step
-    while (t <= g.end + 1e-9) {
-        if (t >= g.start - 1e-9) {
-            val at = g.point(t, 0.0)
-            val text = measurer.measure(axisTime(t, step), label)
+    // A still paper's marks stay where they are, each with the time of what is drawn
+    // there: ahead of the newest beat that is the page before's, written fainter.
+    val fainter = small.copy(color = p.textSecondary.copy(alpha = p.textSecondary.alpha * 0.6f))
+    val page = g.time.page
+    var t = floor(page / step) * step
+    while (t <= page + g.spanS + 1e-9) {
+        if (t >= page - 1e-9) {
+            val (shown, old) = g.time.timeAt(t - page)
+            val at = g.at(((t - page) / g.spanS).toFloat(), 0.0)
+            val text = measurer.measure(axisTime(shown, step), if (old) fainter else label)
             if (g.across) {
                 drawLine(p.grid, Offset(at.x, g.plot.top), Offset(at.x, g.plot.bottom), hair)
                 val x = (at.x - text.size.width / 2).coerceIn(g.plot.left, g.plot.right - text.size.width)
@@ -416,7 +430,7 @@ private fun DrawScope.drawGrid(g: Geometry, p: Palette, measurer: TextMeasurer, 
 
 private fun DrawScope.drawBreaks(g: Geometry, strip: Strip, p: Palette) {
     for (b in strip.breaks) {
-        if (b <= g.start || b >= g.end) continue
+        if (b <= g.time.oldest || b >= g.time.newest) continue
         // A break the position track already marks is not drawn twice.
         if (strip.moves.any { abs(it.atS - b) < 1e-6 } || strip.settles.any { it.size >= 2 && abs(it[1] - b) < 1e-6 }) continue
         val r = g.span(b, b, g.plot)
@@ -439,7 +453,7 @@ private fun DrawScope.drawOverlayScale(g: Geometry, i: Int, s: OverlayScale, p: 
     val tick = 4.dp.toPx()
     if (g.across) {
         val x = g.plot.right + 8.dp.toPx() + g.columns.take(i).sum()
-        val at = { v: Double -> g.point(g.end, s.ms(v, g.half)).y }
+        val at = { v: Double -> g.at(1f, s.ms(v, g.half)).y }
         drawLine(s.color, Offset(x, g.plot.top), Offset(x, g.plot.bottom), hair)
         var last = Float.POSITIVE_INFINITY
         for ((v, text) in s.numbers) {
@@ -459,7 +473,7 @@ private fun DrawScope.drawOverlayScale(g: Geometry, i: Int, s: OverlayScale, p: 
         val row = SCALE_ROW_DP.dp.toPx()
         val top = 22.dp.toPx() + row * i - 20.dp.toPx()
         val y = top + row - 2.dp.toPx()
-        val at = { v: Double -> g.point(g.end, s.ms(v, g.half)).x }
+        val at = { v: Double -> g.at(1f, s.ms(v, g.half)).x }
         drawText(s.name, topLeft = Offset(g.plot.left, top))
         drawText(s.unit, topLeft = Offset(g.plot.left, top + s.name.size.height * 0.9f))
         drawLine(s.color, Offset(g.plot.left, y), Offset(g.plot.right, y), hair)
@@ -477,25 +491,43 @@ private fun DrawScope.drawOverlayScale(g: Geometry, i: Int, s: OverlayScale, p: 
     }
 }
 
-/** An overlay's line: each unbroken run of its readings, scaled across the strip. */
+/**
+ * An overlay's line: each unbroken run of its readings, scaled across the
+ * strip. On a still paper a run stops at the turn of the page and at the
+ * gap ahead of the newest beat, and what is left of the page before is
+ * drawn fainter.
+ */
 private fun DrawScope.drawOverlayLine(g: Geometry, s: OverlayScale) {
+    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+        width = 1.6.dp.toPx(),
+        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+        join = androidx.compose.ui.graphics.StrokeJoin.Round,
+    )
     for (run in s.overlay.runs) {
-        val path = androidx.compose.ui.graphics.Path()
-        var first = true
+        var path = androidx.compose.ui.graphics.Path()
+        var points = 0
+        var pathOld = false
+        fun end() {
+            if (points > 1) drawPath(path, if (pathOld) s.color.copy(alpha = s.color.alpha * OLD_PAGE) else s.color, style = stroke)
+            path = androidx.compose.ui.graphics.Path()
+            points = 0
+        }
         for (point in run) {
             if (point.size < 2) continue
-            val at = g.point(point[0], s.ms(point[1], g.half))
-            if (first) path.moveTo(at.x, at.y) else path.lineTo(at.x, at.y)
-            first = false
+            val t = point[0]
+            // A moving paper's line runs in from before its oldest edge; a still one has no such edge.
+            if (g.time.still && !g.time.shows(t)) {
+                end()
+                continue
+            }
+            val old = g.time.old(t)
+            if (points > 0 && old != pathOld) end()
+            val at = g.point(t, s.ms(point[1], g.half))
+            if (points == 0) path.moveTo(at.x, at.y) else path.lineTo(at.x, at.y)
+            pathOld = old
+            points++
         }
-        drawPath(
-            path, s.color,
-            style = androidx.compose.ui.graphics.drawscope.Stroke(
-                width = 1.6.dp.toPx(),
-                cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                join = androidx.compose.ui.graphics.StrokeJoin.Round,
-            ),
-        )
+        end()
     }
 }
 
@@ -505,10 +537,7 @@ private fun DrawScope.drawOverlayLine(g: Geometry, s: OverlayScale) {
  * named on the track, as the desktop's strip marks it.
  */
 private fun DrawScope.drawUnused(g: Geometry, unused: List<Unused>, p: Palette, measurer: TextMeasurer, small: TextStyle) {
-    for (u in unused) {
-        val a = max(u.fromS, g.start)
-        val b = min(u.toS, g.end)
-        if (b <= a) continue
+    for (u in unused) for ((a, b) in g.time.pieces(u.fromS, u.toS)) {
         val over = g.span(a, b, g.plot)
         // The position's wash goes: this time is in no reading.
         drawRect(p.card, over.topLeft, over.size)
@@ -537,13 +566,15 @@ private fun DrawScope.drawBeats(g: Geometry, strip: Strip, p: Palette, unused: L
     val settles = strip.settles
     for (i in 0 until beats.size) {
         val t = beats.time[i]
-        if (t < g.start || t > g.end) continue
+        if (!g.time.shows(t)) continue
         val at = g.point(t, wrap(beats.leadMs[i].toDouble(), g.half))
         val color = if (beats.side[i].toInt() == 0) p.tick else p.tock
         // Beats heard while the watch settles are drawn faint: they are not read.
         val settling = settles.any { it.size >= 2 && t >= it[0] && t < it[1] } ||
             unused.any { t >= it.fromS && t < it.toS }
-        drawCircle(if (settling) color.copy(alpha = 0.35f) else color, radius, at)
+        // So is what is left of a still paper's page before, about to be drawn over.
+        val strength = (if (settling) 0.35f else 1f) * (if (g.time.old(t)) OLD_PAGE else 1f)
+        drawCircle(if (strength < 1f) color.copy(alpha = strength) else color, radius, at)
     }
 }
 
@@ -557,7 +588,7 @@ private fun DrawScope.drawRateLine(g: Geometry, strip: Strip, rateSPerDay: Doubl
     // The stretch being read: since the latest break, move or settle's end.
     val cuts = strip.breaks + strip.moves.map { it.atS } + strip.settles.mapNotNull { it.getOrNull(1) }
     val since = cuts.filter { it <= beats.time[beats.size - 1] }.maxOrNull() ?: 0.0
-    val from = max(since, g.start)
+    val from = max(since, g.time.oldest)
     // ms of lead gained each second at this rate.
     val slope = rateSPerDay * 1000.0 / 86_400.0
     var sum = 0.0
@@ -571,22 +602,31 @@ private fun DrawScope.drawRateLine(g: Geometry, strip: Strip, rateSPerDay: Doubl
     if (n < 8) return
     val offset = sum / n
     // Through the beats it was laid on, and no further: not into time still to come.
-    val to = min(beats.time[beats.size - 1], g.end)
+    val to = min(beats.time[beats.size - 1], g.time.newest)
     if (to <= from) return
     val steps = max((g.alongLength / 3.dp.toPx()).toInt(), 2)
     var last: Offset? = null
     var lastWrapped = 0.0
+    var lastOld = false
     for (k in 0..steps) {
         val t = from + (to - from) * k / steps
         val wrapped = wrap(offset + slope * t, g.half)
         val at = g.point(t, wrapped)
-        // Where the line folds over an edge it starts again, never drawn across the paper.
-        if (last != null && abs(wrapped - lastWrapped) < g.half) {
-            drawLine(p.rate, last, at, 1.25.dp.toPx())
+        val old = g.time.old(t)
+        // Where the line folds over an edge, or a still paper's page turns, it starts again:
+        // never drawn across the paper.
+        if (last != null && abs(wrapped - lastWrapped) < g.half && old == lastOld) {
+            drawLine(if (old) p.rate.copy(alpha = p.rate.alpha * OLD_PAGE) else p.rate, last, at, 1.25.dp.toPx())
         }
         last = at
         lastWrapped = wrapped
+        lastOld = old
     }
+}
+
+/** On a still paper, where the newest beat is being drawn: a line across it, with the gap kept clear ahead. */
+private fun DrawScope.drawPen(g: Geometry, p: Palette) {
+    drawLine(p.textSecondary.copy(alpha = 0.55f), g.at(g.time.pen, g.half), g.at(g.time.pen, -g.half), 1.dp.toPx())
 }
 
 private fun DrawScope.drawKey(g: Geometry, p: Palette, measurer: TextMeasurer, small: TextStyle) {

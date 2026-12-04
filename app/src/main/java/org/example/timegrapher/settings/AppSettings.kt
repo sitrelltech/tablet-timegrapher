@@ -93,6 +93,8 @@ data class AppSettings(
     /** Seconds of beats the strip shows; null is core's default. */
     val stripSpanS: Double? = null,
     val stripAcross: Boolean = true,
+    /** Keep the paper still: the trace is drawn across it and starts again from the first edge. */
+    val stripStill: Boolean = false,
     val rateLine: Boolean = true,
     /** Draw Over the Strip: each reading as a line on its own scale. */
     val overlayRate: Boolean = false,

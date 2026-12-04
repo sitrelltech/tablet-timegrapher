@@ -259,3 +259,20 @@ Masks and the Position Brush on the strip, and looking back along it. They
 change which beats every reading takes, across the cards, the charts, the
 tables and a kept take, so they want a night of their own with their own
 checks rather than the last hour of this one.
+
+### 27. Keep the Paper Still
+
+Asked for by the owner on 2026-12-04, for a tablet whose main work is on
+the bench, regulating: "in settings can we have an option to keep the
+paper still?" With it on, the trace is drawn across a paper that does not
+move and, at its far edge, starts again from the first one over the trace
+before it, as a bench timegrapher's screen does.
+
+It is this app's own and not the desktop app's, so it is off to begin with:
+until it is switched on the strip is the desktop's. Only the placing
+changes. Both papers show the same last Length seconds of core's beats,
+with the same leads, positions, breaks and overlays; nothing is read
+differently. What is left of the page before is drawn fainter, a gap is
+kept clear ahead of the newest beat, and the axis writes at each place the
+time of what is drawn there. The placing is `PaperTime`
+(`app/src/main/java/.../ui/bench/PaperTime.kt`), with its own unit tests.

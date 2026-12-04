@@ -568,6 +568,13 @@ private fun PaperStripSection(vm: BenchViewModel, settings: AppSettings) {
                 onSelect = { v -> vm.update { it.copy(stripAcross = v) } },
             )
         }
+        SettingsRow(
+            "Keep the Paper Still",
+            "The trace is drawn across the paper and, at its end, starts again from the first edge over the one " +
+                "before, as on a bench timegrapher. Off, the paper runs and the newest beats stay at its edge.",
+        ) {
+            Switch(settings.stripStill, { v -> vm.update { it.copy(stripStill = v) } })
+        }
         SettingsRow("Rate Line", "Draws the line a watch at the rate shown would draw through the beats.") {
             Switch(settings.rateLine, { v -> vm.update { it.copy(rateLine = v) } })
         }

@@ -1,0 +1,82 @@
+package org.example.timegrapher.ui.bench
+
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Where a moment of the take lies along the paper strip.
+ *
+ * A moving paper keeps the newest beat at its far edge and runs under it:
+ * it shows the last [spanS] seconds. A still paper is drawn across and, at
+ * its far edge, starts again from the first one over the trace before it,
+ * as a bench timegrapher's screen does. What is left of the page before
+ * stays ahead of the newest beat until it is drawn over, with a gap kept
+ * clear between the two.
+ *
+ * This only places what core measured: no beat or reading is changed by
+ * it, and both papers show the same last [spanS] seconds.
+ */
+internal class PaperTime(recordedS: Double, val spanS: Double, val still: Boolean) {
+    /** The take's newest moment. */
+    val now: Double = max(recordedS, 0.0)
+
+    /**
+     * When the page being drawn began. A moving paper has one page, which is
+     * what it shows; a take shorter than the paper starts at its first edge.
+     */
+    val page: Double = if (still) floor(now / spanS) * spanS else max(now, spanS) - spanS
+
+    /** The oldest moment on the paper: a still paper's is just past the gap ahead of its newest beat. */
+    val oldest: Double = when {
+        !still -> page
+        page <= 0.0 -> 0.0
+        else -> now - spanS + GAP * spanS
+    }
+
+    /** The newest moment on the paper: a moving paper's far edge, a still paper's newest beat. */
+    val newest: Double = if (still) now else page + spanS
+
+    /** Whether [t] is on the page before the one being drawn. */
+    fun old(t: Double): Boolean = still && t < page
+
+    /** Whether [t] is on the paper. */
+    fun shows(t: Double): Boolean = t >= oldest && t <= newest
+
+    private fun alongOn(t: Double, old: Boolean): Float = ((t - page) / spanS + if (old) 1.0 else 0.0).toFloat()
+
+    /** How far along the paper [t] lies: 0 at the edge the trace starts from, 1 at the far edge. */
+    fun along(t: Double): Float = alongOn(t, old(t))
+
+    /** Where the newest beat is being drawn, along the paper. */
+    val pen: Float = if (still) alongOn(now, false) else along(now)
+
+    /** Where the stretch from [t0] to [t1], which lies on one page, begins and ends along the paper. */
+    fun ends(t0: Double, t1: Double): Pair<Float, Float> {
+        val old = still && (t0 + t1) / 2 < page
+        return alongOn(t0, old).coerceIn(0f, 1f) to alongOn(t1, old).coerceIn(0f, 1f)
+    }
+
+    /** The parts of the stretch from [from] to [to] that are on the paper, each unbroken along it. */
+    fun pieces(from: Double, to: Double): List<Pair<Double, Double>> {
+        val a = max(from, oldest)
+        val b = min(to, newest)
+        if (b <= a) return emptyList()
+        return if (still && a < page && b > page) listOf(a to page, page to b) else listOf(a to b)
+    }
+
+    /**
+     * The time the axis writes [offset] seconds along the paper, and whether
+     * it is the page before's: ahead of a still paper's newest beat, the
+     * trace there is a page old and so is its time.
+     */
+    fun timeAt(offset: Double): Pair<Double, Boolean> {
+        val drawn = !still || page <= 0.0 || offset <= now - page + 1e-9
+        return if (drawn) (page + offset) to false else (page - spanS + offset) to true
+    }
+
+    companion object {
+        /** How much of a still paper is kept clear ahead of the newest beat. */
+        const val GAP = 0.04
+    }
+}

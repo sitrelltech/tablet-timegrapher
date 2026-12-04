@@ -84,6 +84,7 @@ fun PaneBody(
                     spanS = vm.stripSeconds(settings),
                     across = settings.stripAcross,
                     rateLine = settings.rateLine,
+                    still = settings.stripStill,
                     overlays = buildSet {
                         if (settings.overlayRate) add("rate")
                         if (settings.overlayAmplitude) add("amplitude")

@@ -127,6 +127,9 @@ object Help {
         "- Centre: puts the newest beats on the centre line.",
         "- Rate Line: the line a watch at the rate shown would draw.",
         "- Direction: Across runs time left to right; Down runs the paper down the screen.",
+        "- Keep the Paper Still (in Settings > Paper Strip): the trace is drawn across a paper that does not " +
+            "move, and starts again from the first edge over the one before, as on a bench timegrapher. " +
+            "What is left of the page before is fainter, with a gap kept clear ahead of the newest beat.",
     )
 
     val charts = listOf(

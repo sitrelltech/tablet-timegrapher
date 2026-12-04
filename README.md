@@ -96,7 +96,12 @@ icon in the top row) shows its level and what Android opened.
   core's own caveats as chips.
 - **Paper Strip**, across or down, with the positions and their settling,
   and Rate, Amplitude and Beat Error drawn over it as lines, each on its
-  own scale.
+  own scale. The paper runs under the newest beat, or with Keep the Paper
+  Still (Settings > Paper Strip) stays where it is while the trace is drawn
+  across it and starts again from the first edge, as on a bench
+  timegrapher:
+
+  ![The strip with the paper kept still](docs/screens/paper-still.png)
 - **Tick Tock Profile** under the strip: each side's typical sound with
   its Unlock, Drop and Peak, where its three sounds rise, linear or in dB,
   and both sides on one clock.
@@ -143,6 +148,13 @@ functions into core (`app/src/androidTest`), including a microphone's
 blocks pushed at a microphone's pace with a stall in the middle, a whole
 Positions Test, and a take kept, listed and opened again. It uninstalls the
 app afterwards, so its settings and takes on that device go.
+
+```
+./gradlew :app:testDebugUnitTest
+```
+
+runs the tests that need no device: where each moment of a take lies on a
+moving paper and on a still one.
 
 ```
 scripts/test-bridge.sh a_kept_take
