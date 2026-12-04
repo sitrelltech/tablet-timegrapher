@@ -539,3 +539,113 @@ seconds or more the unlock is read over, not at once as the Weishi's does.
 **The Weishi's own scale** is close to Length 1 min and Width ±20 ms, both
 already offered. Not tried on the Fire tablet yet: whether drawing thirty
 times a second costs it too much, on top of the analysis.
+
+*Changed the same day, once it was tried on the tablet: how the rows'
+size and side are taken, and how often the strip is drawn, are in 35.*
+
+### 35. A strip to adjust a watch by, on a slow tablet
+
+The owner, with the watch on the tablet's microphone (2026-12-04), said
+the strip still did not look as smooth as the Weishi's and that the beat
+error could not be adjusted by its lines; asked whether listening was
+taking a whole processor core and for the code to be made cheaper; and
+asked for the plain bench's strip to lose the position's name and its
+green: "just the trend lines if you will. the bar i think makes it feel
+slower". Of the line drawn where the newest beat is: "its not needed".
+
+**A line through each row** (Settings > Paper Strip, on). A beat's own dot
+scatters by a few tenths of a millisecond, and at ±10 ms on a tablet a
+tenth is two pixels, so two rows a millisecond apart read as one band. Each
+row now has a line through the middle of its side's beats, two seconds
+either side of each (the mean of their middle half, so one beat far off
+does not pull it and the line does not go in steps as a median's would),
+with the dots faint behind it (`StripRows`). Nothing measured comes from
+the line.
+
+**The rows wandered, and it was not the watch.** With that build on the
+tablet the two lines drew apart and together within seconds, from nothing
+to 2 ms, and at times crossed. The sound of that take was copied off the
+tablet and read again with the released command line (`analyze --trend`,
+503 s, averaged over 4 s): the drop's beat error stayed between -0.42 and
++0.20 ms, within a quarter of a millisecond of nothing in 99 readings of
+100, while the unlock's ran from -0.7 to 16.7 ms around a middle of 1.1,
+which is what the Weishi read. On this take's signal (8 to 13 times the
+noise, where the earlier recording had 24) core finds the Tock's unlock in
+a different place for seconds at a time; the Tock's amplitude jumps with it
+(116° to 322°, the Tick's 244° to 308°). The rows were set by each reading,
+so they went where the readings went.
+
+How far one side's unlock leads the other's belongs to the escapement, and
+moving the stud does not change it. So the rows are now set by the middle
+of the readings of the four minutes before each beat (`steady_aheads`), and
+which side leads by what most of the last minute's readings said, each
+counting by how far apart it had the unlocks (`Session::note_sides`), not
+by the newest alone. On that take's own readings the four-minute middle
+stays between 1.07 and 1.41 ms (single readings: -0.7 to 16.7), and the
+side, which 65 of 488 readings had the other way, never turns. The rows
+then move only as the beats themselves do, which is what adjusting needs:
+a move of the stud shows at once in where the beats fall, though the card's
+figure takes its averaging time to follow.
+
+What this costs: the gap is the unlock's beat error only so far as the
+middle of core's readings is right. Readings that are wrong the same way
+for most of four minutes would set the rows wrong, slowly. And the middle
+is taken of sizes, so for a watch whose two beat errors differ by less than
+the readings scatter, the rows stand a little further apart than they
+should (by about the scatter).
+
+**The plain bench's paper is bare.** No position track along the top and no
+wash behind the beats (`PaperStrip(track = false)`): the plain bench has no
+Position card either, and a bar that grows along the top with the trace
+makes the trace look the slower. A change of position is a thin line across
+the paper. With all panes shown the strip keeps its track, as the desktop
+app's has it. On a still paper the line that marked where the newest beat
+is drawn is gone everywhere: the gap kept clear ahead of the trace says it.
+
+**What listening cost the Fire tablet, and what was done.** Measured with
+`/proc/<pid>/task/*/stat` over 30 s and `dumpsys gfxinfo framestats`, plain
+bench, paper kept still, 30 s of beats, the USB microphone:
+
+| | before | after |
+|---|---|---|
+| All threads, of one core | 122% | 64% |
+| Frames a second | 28 | 8.5 |
+| Main thread (before: with the smaller threads) | about 50% | 16% |
+| RenderThread | 30% | 9% |
+| Analysis (`tg-session`) | 27% | 23% |
+| Handing the snapshot over (`DefaultDispatcher`) | 7% | 8% |
+
+- **Every drawing was done twice.** On Android 9 alone Compose is refused
+  `android.view.RenderNode` (the log at start: "Accessing hidden method
+  ... (dark greylist, linking)") and keeps each layer in a view of its own.
+  Recording a layer that way hides and shows its view
+  (`GraphicsViewLayer.record`), which marks the window changed again, so
+  each move of the pen made two frames 16.7 ms apart, the second drawing
+  nothing new. `Android9Layers` asks the runtime, on Android 9 only and
+  before the first screen is composed, to let this app's own process use
+  `RenderNode` and `DisplayListCanvas`, and nothing else that is hidden.
+  Compose then keeps its layers as on every other Android (the view tree
+  loses its `ViewLayerContainer`), and the doubled frames are gone. It is
+  reflection on a hidden runtime method: it changes no setting of the
+  tablet, and where it is refused the app is as it was. It is the one
+  thing here that is not plain public API, and is in a file and a commit of
+  its own so it can be taken out.
+- **One drawing for each beat** on a still paper, where nothing else on the
+  paper changes: the pen sleeps until it is at the next beat. It had been
+  woken for every frame of the screen, sixty times a second, to draw twelve
+  times. A moving paper is still drawn twelve times a second, since each
+  drawing moves the whole trace.
+- **Two sheets.** The grid and its words are one layer and the trace
+  another, so a beat added costs the drawing of the trace alone; on a still
+  paper with no track the grid's sheet goes by the pen's whole seconds.
+- **Lines as straight pieces with square ends**, all of one colour in one
+  call, not a curved path made into a picture of itself for every beat; the
+  dots of one colour in one call too.
+
+What is left is mostly core's analysis, a quarter of a core, which this
+app does not change. An accessibility service was switched on during these
+measurements; with one on, Android and Compose also report every change of
+the screen to it, which is part of the main thread's share.
+
+Not done: leaving the trend out of the snapshot while no pane shows it,
+which would take some of the 8%.

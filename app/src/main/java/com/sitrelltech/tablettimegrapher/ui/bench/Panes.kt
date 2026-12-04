@@ -90,10 +90,14 @@ fun PaneBody(
     }
 }
 
-/** The Paper Strip as Settings has it: its width, length, direction, and what is drawn over it. */
+/**
+ * The Paper Strip as Settings has it: its width, length, direction, and what is drawn over it.
+ * Without [track], the paper alone: no position track along it and no wash behind the beats.
+ */
 @Composable
-private fun Strip(vm: BenchViewModel, settings: AppSettings, snapshot: Snapshot?) {
+private fun Strip(vm: BenchViewModel, settings: AppSettings, snapshot: Snapshot?, track: Boolean = true) {
     PaperStrip(
+        track = track,
         snapshot = snapshot,
         halfWidthMs = settings.stripHalfWidthMs,
         spanS = vm.stripSeconds(settings),
@@ -101,6 +105,7 @@ private fun Strip(vm: BenchViewModel, settings: AppSettings, snapshot: Snapshot?
         rateLine = settings.rateLine,
         still = settings.stripStill,
         smooth = settings.stripSmooth,
+        lines = settings.stripLines,
         overlays = buildSet {
             if (settings.overlayRate) add("rate")
             if (settings.overlayAmplitude) add("amplitude")
@@ -113,12 +118,17 @@ private fun Strip(vm: BenchViewModel, settings: AppSettings, snapshot: Snapshot?
     )
 }
 
-/** The Paper Strip alone, for the plain bench: its name, Centre, and the strip as Settings has it. */
+/**
+ * The Paper Strip alone, for the plain bench: its name, Centre, and the strip as Settings has it,
+ * with only its grid and the beats on the paper. The plain bench has no Position card, and its
+ * strip has no position track: a bar that grows along the top with the trace makes the trace
+ * itself look the slower.
+ */
 @Composable
 internal fun PlainStrip(vm: BenchViewModel, settings: AppSettings, snapshot: Snapshot?) {
     Column(Modifier.fillMaxSize()) {
         StripToolbar(vm, settings, plain = true)
-        Strip(vm, settings, snapshot)
+        Strip(vm, settings, snapshot, track = false)
     }
 }
 

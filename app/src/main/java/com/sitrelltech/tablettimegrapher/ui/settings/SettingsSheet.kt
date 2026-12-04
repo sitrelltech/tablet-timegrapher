@@ -608,10 +608,18 @@ private fun PaperStripSection(vm: BenchViewModel, settings: AppSettings) {
         SettingsRow(
             "Rows the Beat Error Apart",
             "The row of Tick dots and the row of Tock dots are set where each side's unlock came, so the gap " +
-                "between them is the Beat Error card's figure, as a bench timegrapher draws it. Off, each dot " +
+                "between them is the Beat Error card's figure, as a bench timegrapher draws it. They are set " +
+                "by the middle of the last four minutes' readings, so they hold still. Off, each dot " +
                 "is at its beat, nearer the drop, as Open Timegrapher's strip draws it.",
         ) {
             Switch(settings.stripRowsAtUnlock, { v -> vm.update { it.copy(stripRowsAtUnlock = v) } })
+        }
+        SettingsRow(
+            "A Line Through Each Row",
+            "Draws a line through the middle of each row's beats, two seconds either side, with the beats " +
+                "themselves faint behind it, so the two rows read as two clean lines. Off, only the beats.",
+        ) {
+            Switch(settings.stripLines, { v -> vm.update { it.copy(stripLines = v) } })
         }
         SettingsRow(
             "Draw Beat by Beat",

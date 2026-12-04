@@ -3,13 +3,14 @@
 package com.sitrelltech.tablettimegrapher.ui.bench
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DoubleState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -19,12 +20,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import com.sitrelltech.tablettimegrapher.core.Snapshot
@@ -43,8 +49,26 @@ import kotlin.math.min
 /** On a still paper, how strongly what is left of the page before is drawn: it is about to be drawn over. */
 private const val OLD_PAGE = 0.45f
 
-/** The pen is moved this often, nanoseconds: thirty times a second is as smooth as it needs, at half the drawing. */
-private const val PEN_FRAME_NS = 30_000_000L
+/**
+ * A moving paper is drawn again this often, nanoseconds: twelve times a
+ * second. Every drawing moves the whole trace along, so fewer would show as
+ * steps; each costs a slow tablet some fifteen thousandths of a second of
+ * its processor, and thirty a second took nearly half of one core.
+ */
+private const val PEN_FRAME_NS = 80_000_000L
+
+/**
+ * With no beat to draw, a still paper is drawn again this often,
+ * nanoseconds: once a second, so the gap kept clear ahead of the trace
+ * still moves on through a silence.
+ */
+private const val PEN_IDLE_NS = 1_000_000_000L
+
+/** With no beat handed over yet to wait for, the pen looks again after this long, nanoseconds. */
+private const val PEN_LOOK_NS = 100_000_000L
+
+/** The least the pen waits before it looks again, nanoseconds: a frame of the screen. */
+private const val PEN_LEAST_NS = 16_000_000L
 
 /**
  * The moment the strip is drawn up to while [steady]: it runs on at the
@@ -52,22 +76,40 @@ private const val PEN_FRAME_NS = 30_000_000L
  * beat comes onto the paper as that moment reaches it, one by one, as a pen
  * draws. Core hands beats over half a second at a time; drawn as they come,
  * the trace moves in jerks.
+ *
+ * On a paper kept [still] the strip is drawn again only as the pen reaches
+ * a beat ([nextBeat], the first beat after a moment): one drawing for each
+ * beat, as a bench timegrapher's trace grows, and none between them, for
+ * nothing on the paper changes between them.
+ *
+ * The pen sleeps until the next drawing is due. Woken for every frame of
+ * the screen to see whether one was, it took a slow tablet's main thread
+ * sixty turns a second to draw six times.
  */
 @Composable
-private fun rememberPen(heardS: Double, steady: Boolean): DoubleState {
+private fun rememberPen(heardS: Double, steady: Boolean, still: Boolean, nextBeat: (Double) -> Double?): DoubleState {
     val heard = rememberUpdatedState(heardS)
+    val next = rememberUpdatedState(nextBeat)
     val pen = remember { mutableDoubleStateOf(heardS) }
-    LaunchedEffect(steady) {
+    LaunchedEffect(steady, still) {
         if (!steady) return@LaunchedEffect
         var t = Pen.place(heard.value)
         pen.doubleValue = t
-        var last = withFrameNanos { it }
+        var last = System.nanoTime()
         var moved = last
         while (true) {
-            val now = withFrameNanos { it }
+            // The first beat not yet on the paper, and how long until the pen is at it.
+            val beat = if (still) next.value(pen.doubleValue) else null
+            val wait = when {
+                !still -> PEN_FRAME_NS
+                beat == null -> PEN_LOOK_NS
+                else -> ((beat - t) * 1e9).toLong().coerceIn(PEN_LEAST_NS, PEN_IDLE_NS)
+            }
+            delay(wait / 1_000_000L)
+            val now = System.nanoTime()
             t = Pen.move(t, heard.value, (now - last) / 1e9)
             last = now
-            if (now - moved >= PEN_FRAME_NS) {
+            if (!still || (beat != null && t >= beat) || now - moved >= PEN_IDLE_NS) {
                 pen.doubleValue = t
                 moved = now
             }
@@ -150,66 +192,106 @@ fun PaperStrip(
     still: Boolean = false,
     /** While listening, draw beat by beat with a pen that moves steadily a moment behind the sound. */
     smooth: Boolean = false,
+    /** Draw a line through the middle of each row, its beats standing back behind it. */
+    lines: Boolean = false,
+    /**
+     * Draw the position track along the strip and its wash behind the beats. Without them the paper
+     * has only its grid and the beats on it, and a change of position is a thin line across it.
+     */
+    track: Boolean = true,
 ) {
     val p = LocalPalette.current
     // The axes' words are measured on every frame the pen moves: enough are kept to measure each once.
     val measurer = rememberTextMeasurer(cacheSize = 64)
     val heardS = snapshot?.recordedS ?: 0.0
     val steady = smooth && snapshot?.listening == true
-    val pen = rememberPen(heardS, steady)
+    // What the beats come to on the paper is worked out for each snapshot, not for each move of the pen.
+    val rows = remember(snapshot?.strip, snapshot?.test?.unused) {
+        val strip = snapshot?.strip ?: return@remember StripRows.EMPTY
+        val notUsed = snapshot.test?.unused.orEmpty().filter { !it.settling }
+        StripRows(
+            strip.beats.time, strip.beats.leadMs, strip.beats.side,
+            cuts = (strip.breaks + strip.moves.map { it.atS } + strip.settles.mapNotNull { it.getOrNull(1) }).toDoubleArray(),
+            faintSpans = strip.settles.filter { it.size >= 2 }.map { it[0] to it[1] } + notUsed.map { it.fromS to it.toS },
+            periodS = strip.periodS,
+        )
+    }
+    val ink = remember(rows) { BeatInk(rows.size) }
+    val pen = rememberPen(heardS, steady, still, rows::after)
     val small = Type.small()
     val heading = Type.heading()
     val secondary = Type.secondary()
     val rate = remember(snapshot) {
         snapshot?.reading?.get("rate_s_per_day")?.jsonPrimitive?.doubleOrNull
     }
-    Canvas(modifier) {
-        val strip = snapshot?.strip ?: Strip()
+    // What lies under the beats (the grid and its words) changes on a still paper with no position
+    // track only as the pen passes a mark of the time axis: it goes by the pen's whole seconds, so it
+    // is not drawn again for every beat.
+    val underTo = remember(pen, still, track) {
+        derivedStateOf { if (still && !track) floor(pen.doubleValue) else pen.doubleValue }
+    }
+    val strip = snapshot?.strip ?: EmptyStrip
+    // The paper and where things go on it, for the moment it is drawn up to.
+    fun DrawScope.laidOut(drawnTo: Double): Pair<Geometry, List<OverlayScale>> {
         // Each overlay's axis takes a column right of the strip lying across, or a row above it upright.
         val drawn = strip.overlays.filter { it.key in overlays && it.scale.size >= 3 && it.scale[1] > it.scale[0] }
         val scales = drawn.map { o ->
             OverlayScale(o, overlayColor(p, o.key), overlayInk(p, o.key), measurer, small, this)
         }
-        // Read here, so a move of the pen draws the strip again and nothing else.
-        val drawnTo = if (steady) pen.doubleValue else heardS
         val g = Geometry(
             this, across, drawnTo, spanS, halfWidthMs,
             columns = scales.map { it.column },
             rows = scales.size,
             still = still,
+            hasTrack = track,
         )
-        val unused = snapshot?.test?.unused.orEmpty().filter { !it.settling }
-        drawTrackAndWash(g, strip, p, measurer, small)
-        drawUnused(g, unused, p, measurer, small)
-        drawGrid(g, p, measurer, small)
-        scales.forEachIndexed { i, s -> drawOverlayScale(g, i, s, p) }
-        clipRect(g.plot.left, g.plot.top, g.plot.right, g.plot.bottom) {
-            drawBreaks(g, strip, p)
-            drawBeats(g, strip, p, unused)
-            // Over the beats, as the desktop's strip draws them: the overlays, then the rate line.
-            for (s in scales) drawOverlayLine(g, s)
-            if (rateLine && rate != null) drawRateLine(g, strip, rate, p)
-            if (g.time.still && g.time.now > 0.0) drawPen(g, p)
+        return g to scales
+    }
+    // Two sheets, each kept by the screen as its own picture: the paper with its grid, and over it
+    // the trace. A beat added to the trace then costs the drawing of the trace alone.
+    Box(modifier) {
+        Canvas(Modifier.matchParentSize().graphicsLayer()) {
+            // Read here, so the pen passing a second draws this sheet again and nothing else.
+            val (g, scales) = laidOut(if (steady) underTo.value else heardS)
+            val unused = snapshot?.test?.unused.orEmpty().filter { !it.settling }
+            if (track) drawTrackAndWash(g, strip, p, measurer, small)
+            drawUnused(g, unused, p, measurer, small)
+            drawGrid(g, p, measurer, small)
+            scales.forEachIndexed { i, s -> drawOverlayScale(g, i, s, p) }
+            // With nothing to draw, say why, in the words the cards use.
+            val unheard = snapshot?.cards?.unheard
+            if (strip.beats.size == 0) {
+                val title = unheard?.title ?: "Not Listening"
+                val text = unheard?.text?.substringBefore("\n\n").orEmpty()
+                val t = measurer.measure(title, heading.copy(color = p.textSecondary))
+                val wide = (g.plot.width * 0.7f).toInt().coerceAtLeast(100)
+                val b = measurer.measure(
+                    text,
+                    secondary.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                    constraints = androidx.compose.ui.unit.Constraints(maxWidth = wide),
+                )
+                val top = g.plot.center.y - (t.size.height + b.size.height + 6.dp.toPx()) / 2
+                drawText(t, topLeft = Offset(g.plot.center.x - t.size.width / 2, top))
+                drawText(b, topLeft = Offset(g.plot.center.x - b.size.width / 2, top + t.size.height + 6.dp.toPx()))
+            }
         }
-        drawKey(g, p, measurer, small)
-        // With nothing to draw, say why, in the words the cards use.
-        val unheard = snapshot?.cards?.unheard
-        if (strip.beats.size == 0) {
-            val title = unheard?.title ?: "Not Listening"
-            val text = unheard?.text?.substringBefore("\n\n").orEmpty()
-            val t = measurer.measure(title, heading.copy(color = p.textSecondary))
-            val wide = (g.plot.width * 0.7f).toInt().coerceAtLeast(100)
-            val b = measurer.measure(
-                text,
-                secondary.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center),
-                constraints = androidx.compose.ui.unit.Constraints(maxWidth = wide),
-            )
-            val top = g.plot.center.y - (t.size.height + b.size.height + 6.dp.toPx()) / 2
-            drawText(t, topLeft = Offset(g.plot.center.x - t.size.width / 2, top))
-            drawText(b, topLeft = Offset(g.plot.center.x - b.size.width / 2, top + t.size.height + 6.dp.toPx()))
+        Canvas(Modifier.matchParentSize().graphicsLayer()) {
+            // Read here, so a move of the pen draws the trace again and nothing else.
+            val (g, scales) = laidOut(if (steady) pen.doubleValue else heardS)
+            clipRect(g.plot.left, g.plot.top, g.plot.right, g.plot.bottom) {
+                drawBreaks(g, strip, p, track)
+                drawBeats(g, rows, ink, strip.periodS, p, lines)
+                // Over the beats, as the desktop's strip draws them: the overlays, then the rate line.
+                for (s in scales) drawOverlayLine(g, s)
+                if (rateLine && rate != null) drawRateLine(g, strip, rate, p)
+            }
+            drawKey(g, p, measurer, small)
         }
     }
 }
+
+/** A strip with nothing on it, for before a take. */
+private val EmptyStrip = Strip()
 
 /** The colour an overlay's line is drawn in: its reading's, the drop's beat error fainter. */
 private fun overlayColor(p: Palette, key: String): Color = when (key) {
@@ -275,12 +357,14 @@ private class Geometry(
     rows: Int = 0,
     /** Whether the paper keeps still and the trace is drawn across it. */
     still: Boolean = false,
+    /** Whether the position track is drawn: without it the plot has its room. */
+    hasTrack: Boolean = true,
 ) {
     val size: Size = scope.size
     private val d = scope.density
     private fun dp(v: Float) = v * d
 
-    val trackThick = dp(18f)
+    val trackThick = if (hasTrack) dp(18f) else 0f
     val plot: Rect
     val track: Rect
 
@@ -288,17 +372,19 @@ private class Geometry(
     val time = PaperTime(recordedS, spanS, still)
 
     init {
+        // The room between the track and the plot; with no track, what keeps the top mark's number clear.
+        val under = if (hasTrack) dp(4f) else 0f
         if (across) {
             val left = dp(56f)
             // The overlay axes stand right of the strip, each in its column, its name and
             // unit over its top number: the strip starts a line lower to give them room.
             val lift = if (columns.isEmpty()) 0f else dp(14f)
-            val top = dp(2f) + lift + trackThick + dp(4f)
+            val top = (if (hasTrack) dp(2f) else dp(8f)) + lift + trackThick + under
             val right = if (columns.isEmpty()) dp(12f) else columns.sum() + dp(4f)
             plot = Rect(left, top, size.width - right, size.height - dp(24f))
             track = Rect(plot.left, dp(2f) + lift, plot.right, dp(2f) + lift + trackThick)
         } else {
-            val left = dp(56f) + trackThick + dp(4f)
+            val left = dp(56f) + trackThick + under
             // The overlay axes lie above the strip, each in its row.
             val top = dp(22f) + dp(SCALE_ROW_DP) * rows
             plot = Rect(left, top, size.width - dp(12f), size.height - dp(6f))
@@ -482,11 +568,13 @@ private fun DrawScope.drawGrid(g: Geometry, p: Palette, measurer: TextMeasurer, 
     drawLine(p.axis, g.plot.bottomLeft, g.plot.bottomRight, hair)
 }
 
-private fun DrawScope.drawBreaks(g: Geometry, strip: Strip, p: Palette) {
-    for (b in strip.breaks) {
+private fun DrawScope.drawBreaks(g: Geometry, strip: Strip, p: Palette, track: Boolean) {
+    // With no position track, a change of position is marked here too, as a break is.
+    val marks = if (track) strip.breaks else (strip.breaks + strip.moves.map { it.atS }).distinct()
+    for (b in marks) {
         if (b <= g.time.oldest || b >= g.time.newest) continue
         // A break the position track already marks is not drawn twice.
-        if (strip.moves.any { abs(it.atS - b) < 1e-6 } || strip.settles.any { it.size >= 2 && abs(it[1] - b) < 1e-6 }) continue
+        if (track && (strip.moves.any { abs(it.atS - b) < 1e-6 } || strip.settles.any { it.size >= 2 && abs(it[1] - b) < 1e-6 })) continue
         val r = g.span(b, b, g.plot)
         if (g.across) {
             drawLine(p.axis, Offset(r.left, g.plot.top), Offset(r.left, g.plot.bottom), 1.dp.toPx())
@@ -614,25 +702,137 @@ private fun DrawScope.drawUnused(g: Geometry, unused: List<Unused>, p: Palette, 
     }
 }
 
-private fun DrawScope.drawBeats(g: Geometry, strip: Strip, p: Palette, unused: List<Unused> = emptyList()) {
-    val beats = strip.beats
+/** The beats of one colour and strength, to be drawn in one go: x and y by turns. */
+private class Dots(most: Int) {
+    val xy = FloatArray(2 * most)
+    var count = 0
+
+    fun add(at: Offset) {
+        xy[count++] = at.x
+        xy[count++] = at.y
+    }
+}
+
+/** The pieces of one row's line of one strength, to be drawn in one go: each its two ends, x and y by turns. */
+private class Segments(most: Int) {
+    val xy = FloatArray(4 * most)
+    var count = 0
+
+    fun add(from: Offset, to: Offset) {
+        xy[count++] = from.x
+        xy[count++] = from.y
+        xy[count++] = to.x
+        xy[count++] = to.y
+    }
+}
+
+/** What the beats are drawn with, kept from frame to frame so that drawing them makes nothing to throw away. */
+private class BeatInk(most: Int) {
+    /** By side, then whether faint, then whether on the page before. */
+    val dots = Array(8) { Dots(most) }
+
+    /** By side, then whether on the page before. */
+    val lines = Array(4) { Segments(most) }
+    val paint = android.graphics.Paint().apply {
+        isAntiAlias = true
+        style = android.graphics.Paint.Style.STROKE
+        strokeCap = android.graphics.Paint.Cap.ROUND
+    }
+}
+
+/**
+ * The beats: each a dot, and with [lines] a line through the middle of
+ * each row ([StripRows]), the dots standing back behind it. The dots of one
+ * colour go to the screen in one call, not one call each: on a slow tablet
+ * a call for every beat was most of the cost of a frame.
+ */
+private fun DrawScope.drawBeats(g: Geometry, rows: StripRows, ink: BeatInk, periodS: Double?, p: Palette, lines: Boolean) {
     // Beats close together along the paper are drawn finer, so a long
     // strip's rows read as two thin lines and not as a band.
-    val apart = strip.periodS?.let { (g.alongLength / g.spanS * it).toFloat() } ?: Float.MAX_VALUE
-    val radius = (apart * 0.45f).coerceIn(0.9.dp.toPx(), 2.dp.toPx())
-    val settles = strip.settles
-    for (i in 0 until beats.size) {
-        val t = beats.time[i]
+    val apart = periodS?.let { (g.alongLength / g.spanS * it).toFloat() } ?: Float.MAX_VALUE
+    var radius = (apart * 0.45f).coerceIn(0.9.dp.toPx(), 2.dp.toPx())
+    if (lines) radius = max(radius * 0.7f, 0.8.dp.toPx())
+    for (d in ink.dots) d.count = 0
+    for (i in 0 until rows.size) {
+        val t = rows.time[i]
         // Nothing ahead of the pen: a beat is drawn when the pen reaches it.
         if (!g.time.shows(t) || t > g.time.now) continue
-        val at = g.point(t, wrap(beats.leadMs[i].toDouble(), g.half))
-        val color = if (beats.side[i].toInt() == 0) p.tick else p.tock
-        // Beats heard while the watch settles are drawn faint: they are not read.
-        val settling = settles.any { it.size >= 2 && t >= it[0] && t < it[1] } ||
-            unused.any { t >= it.fromS && t < it.toS }
-        // So is what is left of a still paper's page before, about to be drawn over.
-        val strength = (if (settling) 0.35f else 1f) * (if (g.time.old(t)) OLD_PAGE else 1f)
-        drawCircle(if (strength < 1f) color.copy(alpha = strength) else color, radius, at)
+        val at = g.point(t, wrap(rows.lead[i].toDouble(), g.half))
+        val which = (if (rows.side[i].toInt() == 0) 0 else 4) + (if (rows.faint[i]) 2 else 0) + (if (g.time.old(t)) 1 else 0)
+        ink.dots[which].add(at)
+    }
+    drawIntoCanvas { canvas ->
+        ink.paint.strokeWidth = 2 * radius
+        for (which in ink.dots.indices) {
+            val d = ink.dots[which]
+            if (d.count == 0) continue
+            val color = if (which < 4) p.tick else p.tock
+            // Beats heard while the watch settles are drawn faint: they are not read. So is
+            // what is left of a still paper's page before, and every beat behind a row's line.
+            val strength = (if (lines) 0.4f else 1f) * (if (which and 2 != 0) 0.35f else 1f) * (if (which and 1 != 0) OLD_PAGE else 1f)
+            ink.paint.color = color.copy(alpha = color.alpha * strength).toArgb()
+            canvas.nativeCanvas.drawPoints(d.xy, 0, d.count, ink.paint)
+        }
+    }
+    if (lines) drawRowLines(g, rows, ink, p)
+}
+
+/**
+ * Each row's line, through the middle of its beats ([StripRows.middle]).
+ * It ends where the beats do: at a break, a move or a settle, at the pen,
+ * where the row folds over an edge of the paper, and on a still paper at
+ * the turn of the page, the page before's being fainter.
+ *
+ * A line goes to the screen as its straight pieces, all of one colour in
+ * one call. Drawn as one curved path, each was first made into a picture
+ * of itself off the screen, anew for every beat added to it: on a slow
+ * tablet, the dearest thing on the strip.
+ */
+private fun DrawScope.drawRowLines(g: Geometry, rows: StripRows, ink: BeatInk, p: Palette) {
+    for (s in ink.lines) s.count = 0
+    for (side in 0..1) {
+        var last: Offset? = null
+        var lastOld = false
+        var lastRun = -1
+        var lastWrapped = 0.0
+        for (i in 0 until rows.size) {
+            if (rows.side[i].toInt() != side) continue
+            val t = rows.time[i]
+            val middle = rows.middle[i]
+            if (middle.isNaN() || !g.time.shows(t) || t > g.time.now) {
+                last = null
+                continue
+            }
+            val wrapped = wrap(middle.toDouble(), g.half)
+            val old = g.time.old(t)
+            val at = g.point(t, wrapped)
+            val from = last
+            if (from != null && rows.run[i] == lastRun && old == lastOld && abs(wrapped - lastWrapped) <= g.half) {
+                ink.lines[2 * side + (if (old) 1 else 0)].add(from, at)
+            }
+            last = at
+            lastOld = old
+            lastRun = rows.run[i]
+            lastWrapped = wrapped
+        }
+    }
+    drawIntoCanvas { canvas ->
+        ink.paint.strokeWidth = 2.dp.toPx()
+        // The pieces meet squarely. A piece with square ends is a plain four-cornered shape to
+        // the screen; one with round ends is a shape it must first work out, for every piece of
+        // every drawing. A row turns so little from one beat to the next that the joins don't show;
+        // and round ends on the page before's line, which is seen through, would lie over each
+        // other and show as a dot at every join.
+        ink.paint.strokeCap = android.graphics.Paint.Cap.BUTT
+        for (which in ink.lines.indices) {
+            val s = ink.lines[which]
+            if (s.count == 0) continue
+            val color = if (which < 2) p.tick else p.tock
+            val old = which and 1 != 0
+            ink.paint.color = (if (old) color.copy(alpha = color.alpha * OLD_PAGE) else color).toArgb()
+            canvas.nativeCanvas.drawLines(s.xy, 0, s.count, ink.paint)
+        }
+        ink.paint.strokeCap = android.graphics.Paint.Cap.ROUND
     }
 }
 
@@ -680,11 +880,6 @@ private fun DrawScope.drawRateLine(g: Geometry, strip: Strip, rateSPerDay: Doubl
         lastWrapped = wrapped
         lastOld = old
     }
-}
-
-/** On a still paper, where the newest beat is being drawn: a line across it, with the gap kept clear ahead. */
-private fun DrawScope.drawPen(g: Geometry, p: Palette) {
-    drawLine(p.textSecondary.copy(alpha = 0.55f), g.at(g.time.pen, g.half), g.at(g.time.pen, -g.half), 1.dp.toPx())
 }
 
 private fun DrawScope.drawKey(g: Geometry, p: Palette, measurer: TextMeasurer, small: TextStyle) {

@@ -135,10 +135,16 @@ object Help {
         "- The gap between the row of Tick dots and the row of Tock dots is the beat error: the Beat " +
             "Error card's figure, each row set where its side's unlock came. Settings > Paper Strip > Rows " +
             "the Beat Error Apart, off, leaves each dot at its beat instead.",
+        "- How far the rows are moved is the middle of the last four minutes' readings, so one reading " +
+            "that finds an unlock in the wrong place does not move them. The rows then move only as the " +
+            "beats themselves do: at once when the watch is put in beat, before the card's figure follows.",
+        "- A line runs through the middle of each row, the beats faint behind it, so the rows read as " +
+            "two clean lines (Settings > Paper Strip > A Line Through Each Row).",
         "- While listening, a pen draws each beat as it passes, a moment behind the sound (Settings > " +
             "Paper Strip > Draw Beat by Beat). Beats close together along the paper are drawn finer.",
-        "- The band along the top is the position: solid while the watch settles after a move, then " +
-            "fading to a steady level. Beats heard while it settles are drawn faint.",
+        "- With all panes shown, the band along the top is the position: solid while the watch settles " +
+            "after a move, then fading to a steady level. The plain bench's paper has no band: a change " +
+            "of position is a thin line across it. Beats heard while the watch settles are drawn faint.",
         "## Controls",
         "- Width: how many milliseconds early or late the strip shows either side of its centre line. " +
             "A dot that runs off one edge comes back at the other.",

@@ -106,7 +106,8 @@ icon in the top row) shows its level and what Android opened.
   at a workbench: Listen, Calibre and Rate, Amplitude and Beat Error in one
   row, the readings large, over a Paper Strip the full width of the screen.
   It has no Position card: the position a take starts in is in Settings >
-  Watch. Its paper has only the beats on it and its readings no trend
+  Watch. Its paper has only its grid and the beats on it, with no position
+  band along the top and no wash behind them, and its readings no trend
   lines, unless Settings asks for them. **All Panes** in its top row brings
   everything below; **Plain Bench** there, or in Settings > Display, goes
   back.
@@ -117,10 +118,12 @@ icon in the top row) shows its level and what Android opened.
 - **Paper Strip**, across or down, with the positions and their settling.
   Rate, Amplitude and Beat Error can be drawn over it as lines, each on its
   own scale, and so can the Rate Line: all off to begin with. While
-  listening a pen draws each beat as it passes, a moment behind the sound,
-  and the row of Tick dots and the row of Tock dots stand the Beat Error
-  card's figure apart, as a bench timegrapher draws them (both are switches
-  in Settings > Paper Strip; off, the strip is the desktop app's). The
+  listening a pen draws each beat as it passes, a moment behind the sound;
+  the row of Tick dots and the row of Tock dots stand the Beat Error
+  card's figure apart, as a bench timegrapher draws them, held still by the
+  middle of the last four minutes' readings; and a line runs through the
+  middle of each row, so the two read as two clean lines (all three are
+  switches in Settings > Paper Strip; off, the strip is the desktop app's). The
   paper runs under the newest beat, or with Keep the Paper Still stays
   where it is while the trace is drawn across it and starts again from the
   first edge:
@@ -261,9 +264,17 @@ Microphone.
   been set against another timegrapher's reading of the same watch. Through
   the tablet's own microphone the watch was heard, but not well.
 - **Slow tablets.** On that Fire the analysis is about thirty times slower
-  than on a desktop's emulator: listening takes most of one processor core
-  the whole time. A take left listening for 4 h 23 min there showed what
-  that does to anything read under the session's lock (DECISIONS.md, 30).
+  than on a desktop's emulator. Listening on the plain bench took 122% of
+  one of its eight processor cores, and after the drawing was made cheaper
+  takes 64% (2026-12-04; DECISIONS.md, 35): about a quarter of a core is
+  core's analysis, which this app does not change. A take left listening
+  for 4 h 23 min there showed what a slow tablet does to anything read
+  under the session's lock (DECISIONS.md, 30).
+- **Android 9 only: two hidden platform classes are asked for.** There
+  Compose is refused the display lists it keeps its layers in and draws
+  every change twice; `Android9Layers` asks the runtime to let this app
+  use those two classes (DECISIONS.md, 35). No other Android version is
+  touched, and where the runtime says no the app is only slower.
 - Android mutes the microphone of an app that is not on screen, so a take
   only hears the watch while the app is in front. Keep the Screen On is on
   by default for that reason.

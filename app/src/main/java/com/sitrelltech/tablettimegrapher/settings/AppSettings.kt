@@ -114,6 +114,11 @@ data class AppSettings(
      */
     val stripSmooth: Boolean = true,
     /**
+     * A line through the middle of each row of beats, the beats themselves standing back behind it, so
+     * the two rows read as two clean lines as on a bench timegrapher. Off, only the beats.
+     */
+    val stripLines: Boolean = true,
+    /**
      * The line a watch at the rate shown would draw through the beats. Off
      * to begin with, as every line over the paper is: a bench's paper has
      * only the beats on it unless more is asked for.
