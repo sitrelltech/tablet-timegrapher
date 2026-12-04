@@ -153,6 +153,27 @@ object Help {
         "- The dashed line is the noise floor.",
     )
 
+    /** The Positions Test pane; [info] is what core says of how a take's table is read. */
+    fun positions(info: List<String>): List<String> = listOf(
+        "The watch's rate, amplitude and beat error in each of the six positions, and how far they " +
+            "are apart.",
+        "## Running a Test",
+        "- Wind the watch, put it dial up and press Start Test. A test is a take of its own.",
+        "- The panel names the position, counts the settle and the measuring, and says when to turn " +
+            "the watch. Press Start for the next position once the watch is in it.",
+        "- Restart measures a position again after a knock; Pause holds the test.",
+        "- After the sixth position the test stops by itself. Stop on the Listen card ends it early " +
+            "and keeps the positions measured so far.",
+        "## The Table",
+        "- Each row is read as the command line reads the same stretch of a saved take.",
+        "- From Average is the position's rate less the average of the positions measured.",
+        "- Largest Difference is the highest figure less the lowest.",
+        "- Vertical less horizontal is the crown positions' average less the dial positions'.",
+        "- Beat error is a size, from the unlock, or from the drop where the unlock isn't found.",
+        "## Without a Test",
+        "- A take whose positions were marked on the Position card gets the same table, This Take.",
+    ) + info.map { "- $it" }
+
     val scope = listOf(
         "The sound of the latest beats as it came in: what an oscilloscope on the microphone would show.",
         "## What It Shows",

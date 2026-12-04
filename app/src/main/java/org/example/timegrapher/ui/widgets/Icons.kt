@@ -113,6 +113,7 @@ object Icons {
     val search = TgIcon("""<circle cx="10.8" cy="10.8" r="5.8"/><path d="M15.2 15.2l4.6 4.6"/>""")
     val clear = TgIcon("""<circle cx="12" cy="12" r="8"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6"/>""")
     val save = TgIcon("""<path d="M5.5 4.5h10.7L19.5 7.8V19a.5.5 0 0 1-.5.5H5.5A.5.5 0 0 1 5 19V5a.5.5 0 0 1 .5-.5z"/><path d="M8.2 4.5v4.4h6.6V4.5M8 19.5v-5.8h8v5.8"/>""")
+    val copy = TgIcon("""<path d="M9 8.5h9.5a.5.5 0 0 1 .5.5v10a.5.5 0 0 1-.5.5H9a.5.5 0 0 1-.5-.5V9a.5.5 0 0 1 .5-.5z"/><path d="M15.5 8.5V5a.5.5 0 0 0-.5-.5H5.5A.5.5 0 0 0 5 5v10a.5.5 0 0 0 .5.5h3"/>""")
     val export = TgIcon("""<path d="M12 14.5V3.8M8.3 7.3L12 3.6l3.7 3.7"/><path d="M7.5 10.5h-2v9h13v-9h-2"/>""")
     val trash = TgIcon("""<path d="M5 7h14M9.5 7V5h5v2M7 7l.8 12.2h8.4L17 7M10 10.5v5.5M14 10.5v5.5"/>""")
     val warning = TgIcon("""<path d="M12 4.5l8.5 14.5h-17z"/><path d="M12 10v4.2"/><circle cx="12" cy="16.4" r=".7" fill="currentColor" stroke="none"/>""")

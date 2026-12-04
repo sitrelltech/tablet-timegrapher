@@ -104,8 +104,8 @@ data class AppSettings(
     val saveTakes: Boolean = true,
 
     // The Positions Test.
-    val testMeasureS: Int = 30,
-    val testPositions: List<String> = emptyList(),
+    /** How long each position is measured, seconds; null is the desktop app's minute. */
+    val testMeasureS: Double? = null,
 )
 
 /** The settings, kept in the app's private preferences as one document. */

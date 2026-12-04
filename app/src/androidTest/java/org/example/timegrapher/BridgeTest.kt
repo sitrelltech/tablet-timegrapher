@@ -139,6 +139,76 @@ class BridgeTest {
     }
 
     /**
+     * A Positions Test through the boundary: the demo watch led through
+     * the six positions by the step panel's own button, the test ending
+     * by itself, and its table and report coming back in core's words.
+     */
+    @Test
+    fun aPositionsTestRunsToItsEndAndGivesItsTable() {
+        val choices = CoreInfo.instance.positionsTest
+        assertEquals(listOf("DU", "DD", "CD", "CL", "CU", "CR"), choices.order)
+        assertEquals(60.0, choices.measureS, 0.0)
+        assertEquals(listOf("30 s", "1 min", "90 s", "2 min", "3 min", "5 min"), choices.measures.map { it.text })
+        val watch = DemoWatch(bph = 28_800, amplitudeDeg = 265.0, rateSPerDay = 7.0, beatErrorMs = 0.5, speed = 12.0)
+        val config = SessionConfig(settleS = 5.0, testMeasureS = 20.0, position = "CR")
+        Session.demo(config, watch).use { s ->
+            val first = s.snapshot(30.0)!!
+            assertEquals("the test starts dial up", "DU", first.position.code)
+            assertEquals(true, first.test?.running)
+            val pane = s.positions()!!
+            assertEquals("test", pane.kind)
+            assertEquals("Dial Up (DU, 1 of 6)", pane.banner?.title)
+            assertEquals("Pause", pane.banner?.first?.label)
+            assertEquals(6, pane.rows.size)
+            var steps = 0
+            await("the test's end", 120_000) {
+                val snap = s.snapshot(30.0)!!
+                val doc = s.positions()!!
+                // The step panel's own button starts each next position.
+                if (snap.test?.phase == "turn" && doc.banner?.first?.action == "next") {
+                    assertEquals("Start ${choices.order[steps + 1]} Measurement", doc.banner?.first?.label)
+                    s.testAction("next")
+                    steps++
+                }
+                snap.ended
+            }
+            assertEquals("five turns between six positions", 5, steps)
+            s.stop()
+            val snap = s.snapshot(30.0)!!
+            assertEquals("CR", snap.position.code)
+            assertEquals(false, snap.test?.running)
+            assertEquals(true, snap.test?.whole)
+            assertEquals(6, snap.test?.measured?.size)
+            assertEquals(listOf("DU", "DD", "CD", "CL", "CU", "CR"), snap.strip.moves.map { it.code })
+            val doc = s.positions()!!
+            assertNull("no step panel once it has ended", doc.banner)
+            assertEquals(6, doc.read)
+            assertEquals(listOf("DU", "DD", "CD", "CL", "CU", "CR"), doc.rows.map { it.code })
+            assertTrue(doc.rows.all { it.state == "read" })
+            assertEquals("Crown Down (CD, 9H)", doc.rows[2].label)
+            for (row in doc.rows) {
+                // Core's cells: a signed rate, with its ± after it where core gives one.
+                val rate = figure(row.rate!!.substringBefore(" ±"))
+                assertEquals("${row.code}: ${row.rate}", 7.0, rate, 0.5)
+                assertEquals("${row.code}: ${row.amplitude}", 265.0, figure(row.amplitude!!.substringBefore(" ±")), 4.0)
+                assertEquals("${row.code}: ${row.beatError}", 0.5, figure(row.beatError!!.substringBefore(" ±")), 0.05)
+            }
+            assertEquals("Average", doc.average?.label)
+            assertEquals(7.0, figure(doc.average?.rate), 0.5)
+            assertEquals("Largest Difference", doc.largest?.label)
+            assertTrue(doc.facts.any { it.startsWith("Vertical less horizontal: ") })
+            // Core's position lines, a lane a position, for the chart beside the table.
+            assertEquals(listOf("rate", "amplitude", "beat_error"), doc.lines.map { it.series })
+            assertEquals(6, doc.lines.first().lanes.size)
+            assertEquals(3, doc.lines.first().axis?.size)
+            assertTrue(doc.canReport)
+            val report = s.positionsReport("text")!!
+            assertTrue(report, report.startsWith("Positions Test") && report.contains("Largest Difference"))
+            assertTrue(s.positionsReport("tsv")!!.contains("Position\tRate (s/d)"))
+        }
+    }
+
+    /**
      * The microphone's own path: blocks pushed at a microphone's pace
      * through core's queue, with a stall of two seconds in the middle.
      * The stall is a break, the figures come back after it, and the take

@@ -54,8 +54,15 @@ fun StatusBar(
     ) {
         val watch = (snapshot?.watch ?: settings.watchName).ifBlank { "Quick Listen" }
         val calibre = (snapshot?.calibre ?: settings.calibre).ifBlank { "No Calibre" }
+        // A test on the bench is named first, with the step it is on, as the desktop's status line.
+        val test = snapshot?.test
+        val lead = when {
+            test == null -> "$watch · $calibre · ${listenWords(phase, snapshot)}"
+            test.running && phase == Phase.Listening -> "${test.name} · $watch · ${test.status}"
+            else -> "${test.name} · $watch · ${listenWords(phase, snapshot)}"
+        }
         Txt(
-            "$watch · $calibre · ${listenWords(phase, snapshot)}",
+            lead,
             Type.small().copy(fontWeight = FontWeight.SemiBold),
             color = p.text,
             maxLines = 1,

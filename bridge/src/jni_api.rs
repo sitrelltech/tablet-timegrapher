@@ -464,6 +464,58 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_setPosition<'l>(
     })
 }
 
+/// A button of the Positions Test's step panel: "next", "redo", "pause"
+/// or "resume".
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_testAction<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    action: JString<'l>,
+) {
+    guard(&mut env, (), |env| {
+        let s = unsafe { session(handle) }?;
+        let action = text(env, &action);
+        lock(&s.session).test_action(&action);
+        Ok(())
+    })
+}
+
+/// The Positions Test pane: the test's step panel and table, or the
+/// table of the take's own positions.
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_positions<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+) -> jstring {
+    doc(&mut env, |_| {
+        let s = unsafe { session(handle) }?;
+        let p = lock(&s.session).positions_doc();
+        Ok(p)
+    })
+}
+
+/// The positions table as text, written by core: "text", "tsv" or "csv".
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_positionsReport<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    format: JString<'l>,
+) -> jstring {
+    let out = guard(&mut env, None, |env| {
+        let s = unsafe { session(handle) }?;
+        let format = text(env, &format);
+        let report = lock(&s.session).positions_report(&format);
+        Ok(Some(report))
+    });
+    match out {
+        Some(t) => give(&mut env, &t),
+        None => std::ptr::null_mut(),
+    }
+}
+
 #[no_mangle]
 pub extern "system" fn Java_org_example_timegrapher_core_Native_recentre<'l>(
     mut env: JNIEnv<'l>,

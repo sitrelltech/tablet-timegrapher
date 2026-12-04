@@ -533,3 +533,62 @@ fn a_gap_in_a_live_input_is_a_break_as_record_takes_it() {
     assert_eq!(r["beats_used"].as_u64(), Some(record.beats_used as u64), "beats read");
     assert!(record.rate_s_per_day.is_some(), "and it is a reading");
 }
+
+/// The Tick Tock Profile and the Scope are core's: each side's typical
+/// sound with the marks the engine read on it, and the latest beats'
+/// sound in a window round each.
+#[test]
+fn the_profile_and_the_scope_are_cores() {
+    let audio = watch(40.0, 28_800, 270.0, 5.0, 0.4);
+    let (s, _) = heard(&Config::default(), &audio);
+    let fs = f64::from(audio.sample_rate);
+
+    let p = s.profiles();
+    let names = p["fact_names"].as_array().expect("fact names");
+    assert_eq!(names.len(), tg::profile::FACT_NAMES.len());
+    for side in ["tick", "tock"] {
+        let side = &p[side];
+        assert!(side.is_object(), "a profile for each side: {side}");
+        let median = side["median"].as_array().expect("a curve");
+        assert!(median.len() > 100 && median.len() <= 480, "{} points", median.len());
+        assert_eq!(side["p10"].as_array().map(Vec::len), Some(median.len()));
+        assert_eq!(side["p90"].as_array().map(Vec::len), Some(median.len()));
+        assert!(num(&side["beats"]) >= 4.0, "over the latest beats: {}", side["beats"]);
+        assert!(num(&side["step_ms"]) > 0.0);
+        // The unlock comes before the drop, on the curve's own time.
+        let (unlock, drop) = (num(&side["unlock_ms"]), num(&side["drop_ms"]));
+        let end = num(&side["t0_ms"]) + num(&side["step_ms"]) * median.len() as f64;
+        assert!(unlock < drop, "unlock {unlock} ms, drop {drop} ms");
+        assert!(unlock >= num(&side["t0_ms"]) && drop <= end, "{unlock}..{drop} in the curve");
+        assert_eq!(side["facts"].as_array().map(Vec::len), Some(names.len()));
+    }
+    // The two sides against core's own profiles of the same beats.
+    let mut live = LiveAnalyzer::new(audio.sample_rate, LiveConfig::default());
+    for block in audio.samples.chunks((audio.sample_rate / 50) as usize) {
+        live.push(block);
+    }
+    live.settle();
+    let [tick, _] = live.tick_profiles();
+    let tick = tick.as_ref().expect("core gives a Tick profile");
+    assert!((num(&p["tick"]["unlock_ms"]) - tick.unlock_ms.expect("an unlock")).abs() < 0.05);
+    assert!((num(&p["tick"]["drop_ms"]) - tick.drop_ms.expect("a drop")).abs() < 0.05);
+
+    let (before, after, ring) = (0.014, 0.006, 8);
+    let scope = s.scope(before, after, ring);
+    assert_eq!(num(&scope["t0_ms"]), -14.0);
+    assert!((num(&scope["step_ms"]) - 1000.0 / fs).abs() < 1e-9);
+    for side in ["tick", "tock"] {
+        let traces = scope[side].as_array().expect("traces");
+        assert_eq!(traces.len(), ring, "the latest {ring} beats of the {side}");
+        for t in traces {
+            let n = t.as_array().expect("a trace").len() as f64;
+            assert!((n - (before + after) * fs).abs() <= 2.0, "{n} samples in a trace");
+        }
+        // High-passed: a trace swings about zero, and has a tick in it.
+        let t: Vec<f64> = traces[0].as_array().expect("a trace").iter().map(num).collect();
+        let mean = t.iter().sum::<f64>() / t.len() as f64;
+        let peak = t.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
+        assert!(peak > 0.01, "a tick in the trace: peak {peak}");
+        assert!(mean.abs() < peak / 10.0, "about zero: mean {mean}, peak {peak}");
+    }
+}

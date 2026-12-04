@@ -224,6 +224,7 @@ data class Snapshot(
     @SerialName("beats_heard") val beatsHeard: Int = 0,
     val passes: Long = 0,
     val position: PositionDoc,
+    val test: TestSummary? = null,
     val calibre: String? = null,
     val watch: String = "",
     val reading: JsonObject? = null,
@@ -236,6 +237,162 @@ data class Snapshot(
 ) {
     val listening: Boolean get() = state == "listening"
 }
+
+/** A stretch of the take the Positions Test did not use, as the strip marks it. */
+@Serializable
+data class Unused(
+    @SerialName("from_s") val fromS: Double,
+    @SerialName("to_s") val toS: Double,
+    val label: String,
+    val settling: Boolean = false,
+)
+
+/** The Positions Test on the bench, as every screen shows it. */
+@Serializable
+data class TestSummary(
+    val name: String = "Positions Test",
+    val running: Boolean = false,
+    val phase: String = "",
+    val step: Int = 1,
+    val of: Int = 6,
+    val code: String = "",
+    /** The step as the status line names it: "CR, 6 of 6". */
+    val status: String = "",
+    val whole: Boolean = false,
+    @SerialName("measured_count") val measuredCount: Int = 0,
+    @SerialName("stop_question") val stopQuestion: String = "",
+    @SerialName("stop_text") val stopText: String = "",
+    val unused: List<Unused> = emptyList(),
+    val measured: List<List<Double>> = emptyList(),
+)
+
+@Serializable
+data class TestButton(val label: String, val action: String, val primary: Boolean = false, val hint: String = "")
+
+@Serializable
+data class TestChip(val code: String, val state: String)
+
+/** The step panel while a test runs: where it is, what happens next, and its buttons. */
+@Serializable
+data class TestBanner(
+    val title: String,
+    val detail: String = "",
+    val progress: Double = 0.0,
+    val phase: String = "",
+    val first: TestButton? = null,
+    val restart: TestButton? = null,
+    val chips: List<TestChip> = emptyList(),
+    val position: PositionDoc? = null,
+)
+
+/** One row of a positions table, its cells already written by core's rules. */
+@Serializable
+data class PositionRowDoc(
+    val code: String,
+    val label: String,
+    /** "read", "live" (being measured, figures so far), "status" (words in the figures' place) or "todo". */
+    val state: String = "todo",
+    val duration: String? = null,
+    val rate: String? = null,
+    @SerialName("from_average") val fromAverage: String? = null,
+    val amplitude: String? = null,
+    @SerialName("beat_error") val beatError: String? = null,
+    @SerialName("beat_error_dimmed") val beatErrorDimmed: Boolean = false,
+    @SerialName("beat_error_hover") val beatErrorHover: String? = null,
+    val status: String? = null,
+    val quiet: Boolean = false,
+    val hint: String? = null,
+)
+
+/** The Average or the Largest Difference row. */
+@Serializable
+data class SummaryRow(
+    val label: String,
+    val of: String? = null,
+    val hint: String? = null,
+    val rate: String = "",
+    val amplitude: String = "",
+    @SerialName("beat_error") val beatError: String = "",
+    @SerialName("beat_error_hover") val beatErrorHover: String? = null,
+)
+
+/** One position's lane of a position line (core's `position_line::Lane`). */
+@Serializable
+data class LaneDoc(
+    val position: String,
+    val group: String = "",
+    val name: String = "",
+    val value: Double? = null,
+    val text: String? = null,
+    val figure: String? = null,
+    val hover: String = "",
+)
+
+@Serializable
+data class AverageLineDoc(
+    val of: String = "",
+    val name: String = "",
+    val value: Double,
+    val text: String = "",
+    val hover: String = "",
+)
+
+/** One measure's position line: its lanes, its averages and the axis core gives it. */
+@Serializable
+data class PositionLineDoc(
+    val series: String,
+    val title: String,
+    val unit: String = "",
+    val lanes: List<LaneDoc> = emptyList(),
+    val averages: List<AverageLineDoc> = emptyList(),
+    /** Low end, high end and step. */
+    val axis: List<Double>? = null,
+    /** Each lane's ± bar, low and high, where core gives one. */
+    val bars: List<List<Double>?> = emptyList(),
+)
+
+/** The Positions Test pane as core gave it: a test's step panel and table, or a take's own table. */
+@Serializable
+data class PositionsDoc(
+    /** "test", "take" or "none". */
+    val kind: String = "none",
+    val heading: String? = null,
+    @SerialName("heading_hint") val headingHint: String? = null,
+    val banner: TestBanner? = null,
+    val running: Boolean = false,
+    val rows: List<PositionRowDoc> = emptyList(),
+    val read: Int = 0,
+    @SerialName("has_duration") val hasDuration: Boolean = false,
+    val average: SummaryRow? = null,
+    val largest: SummaryRow? = null,
+    val facts: List<String> = emptyList(),
+    val notes: List<String> = emptyList(),
+    @SerialName("dim_key") val dimKey: String? = null,
+    @SerialName("beat_error_head_hint") val beatErrorHeadHint: String? = null,
+    val note: String? = null,
+    val footer: String? = null,
+    val info: List<String> = emptyList(),
+    val lines: List<PositionLineDoc> = emptyList(),
+    @SerialName("can_report") val canReport: Boolean = false,
+    @SerialName("settle_text") val settleText: String? = null,
+    @SerialName("measure_text") val measureText: String? = null,
+)
+
+/** What the Positions Test's menus offer and say (the desktop app's). */
+@Serializable
+data class PositionsChoices(
+    val name: String = "Positions Test",
+    val order: List<String> = emptyList(),
+    @SerialName("measure_s") val measureS: Double = 60.0,
+    val settles: List<Timed> = emptyList(),
+    val measures: List<Timed> = emptyList(),
+    @SerialName("settle_range") val settleRange: List<Double> = listOf(5.0, 600.0),
+    @SerialName("measure_range") val measureRange: List<Double> = listOf(20.0, 3600.0),
+    @SerialName("settle_hint") val settleHint: String = "",
+    @SerialName("measure_hint") val measureHint: String = "",
+    @SerialName("fixed_in_test") val fixedInTest: String = "",
+    @SerialName("new_test_hint") val newTestHint: String = "",
+)
 
 /** One position of a Positions Test: the reading over its measure window. */
 @Serializable
@@ -360,6 +517,7 @@ data class CoreInfo(
     val palette: Palettes,
     val icons: IconsDoc,
     val words: Map<String, String> = emptyMap(),
+    @SerialName("positions_test") val positionsTest: PositionsChoices = PositionsChoices(),
 ) {
     companion object {
         /** Asked of core once; it cannot change while the app runs. */
@@ -413,6 +571,8 @@ data class Checked(
     val ppm: Double? = null,
     val words: String? = null,
     @SerialName("rate_s_per_day") val rateSPerDay: Double? = null,
+    /** A value checked here against a range core's side gave, carried to where it is saved. */
+    val value: Double? = null,
 )
 
 /** What a session is started with (bridge/src/session.rs, `Config`). */
@@ -432,6 +592,8 @@ data class SessionConfig(
     @SerialName("notch_hz") val notchHz: List<Double> = emptyList(),
     @SerialName("save_dir") val saveDir: String? = null,
     val software: String = "",
+    /** A Positions Test to run from the take's start: how long each position is measured, seconds. */
+    @SerialName("test_measure_s") val testMeasureS: Double? = null,
 )
 
 /** Core's synthetic watch, for the demo input (bridge/src/sources.rs, `Demo`). */

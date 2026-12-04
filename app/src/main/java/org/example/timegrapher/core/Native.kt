@@ -67,6 +67,15 @@ object Native {
     @JvmStatic external fun setPosition(handle: Long, position: String)
     @JvmStatic external fun recentre(handle: Long)
 
+    /** A button of the Positions Test's step panel: "next", "redo", "pause" or "resume". */
+    @JvmStatic external fun testAction(handle: Long, action: String)
+
+    /** The Positions Test pane: the test's step panel and table, or the table of the take's own positions. */
+    @JvmStatic external fun positions(handle: Long): String
+
+    /** The positions table as text, written by core: "text", "tsv" or "csv". */
+    @JvmStatic external fun positionsReport(handle: Long, format: String): String
+
     /** Stops listening and finishes the take. Waits for the take's files. */
     @JvmStatic external fun stop(handle: Long)
 

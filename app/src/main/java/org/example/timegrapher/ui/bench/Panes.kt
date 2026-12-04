@@ -31,6 +31,7 @@ import org.example.timegrapher.audio.MicCapture
 import org.example.timegrapher.core.Meter
 import org.example.timegrapher.core.Native
 import org.example.timegrapher.core.Phase
+import org.example.timegrapher.core.PositionsDoc
 import org.example.timegrapher.core.Snapshot
 import org.example.timegrapher.settings.AppSettings
 import org.example.timegrapher.settings.Pane
@@ -70,6 +71,8 @@ fun PaneBody(
     phase: Phase,
     meter: Meter,
     opened: MicCapture.Opened?,
+    positions: PositionsDoc?,
+    onStartTest: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         when (settings.pane) {
@@ -86,6 +89,7 @@ fun PaneBody(
             }
             Pane.Charts -> ChartsPane(vm, settings, snapshot)
             Pane.Signal -> SignalPane(settings, snapshot, phase, meter, opened)
+            Pane.PositionsTest -> PositionsPane(vm, snapshot, phase, positions, onStartTest)
             else -> PaneTitle(settings.pane.title)
         }
     }

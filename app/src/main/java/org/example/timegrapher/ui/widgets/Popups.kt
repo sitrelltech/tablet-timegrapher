@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -93,7 +94,8 @@ fun <T> PopupMenu(
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
     ) {
-        PopupSurface(Modifier.widthIn(min = minWidth, max = 420.dp)) {
+        // As wide as its widest line, never wider: a row fills the menu, not the window.
+        PopupSurface(Modifier.widthIn(min = minWidth, max = 420.dp).width(IntrinsicSize.Max)) {
             header?.invoke(this)
             Column(
                 Modifier

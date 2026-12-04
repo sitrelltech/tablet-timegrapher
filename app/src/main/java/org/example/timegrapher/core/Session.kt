@@ -77,6 +77,16 @@ class Session private constructor(handle: Long) : AutoCloseable {
         use { Native.recentre(it) }
     }
 
+    fun testAction(action: String) {
+        use { Native.testAction(it, action) }
+    }
+
+    fun positions(): PositionsDoc? = use { h ->
+        BridgeJson.decodeFromString(PositionsDoc.serializer(), Native.positions(h))
+    }
+
+    fun positionsReport(format: String): String? = use { Native.positionsReport(it, format) }
+
     /** Stops listening and finishes the take; waits for the take's files. */
     fun stop() {
         use { Native.stop(it) }

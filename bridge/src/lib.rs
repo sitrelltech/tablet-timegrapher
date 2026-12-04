@@ -8,6 +8,8 @@
 //! cards), and hands them to Kotlin as JSON.
 //!
 //! - [`session`]: one listening session, from sound in to a snapshot out.
+//! - [`positions`]: the Positions Test, led and read as the desktop app
+//!   leads and reads it, with core's session figures for its table.
 //! - [`sources`]: the three inputs (microphone, a replayed file, core's
 //!   synthetic watch), all feeding one path.
 //! - [`catalog`]: what core knows that never changes while the app runs:
@@ -16,6 +18,7 @@
 
 pub mod catalog;
 pub mod jni_api;
+pub mod positions;
 pub mod session;
 pub mod sources;
 

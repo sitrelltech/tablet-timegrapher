@@ -92,6 +92,7 @@ pub fn core_info() -> Value {
             "not_listening_text": tg::measure::Wait::NotListening.text(),
             "glitch": tg::breaks::GLITCH_TEXT,
         },
+        "positions_test": crate::positions::choices(),
     })
 }
 

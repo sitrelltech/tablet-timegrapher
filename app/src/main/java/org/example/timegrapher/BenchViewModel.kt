@@ -139,8 +139,18 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     /** Whether Listen needs the microphone, and so its permission. */
     val needsMicrophone: Boolean get() = settings.value.input == InputKind.Microphone
 
-    /** Start a take with the settings as they stand. */
-    fun listen() {
+    /** How long the Positions Test measures each position, seconds. */
+    val testMeasureS: Double get() = settings.value.testMeasureS ?: core.positionsTest.measureS
+
+    /** Start a Positions Test: a new take, the watch dial up, led through the six positions. */
+    fun startTest() = listen(test = true)
+
+    fun testAction(action: String) = engine.testAction(action)
+
+    fun setTestMeasure(seconds: Double) = update { it.copy(testMeasureS = seconds) }
+
+    /** Start a take with the settings as they stand; with [test], a Positions Test on it. */
+    fun listen(test: Boolean = false) {
         val s = settings.value
         val app = getApplication<Application>()
         val recording = s.input == InputKind.Microphone
@@ -162,6 +172,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             // Only what a microphone heard is a take: it is written as it is heard, and kept at Stop or let go.
             saveDir = if (recording) scratchDir.absolutePath else null,
             software = software,
+            testMeasureS = if (test) testMeasureS else null,
         )
         val input = when (s.input) {
             InputKind.Microphone -> {
@@ -176,7 +187,8 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             InputKind.Demo -> Input.Demo(s.demo)
         }
         engine.setStripSeconds(stripSeconds(s))
-        engine.start(input, config, s.testLengthS)
+        // A test runs until its last position is read, whatever the test length set.
+        engine.start(input, config, if (test) 0 else s.testLengthS)
     }
 
     fun stop() = engine.stop()

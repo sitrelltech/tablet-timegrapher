@@ -50,6 +50,10 @@ class Engine {
 
     private val _profiles = MutableStateFlow<Profiles?>(null)
     private val _scope = MutableStateFlow<ScopeTraces?>(null)
+    private val _positions = MutableStateFlow<PositionsDoc?>(null)
+
+    /** The Positions Test pane's table, asked of core while the pane shows or a test runs. */
+    val positions: StateFlow<PositionsDoc?> = _positions.asStateFlow()
 
     /** The Tick Tock Profile, asked of core only while something shows it. */
     val profiles: StateFlow<Profiles?> = _profiles.asStateFlow()
@@ -75,6 +79,15 @@ class Engine {
     @Volatile private var lengthS = 0
     @Volatile private var wantProfiles = false
     @Volatile private var wantScope = false
+    @Volatile private var wantPositions = false
+
+    /** Say whether the Positions Test pane is on show. */
+    fun showPositions(on: Boolean) {
+        if (on != wantPositions) {
+            wantPositions = on
+            dirty = true
+        }
+    }
 
     /** Say which of the sound panes are on show, so only those are asked of core. */
     fun show(profile: Boolean, scope: Boolean) {
@@ -115,6 +128,7 @@ class Engine {
         closeSession()
         _profiles.value = null
         _scope.value = null
+        _positions.value = null
         lengthS = lengthSeconds
         try {
             when (input) {
@@ -174,6 +188,8 @@ class Engine {
                         if (wantProfiles || wantScope) _profiles.value = s.profiles()
                         if (wantScope) _scope.value = s.scope(SCOPE_BEFORE_S, SCOPE_AFTER_S, SCOPE_RING)
                         s.snapshot(stripSeconds)?.let { snap ->
+                            // A take's own table is read only while its pane shows; a test's as it runs.
+                            if (wantPositions || snap.test != null) _positions.value = s.positions()
                             _snapshot.value = snap
                             // A file or a timed demo reached its end.
                             if (snap.ended && _phase.value == Phase.Listening) {
@@ -241,6 +257,15 @@ class Engine {
     fun setClockPpm(ppm: Double?) = change { it.setClockPpm(ppm) }
     fun setPosition(code: String) = change { it.setPosition(code) }
     fun recentre() = change { it.recentre() }
+    fun testAction(action: String) = change { it.testAction(action) }
+
+    /** The positions table as core writes it for Copy and Share: "text", "tsv" or "csv". */
+    fun positionsReport(format: String): String? = try {
+        session?.positionsReport(format)?.takeIf { it.isNotBlank() }
+    } catch (e: IllegalStateException) {
+        _problem.value = e.message
+        null
+    }
 
     /** The reading over [measureSeconds] before [endSeconds], for a Positions Test. */
     fun readingOver(endSeconds: Double, measureSeconds: Double): ReadingOver? = try {
@@ -259,6 +284,7 @@ class Engine {
                 _snapshot.value = null
                 _profiles.value = null
                 _scope.value = null
+                _positions.value = null
                 _meter.value = Meter()
                 _phase.value = Phase.Idle
             }

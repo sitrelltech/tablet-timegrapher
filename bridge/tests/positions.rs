@@ -1,0 +1,395 @@
+//! The Positions Test and a take's own positions table, against core's
+//! reading of the same sound as a file.
+//!
+//! The reference is what `timegrapher session` reads: core's file-side
+//! beats of the whole take (`stream::analyze_samples`) with each
+//! position's stretch read by `session::measure_reading`, and a take's
+//! table by `session::positions_table`. The bridge hears the same sound
+//! block by block, as a microphone gives it.
+
+use std::time::SystemTime;
+
+use serde_json::Value;
+use tgbridge::positions::{self, ORDER};
+use tgbridge::session::{Config, Session};
+use timegrapher_core as tg;
+
+use tg::capture::{Block, Event};
+use tg::session::{self as reading, Position};
+use tg::synth::SynthConfig;
+
+const RATE: u32 = 48_000;
+const SETTLE_S: f64 = 5.0;
+const MEASURE_S: f64 = 20.0;
+
+/// The watch in each position of the test's order: rate (s/d), amplitude
+/// (degrees) and beat error (ms). Flat positions swing wider, as a watch
+/// does.
+const WATCH: [(f64, f64, f64); 6] = [
+    (6.0, 285.0, 0.30),
+    (9.0, 280.0, 0.35),
+    (-4.0, 252.0, 0.45),
+    (14.0, 256.0, 0.20),
+    (-11.0, 248.0, 0.50),
+    (2.0, 258.0, 0.25),
+];
+
+fn watch(seconds: f64, (rate, amplitude, beat_error): (f64, f64, f64)) -> Vec<f32> {
+    let cfg = SynthConfig {
+        duration_s: seconds,
+        bph: 28_800,
+        rate_s_per_day: rate,
+        beat_error_ms: beat_error,
+        sample_rate: RATE,
+        ..Default::default()
+    };
+    tg::synth::generate(&cfg, |_| amplitude, |_| 0.0).samples
+}
+
+/// Feed `samples` in blocks of a fiftieth of a second, keeping what was fed.
+fn feed(s: &mut Session, samples: &[f32], fed: &mut Vec<f32>) {
+    for block in samples.chunks((RATE / 50) as usize) {
+        s.feed(Event::Audio(Block {
+            samples: block.to_vec(),
+            at: SystemTime::now(),
+        }));
+    }
+    fed.extend_from_slice(samples);
+}
+
+fn num(v: &Value) -> f64 {
+    v.as_f64().unwrap_or_else(|| panic!("a number, not {v}"))
+}
+
+fn text(v: &Value) -> &str {
+    v.as_str().unwrap_or_else(|| panic!("text, not {v}"))
+}
+
+fn phase(s: &Session) -> String {
+    text(&s.snapshot(30.0)["test"]["phase"]).to_string()
+}
+
+/// Lead the watch through a whole test: each position's sound until it is
+/// measured, a wait of `wait_s` before the next is started, as a
+/// watchmaker turning the watch. Gives the session and all the sound fed.
+fn run_test(wait_s: f64) -> (Session, Vec<f32>) {
+    let cfg = Config {
+        sample_rate: RATE,
+        settle_s: SETTLE_S,
+        test_measure_s: Some(MEASURE_S),
+        // The test starts dial up whatever the card showed.
+        position: "CR".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    let mut fed = Vec::new();
+    let second = RATE as usize;
+    for (i, figures) in WATCH.iter().enumerate() {
+        let sound = watch(SETTLE_S + MEASURE_S + wait_s + 20.0, *figures);
+        let mut at = 0;
+        // This position until it is measured.
+        while phase(&s) != "turn" && !s.ended() {
+            assert!(at + second <= sound.len(), "position {i} was never measured");
+            feed(&mut s, &sound[at..at + second], &mut fed);
+            at += second;
+        }
+        if i + 1 == WATCH.len() {
+            // The last: the test ends by itself once it is read.
+            while !s.ended() {
+                assert!(at + second <= sound.len(), "the test never ended");
+                feed(&mut s, &sound[at..at + second], &mut fed);
+                at += second;
+            }
+            break;
+        }
+        // The watch waits to be turned, then the next is started.
+        let wait = (wait_s * f64::from(RATE)) as usize;
+        feed(&mut s, &sound[at..at + wait], &mut fed);
+        s.test_action("next");
+    }
+    (s, fed)
+}
+
+/// A whole test: each position's row is core's own reading of that
+/// stretch of the take read as a file, the summary rows are core's
+/// indices over them, and the take's `session.json` follows the test.
+#[test]
+fn a_positions_test_reads_each_position_as_core_reads_the_take() {
+    let (mut s, fed) = run_test(2.0);
+    assert!(s.ended(), "the test ended by itself");
+    let before_stop = s.positions_doc();
+    assert_eq!(before_stop["kind"], "test");
+    assert_eq!(before_stop["running"], false, "finished once the sixth is read");
+    let _ = s.stop();
+    let snap = s.snapshot(30.0);
+    let doc = s.positions_doc();
+    let test = &snap["test"];
+    assert_eq!(test["whole"], true);
+    assert_eq!(test["phase"], "finished");
+
+    // The stretches the test measured: six, each after its settle, in the
+    // test's order.
+    let measured: Vec<(f64, f64)> = test["measured"]
+        .as_array()
+        .expect("measured stretches")
+        .iter()
+        .map(|m| (num(&m[0]), num(&m[1])))
+        .collect();
+    assert_eq!(measured.len(), 6, "{measured:?}");
+    for (from, to) in &measured {
+        assert!((to - from - MEASURE_S).abs() < 1e-6, "{from}..{to}");
+    }
+    assert!((measured[0].0 - SETTLE_S).abs() < 1e-6, "the opening settle: {measured:?}");
+
+    // Core's reading of the same take as a file.
+    let log = tg::stream::analyze_samples(&fed, RATE, &tg::stream::StreamConfig::default());
+    let cuts = tg::breaks::with_jumps(Vec::new(), &log.jumps);
+    let rows = doc["rows"].as_array().expect("rows");
+    assert_eq!(rows.len(), 6);
+    let mut figures = Vec::new();
+    println!("position | set | core, the take as a file | bridge, heard live");
+    for (i, row) in rows.iter().enumerate() {
+        let p = ORDER[i];
+        assert_eq!(row["code"], p.common());
+        assert_eq!(row["label"], p.display_label());
+        assert_eq!(row["state"], "read", "{row}");
+        let (from, to) = measured[i];
+        let mut m = reading::measure_reading(&log, None, &cuts, &[], (from, to), &measured);
+        m.judge_lock(None, &log);
+        let core = (
+            m.rate_s_per_day.expect("core reads a rate"),
+            m.amplitude_deg.expect("core reads an amplitude"),
+            m.beat_error().expect("core reads a beat error"),
+        );
+        let v = &row["values"];
+        let bridge = (num(&v["rate"]), num(&v["amplitude"]), num(&v["beat_error"]));
+        let set = WATCH[i];
+        println!(
+            "{} | {:+.1} s/d {:.0}° {:.2} ms | {:+.3} s/d {:.2}° {:.3} ms | {:+.3} s/d {:.2}° {:.3} ms | {} | {} | {}",
+            p.common(), set.0, set.1, set.2, core.0, core.1, core.2, bridge.0, bridge.1, bridge.2,
+            text(&row["rate"]), text(&row["amplitude"]), text(&row["beat_error"]),
+        );
+        // Heard live against the take read as a file.
+        assert!((bridge.0 - core.0).abs() < 0.3, "{} rate {} against {}", p.common(), bridge.0, core.0);
+        assert!((bridge.1 - core.1).abs() < 1.5, "{} amplitude {} against {}", p.common(), bridge.1, core.1);
+        assert!((bridge.2 - core.2).abs() < 0.03, "{} beat error {} against {}", p.common(), bridge.2, core.2);
+        // And both against the watch synthesised.
+        assert!((bridge.0 - set.0).abs() < 1.5, "{} rate {} for {}", p.common(), bridge.0, set.0);
+        assert!((bridge.1 - set.1).abs() < 5.0, "{} amplitude {} for {}", p.common(), bridge.1, set.1);
+        assert!((bridge.2 - set.2).abs() < 0.08, "{} beat error {} for {}", p.common(), bridge.2, set.2);
+        figures.push(reading::sourced(p, &m));
+    }
+
+    // The summary rows are core's indices: here over core's file-side
+    // figures, so each is within the rows' own agreement.
+    let ix = reading::sourced_indices_over(None, &figures, &ORDER);
+    let figure = |v: &Value| -> f64 {
+        text(v).replace('\u{2212}', "-").parse().unwrap_or_else(|_| panic!("a figure: {v}"))
+    };
+    let average = &doc["average"];
+    assert_eq!(average["label"], "Average");
+    assert!((figure(&average["rate"]) - ix.x.expect("a mean rate")).abs() < 0.3, "{average}");
+    assert!((figure(&average["amplitude"]) - ix.amplitude_mean.expect("a mean")).abs() < 1.5);
+    let largest = &doc["largest"];
+    assert_eq!(largest["label"], "Largest Difference");
+    assert!((figure(&largest["rate"]) - ix.d_rate.expect("a spread")).abs() < 0.5, "{largest}");
+    let facts: Vec<&str> = doc["facts"].as_array().expect("facts").iter().map(text).collect();
+    assert!(
+        facts.iter().any(|f| f.starts_with("Vertical less horizontal: ") && f.ends_with("° in amplitude.")),
+        "{facts:?}"
+    );
+    assert!(facts.iter().any(|f| f.starts_with("Largest beat error: ")), "{facts:?}");
+    // From Average is each rate less the Average, as the table writes both.
+    let from_first = figure(&rows[0]["from_average"]);
+    let rate_first = num(&rows[0]["values"]["rate"]);
+    assert!((from_first - (rate_first - figure(&average["rate"]))).abs() < 0.11, "{}", rows[0]);
+
+    // Core's position lines for the pane's chart: a lane a position.
+    let lines = doc["lines"].as_array().expect("lines");
+    assert_eq!(lines.len(), 3, "rate, amplitude and beat error");
+    assert_eq!(lines[0]["title"], "Rate");
+    assert_eq!(lines[0]["lanes"].as_array().map(Vec::len), Some(6));
+    assert_eq!(lines[0]["bars"].as_array().map(Vec::len), Some(6));
+
+    // The strip's marks: every settle, and the waits between positions.
+    let unused = test["unused"].as_array().expect("unused");
+    let settles = unused.iter().filter(|u| u["label"] == positions::SETTLING).count();
+    let waits = unused.iter().filter(|u| u["label"] == positions::NOT_USED).count();
+    assert_eq!(settles, 6, "{unused:?}");
+    assert!(waits >= 5, "{unused:?}");
+
+    // The take's own marks follow the test: six stretches in its order.
+    let moves = snap["strip"]["moves"].as_array().expect("moves");
+    let codes: Vec<&str> = moves.iter().map(|m| text(&m["code"])).collect();
+    assert_eq!(codes, ["DU", "DD", "CD", "CL", "CU", "CR"]);
+
+    // The report is core's own text, with the table's positions.
+    let report = s.positions_report("text");
+    assert!(report.contains("Positions Test"), "{report}");
+    assert!(report.contains("Crown Down (CD, 9H)") && report.contains("Largest Difference"), "{report}");
+    let tsv = s.positions_report("tsv");
+    assert!(tsv.contains("Position\tRate (s/d)\t"), "{tsv}");
+    println!("{report}");
+}
+
+/// Stopped part way, the test keeps the positions it measured; a
+/// measurement started again, a pause and a position picked by hand are
+/// each handled as the desktop app handles them.
+#[test]
+fn a_test_stopped_part_way_keeps_what_it_measured() {
+    let cfg = Config {
+        sample_rate: RATE,
+        settle_s: SETTLE_S,
+        test_measure_s: Some(MEASURE_S),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    let mut fed = Vec::new();
+    let second = RATE as usize;
+    let sound = watch(120.0, WATCH[0]);
+    let mut at = 0;
+    let mut hear = |s: &mut Session, seconds: usize, fed: &mut Vec<f32>| {
+        feed(s, &sound[at..at + seconds * second], fed);
+        at += seconds * second;
+    };
+
+    // The opening settle: the cards wait, and the pane says so.
+    hear(&mut s, 2, &mut fed);
+    let snap = s.snapshot(30.0);
+    assert_eq!(snap["test"]["phase"], "settling");
+    assert_eq!(snap["position"]["code"], "DU");
+    assert!(text(&snap["cards"]["unheard"]["title"]).starts_with("Settling"), "{}", snap["cards"]["unheard"]);
+    let doc = s.positions_doc();
+    assert_eq!(doc["banner"]["title"], "Dial Up (DU, 1 of 6)");
+    assert_eq!(doc["banner"]["first"]["label"], "Pause");
+    assert_eq!(doc["banner"]["restart"]["label"], "Restart DU Measurement");
+    assert_eq!(doc["rows"][0]["status"], "Settling…");
+
+    // A position picked on the card while the test runs is not taken.
+    s.set_position("CU");
+    assert_eq!(s.snapshot(30.0)["position"]["code"], "DU");
+
+    // Measuring; then a knock: the measurement is started again.
+    hear(&mut s, 8, &mut fed);
+    assert_eq!(phase(&s), "measuring");
+    s.test_action("redo");
+    assert_eq!(phase(&s), "settling");
+    // Paused part way, then resumed: settled and measured from the start.
+    hear(&mut s, 8, &mut fed);
+    assert_eq!(phase(&s), "measuring");
+    s.test_action("pause");
+    assert_eq!(phase(&s), "paused");
+    assert_eq!(s.positions_doc()["banner"]["first"]["label"], "Resume");
+    hear(&mut s, 3, &mut fed);
+    s.test_action("resume");
+    hear(&mut s, 5 + 20 + 1, &mut fed);
+    assert_eq!(phase(&s), "turn");
+    let doc = s.positions_doc();
+    assert_eq!(doc["banner"]["title"], "Next: Dial Down (DD)");
+    assert_eq!(doc["banner"]["first"]["label"], "Start DD Measurement");
+    assert_eq!(doc["rows"][0]["state"], "read", "{}", doc["rows"][0]);
+
+    // On to Dial Down, stopped while it is measured.
+    s.test_action("next");
+    assert_eq!(s.snapshot(30.0)["position"]["code"], "DD");
+    hear(&mut s, 5 + 14, &mut fed);
+    let doc = s.positions_doc();
+    // Ten seconds measured: the row under way shows its figures so far.
+    assert_eq!(doc["rows"][1]["state"], "live", "{}", doc["rows"][1]);
+    assert_eq!(s.snapshot(30.0)["test"]["stop_text"], "The 1 position measured so far is kept.");
+    let _ = s.stop();
+    let snap = s.snapshot(30.0);
+    let doc = s.positions_doc();
+    assert_eq!(snap["test"]["running"], false);
+    assert_eq!(snap["test"]["whole"], false);
+    assert_eq!(doc["read"], 1, "only Dial Up was measured");
+    assert!(doc["average"].is_null(), "no Average of one position");
+    assert_eq!(doc["rows"][1]["state"], "todo");
+
+    // The one position against core's reading of the take as a file.
+    let measured = &snap["test"]["measured"];
+    assert_eq!(measured.as_array().map(Vec::len), Some(1));
+    let (from, to) = (num(&measured[0][0]), num(&measured[0][1]));
+    assert!((from - (2.0 + 8.0 + 8.0 + 3.0 + SETTLE_S)).abs() < 1e-6, "from {from}");
+    let log = tg::stream::analyze_samples(&fed, RATE, &tg::stream::StreamConfig::default());
+    let cuts = tg::breaks::with_jumps(Vec::new(), &log.jumps);
+    let m = reading::measure_reading(&log, None, &cuts, &[], (from, to), &[]);
+    let v = &doc["rows"][0]["values"];
+    assert!((num(&v["rate"]) - m.rate_s_per_day.expect("a rate")).abs() < 0.3);
+    assert!((num(&v["amplitude"]) - m.amplitude_deg.expect("an amplitude")).abs() < 1.5);
+
+    // The time not used: the settle given up, the pause, and the wait.
+    let labels: Vec<&str> = snap["test"]["unused"]
+        .as_array()
+        .expect("unused")
+        .iter()
+        .map(|u| text(&u["label"]))
+        .collect();
+    assert!(labels.iter().filter(|l| **l == positions::NOT_USED).count() >= 3, "{labels:?}");
+    assert!(labels.iter().filter(|l| **l == positions::SETTLING).count() >= 4, "{labels:?}");
+}
+
+/// A take with no test, its positions marked on the card: the table is
+/// core's `positions_table` of the settled stretches, in the card's order.
+#[test]
+fn a_take_with_positions_marked_reads_as_cores_positions_table() {
+    let cfg = Config {
+        sample_rate: RATE,
+        settle_s: SETTLE_S,
+        position: "DU".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    let mut fed = Vec::new();
+    // One position alone is no table of positions.
+    feed(&mut s, &watch(30.0, WATCH[0]), &mut fed);
+    assert_eq!(s.positions_doc()["kind"], "none");
+    s.set_position("CU");
+    feed(&mut s, &watch(30.0, WATCH[4]), &mut fed);
+    s.set_position("CL");
+    // Too short to read: five seconds of settle, then six of beats.
+    feed(&mut s, &watch(11.0, WATCH[3]), &mut fed);
+    let _ = s.stop();
+    let doc = s.positions_doc();
+    assert_eq!(doc["kind"], "take");
+    assert_eq!(doc["heading"], "This Take");
+    let rows = doc["rows"].as_array().expect("rows");
+    let codes: Vec<&str> = rows.iter().map(|r| text(&r["code"])).collect();
+    assert_eq!(codes, ["DU", "DD", "CU", "CD", "CL", "CR"], "the card's order");
+    assert_eq!(rows[0]["state"], "read");
+    assert_eq!(rows[0]["duration"], "25 s");
+    assert_eq!(rows[1]["duration"], "Not marked");
+    assert_eq!(rows[2]["state"], "read");
+    assert_eq!(rows[4]["status"], "Under 10 s", "{}", rows[4]);
+    assert_eq!(doc["read"], 2);
+    assert_eq!(doc["average"]["of"], "2 of 6");
+
+    // Core's table of the same stretches of the take read as a file.
+    let log = tg::stream::analyze_samples(&fed, RATE, &tg::stream::StreamConfig::default());
+    let cuts = tg::breaks::with_jumps(Vec::new(), &log.jumps);
+    let stretches = [
+        (Position::CH, SETTLE_S, 30.0),
+        (Position::H3, 30.0 + SETTLE_S, 60.0),
+        (Position::H6, 60.0 + SETTLE_S, 71.0),
+    ];
+    let table = reading::positions_table(&log, None, &cuts, &[], &stretches, reading::POSITION_MIN_S);
+    for (row, p) in [(&rows[0], Position::CH), (&rows[2], Position::H3)] {
+        let m = table
+            .rows
+            .iter()
+            .find(|r| r.position == p)
+            .and_then(|r| r.measurement.as_ref())
+            .expect("core reads the position");
+        let v = &row["values"];
+        println!(
+            "{} | core {:+.3} s/d {:.2}° | bridge {:+.3} s/d {:.2}° | {} | {}",
+            p.common(), m.rate_s_per_day.unwrap_or(f64::NAN), m.amplitude_deg.unwrap_or(f64::NAN),
+            num(&v["rate"]), num(&v["amplitude"]), text(&row["rate"]), text(&row["amplitude"]),
+        );
+        assert!((num(&v["rate"]) - m.rate_s_per_day.expect("a rate")).abs() < 0.3);
+        assert!((num(&v["amplitude"]) - m.amplitude_deg.expect("an amplitude")).abs() < 1.5);
+    }
+    assert!(table.rows.iter().any(|r| r.position == Position::H6 && r.measurement.is_none()));
+    let report = s.positions_report("text");
+    assert!(report.contains("Crown Up (CU, 3H)"), "{report}");
+}

@@ -22,6 +22,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.example.timegrapher.core.Snapshot
 import org.example.timegrapher.core.Strip
+import org.example.timegrapher.core.Unused
 import org.example.timegrapher.ui.theme.Palette
 import org.example.timegrapher.ui.theme.LocalPalette
 import org.example.timegrapher.ui.theme.Type
@@ -101,12 +102,14 @@ fun PaperStrip(
     Canvas(modifier) {
         val g = Geometry(this, across, snapshot?.recordedS ?: 0.0, spanS, halfWidthMs)
         val strip = snapshot?.strip ?: Strip()
+        val unused = snapshot?.test?.unused.orEmpty().filter { !it.settling }
         drawTrackAndWash(g, strip, p, measurer, small)
+        drawUnused(g, unused, p, measurer, small)
         drawGrid(g, p, measurer, small)
         clipRect(g.plot.left, g.plot.top, g.plot.right, g.plot.bottom) {
             drawBreaks(g, strip, p)
             if (rateLine && rate != null) drawRateLine(g, strip, rate, p)
-            drawBeats(g, strip, p)
+            drawBeats(g, strip, p, unused)
         }
         drawKey(g, p, measurer, small)
         // With nothing to draw, say why, in the words the cards use.
@@ -342,7 +345,39 @@ private fun DrawScope.drawBreaks(g: Geometry, strip: Strip, p: Palette) {
     }
 }
 
-private fun DrawScope.drawBeats(g: Geometry, strip: Strip, p: Palette) {
+/**
+ * The time a Positions Test did not use (waiting to be turned, a
+ * measurement given up, before the test): hatched over the plot, and
+ * named on the track, as the desktop's strip marks it.
+ */
+private fun DrawScope.drawUnused(g: Geometry, unused: List<Unused>, p: Palette, measurer: TextMeasurer, small: TextStyle) {
+    for (u in unused) {
+        val a = max(u.fromS, g.start)
+        val b = min(u.toS, g.end)
+        if (b <= a) continue
+        val over = g.span(a, b, g.plot)
+        // The position's wash goes: this time is in no reading.
+        drawRect(p.card, over.topLeft, over.size)
+        clipRect(over.left, over.top, over.right, over.bottom) {
+            val step = 7.dp.toPx()
+            val reach = over.height + over.width
+            var x = over.left - over.height
+            while (x < over.left + reach) {
+                drawLine(p.text.copy(alpha = 0.10f), Offset(x, over.bottom), Offset(x + over.height, over.top), 1.dp.toPx())
+                x += step
+            }
+        }
+        if (!g.across) continue
+        val on = g.span(a, b, g.track)
+        drawRect(p.control, on.topLeft, on.size)
+        val name = listOf(u.label, "Not Used")
+            .map { measurer.measure(it, small.copy(color = p.textSecondary)) }
+            .firstOrNull { it.size.width + 8.dp.toPx() <= on.width }
+        if (name != null) drawText(name, topLeft = Offset(on.left + 4.dp.toPx(), on.center.y - name.size.height / 2))
+    }
+}
+
+private fun DrawScope.drawBeats(g: Geometry, strip: Strip, p: Palette, unused: List<Unused> = emptyList()) {
     val beats = strip.beats
     val radius = 2.dp.toPx()
     val settles = strip.settles
@@ -352,7 +387,8 @@ private fun DrawScope.drawBeats(g: Geometry, strip: Strip, p: Palette) {
         val at = g.point(t, wrap(beats.leadMs[i].toDouble(), g.half))
         val color = if (beats.side[i].toInt() == 0) p.tick else p.tock
         // Beats heard while the watch settles are drawn faint: they are not read.
-        val settling = settles.any { it.size >= 2 && t >= it[0] && t < it[1] }
+        val settling = settles.any { it.size >= 2 && t >= it[0] && t < it[1] } ||
+            unused.any { t >= it.fromS && t < it.toS }
         drawCircle(if (settling) color.copy(alpha = 0.35f) else color, radius, at)
     }
 }

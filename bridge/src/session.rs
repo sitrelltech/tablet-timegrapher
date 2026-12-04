@@ -21,6 +21,8 @@ use tg::recorder::{Recorder, SessionInfo, MOVED_TO};
 use tg::session::{self as reading, BeatErrorSource, Position};
 use tg::timing::Anchor;
 
+use crate::positions::{self, Phase as TestPhase};
+
 /// Most points kept in the trend over a whole take; older ones are thinned
 /// by core's [`keep_trend_point`], as `record --live` thins its own.
 const MAX_TREND: usize = 600;
@@ -63,6 +65,9 @@ pub struct Config {
     pub save_dir: Option<String>,
     /// The program and version that made the take, for `session.json`.
     pub software: String,
+    /// A Positions Test to run from the take's start: how long each
+    /// position is measured, seconds. None is a take with no test.
+    pub test_measure_s: Option<f64>,
 }
 
 impl Default for Config {
@@ -82,6 +87,7 @@ impl Default for Config {
             notch_hz: Vec::new(),
             save_dir: None,
             software: String::new(),
+            test_measure_s: None,
         }
     }
 }
@@ -222,6 +228,13 @@ pub struct Session {
     last: Option<LiveReading>,
     passes: u64,
     notices: VecDeque<(f64, String)>,
+
+    /// The Positions Test on the bench, running or finished.
+    test: Option<positions::Test>,
+    /// The figures so far of the position the test is measuring, read
+    /// again each second once it has 10 s.
+    test_live: Option<[Option<f64>; 3]>,
+    test_live_next: f64,
 }
 
 fn words(w: Wait) -> (String, String) {
@@ -276,17 +289,29 @@ impl Session {
             return Err("the input gave no sample rate".into());
         }
         let resolved = resolve(cfg.bph, cfg.lift_deg, &cfg.calibre, &cfg.notch_hz);
-        let position = Position::parse(&cfg.position).unwrap_or(Position::CH);
+        let given_settle = if cfg.settle_s.is_finite() {
+            cfg.settle_s.max(0.0)
+        } else {
+            tg::take::SETTLE_S
+        };
+        // A Positions Test begins in the first position of its order, and
+        // settles and measures by its own times, fixed while it runs.
+        let test = cfg.test_measure_s.map(|measure_s| {
+            let mut test = positions::Test::new(given_settle, measure_s);
+            // It begins with the take, at its first sample.
+            test.tick(0.0);
+            test
+        });
+        let position = match &test {
+            Some(t) => t.position(),
+            None => Position::parse(&cfg.position).unwrap_or(Position::CH),
+        };
         let mut live =
             LiveAnalyzer::new(cfg.sample_rate, resolved.live.clone()).with_figures_as_file();
         live.set_known(resolved.live.analysis.lift_known, false);
         let average_s = tg::input_domain::average_s(cfg.average_s)
             .unwrap_or(tg::live::DEFAULT_AVERAGE_S);
-        let settle_s = if cfg.settle_s.is_finite() {
-            cfg.settle_s.max(0.0)
-        } else {
-            tg::take::SETTLE_S
-        };
+        let settle_s = test.as_ref().map_or(given_settle, |t| t.settle_s);
         let info = SessionInfo {
             watch: cfg.watch.clone(),
             position: position.common().to_string(),
@@ -337,7 +362,8 @@ impl Session {
             } else {
                 Vec::new()
             },
-            settle_to: None,
+            // A test's opening settle is shown on the cards as a move's is.
+            settle_to: test.as_ref().map(|t| t.settle_s).filter(|s| *s > 0.0),
             anchor: None,
             numbering: NumberingSeen::default(),
             strip_generation: 0,
@@ -349,6 +375,9 @@ impl Session {
             last: None,
             passes: 0,
             notices: VecDeque::new(),
+            test,
+            test_live: None,
+            test_live_next: 0.0,
         })
     }
 
@@ -475,6 +504,10 @@ impl Session {
             self.strip_generation += 1;
         }
         self.anchor_from_first_beats();
+        self.test_tick(t);
+        if self.state != State::Listening {
+            return;
+        }
         match self.settling_now(t) {
             Some(true) => {
                 self.last = None;
@@ -618,6 +651,10 @@ impl Session {
     }
 
     pub fn set_settle(&mut self, settle_s: f64) {
+        // Fixed while a test runs: its windows were placed by it.
+        if self.test.as_ref().is_some_and(positions::Test::running) {
+            return;
+        }
         if settle_s.is_finite() {
             self.settle_s = settle_s.max(0.0);
         }
@@ -652,9 +689,16 @@ impl Session {
     /// only the beats in the new position, and nothing is read while the
     /// watch settles. As the desktop app's `set_position`.
     pub fn set_position(&mut self, name: &str) {
-        let Some(pos) = Position::parse(name) else {
+        // While a test runs it leads the watch through its positions.
+        if self.test.as_ref().is_some_and(positions::Test::running) {
             return;
-        };
+        }
+        if let Some(pos) = Position::parse(name) {
+            self.move_to(pos);
+        }
+    }
+
+    fn move_to(&mut self, pos: Position) {
         if pos == self.position {
             return;
         }
@@ -698,7 +742,15 @@ impl Session {
         }
         self.state = State::Stopped;
         self.settle_to = None;
+        // A test stopped part way keeps the positions measured so far.
+        let now = self.live.duration_s();
+        if let Some(test) = self.test.as_mut().filter(|t| t.running()) {
+            test.stop(now);
+        }
         self.live.settle();
+        // The test's positions read once more, now on the take as a file
+        // reads: the figures a saved take gives when it is opened again.
+        self.finish_test();
         if self
             .live
             .follow_numbering(&mut self.anchor, &mut self.numbering)
@@ -968,6 +1020,7 @@ impl Session {
             "beats_heard": beats.len(),
             "passes": self.passes,
             "position": position_doc(self.position),
+            "test": self.test.as_ref().map(|test| test.summary(t)),
             "calibre": self.resolved.calibre.as_ref().map(|c| c.name.clone()),
             "watch": self.info.watch,
             "reading": reading_doc,
@@ -1025,6 +1078,251 @@ impl Session {
             "cards": self.cards(Some(&r), false, None),
             "limits": self.limits(Some(&r)),
         })
+    }
+}
+
+impl Session {
+    /// The clock a reading of the take so far is put on: the correction
+    /// known for this input, as the cards' rates are.
+    fn reading_clock(&self, duration_s: f64) -> Option<tg::clock::ClockFit> {
+        self.clock_ppm
+            .and_then(|ppm| reading::fixed_clock(ppm, duration_s))
+    }
+
+    /// The beat rate the test reads its positions at: the rate set, else
+    /// the one its first position was read at, so a rate heard later
+    /// never reads again a position measured before; before any is read,
+    /// the rate heard now. The desktop app's rule.
+    fn test_bph(&self) -> Option<u32> {
+        self.live
+            .config()
+            .analysis
+            .bph
+            .or_else(|| {
+                let first = self.test.as_ref()?.readings_so_far().first()?;
+                Some(first.bph)
+            })
+            .or_else(|| self.live.bph())
+    }
+
+    /// The take's beats as the test reads them.
+    fn test_log(&self) -> Option<tg::stream::BeatLog> {
+        positions::log_of_at(&self.live, self.test_bph())
+    }
+
+    /// Move the Positions Test on with the sound: read each position as
+    /// it is measured, and end the test once the last is read. As the
+    /// desktop app's `guided_tick`.
+    fn test_tick(&mut self, now: f64) {
+        let Some(test) = self.test.as_mut() else {
+            return;
+        };
+        if !test.running() {
+            return;
+        }
+        let phase = test.tick(now);
+        let settled = self.live.settled_s();
+        let switch = self.live.template_switch_s();
+        if test.needs_reading() || test.read_after(switch) {
+            if let Some(log) = self.test_log() {
+                let clock = self.reading_clock(log.duration_s);
+                let set = self.live.config().analysis.bph;
+                let lift = self.resolved.lift_deg();
+                if let Some(test) = self.test.as_mut() {
+                    test.bph_set = set;
+                    test.lift_deg = Some(lift);
+                    test.read_on(&log, clock.as_ref(), settled, switch);
+                }
+            }
+        }
+        // The figures so far of the position being measured, each second.
+        match phase {
+            TestPhase::Measuring(done) if done >= reading::POSITION_MIN_S => {
+                if now >= self.test_live_next {
+                    self.test_live_next = now.floor() + 1.0;
+                    self.test_live = self.test_live_now(now);
+                }
+            }
+            _ => {
+                self.test_live = None;
+                self.test_live_next = 0.0;
+            }
+        }
+        let Some(test) = self.test.as_mut() else {
+            return;
+        };
+        // The sixth position measured and read: the test ends by itself.
+        let done = phase == TestPhase::Turn
+            && test.next_position().is_none()
+            && !test.needs_reading();
+        if done {
+            test.advance(now);
+            test.whole = true;
+            self.finish_test();
+            // Listening stops as at Stop: the app sees the test ended.
+            self.ended = true;
+        }
+    }
+
+    /// The position being measured, as far as it has got, read as a
+    /// take's own table reads a position (core's `positions_table`).
+    fn test_live_now(&self, now: f64) -> Option<[Option<f64>; 3]> {
+        let test = self.test.as_ref()?;
+        let &(from, to) = test.measured(now).get(test.stretches().len())?;
+        let p = test.position();
+        let log = self.test_log()?;
+        let clock = self.reading_clock(log.duration_s);
+        let cuts = breaks::with_jumps(Vec::new(), &log.jumps);
+        let mut table = reading::positions_table(
+            &log,
+            clock.as_ref(),
+            &cuts,
+            &[],
+            &[(p, from, to)],
+            reading::POSITION_MIN_S,
+        );
+        table.judge_lock(self.live.config().analysis.bph, &log);
+        let m = table
+            .rows
+            .iter()
+            .find(|r| r.position == p)?
+            .measurement
+            .as_ref()?;
+        match (m.rate_s_per_day, m.amplitude_deg, m.beat_error()) {
+            (None, None, None) => None,
+            (rate, amp, be) => Some([rate, amp, be]),
+        }
+    }
+
+    /// Read the test's positions together and end it: once as the last is
+    /// measured, and again at Stop on the take as a file reads.
+    fn finish_test(&mut self) {
+        if self.test.is_none() {
+            return;
+        }
+        let log = self.test_log();
+        let clock = log.as_ref().and_then(|l| self.reading_clock(l.duration_s));
+        let set = self.live.config().analysis.bph;
+        let lift = self.resolved.lift_deg();
+        let Some(test) = self.test.as_mut() else {
+            return;
+        };
+        match log {
+            Some(log) => {
+                test.bph_set = set;
+                test.lift_deg = Some(lift);
+                test.finish(&log, clock.as_ref());
+            }
+            // No beat to read the stretches by: the test ends all the
+            // same, keeping the positions already read.
+            None if test.running() => test.end_unread(),
+            None => {}
+        }
+        self.test_live = None;
+    }
+
+    /// A button of the test's step panel: "next", "redo", "pause" or
+    /// "resume". As the desktop app's `apply_guided_action`.
+    pub fn test_action(&mut self, action: &str) {
+        if self.state != State::Listening {
+            return;
+        }
+        let now = self.live.duration_s();
+        let Some(test) = self.test.as_mut().filter(|t| t.running()) else {
+            return;
+        };
+        let phase = test.tick(now);
+        match action {
+            // Noted in the take like a position picked by hand, so its
+            // session.json follows the test.
+            "next" if phase == TestPhase::Turn => {
+                if let Some(p) = test.advance(now) {
+                    self.move_to(p);
+                }
+            }
+            "redo" => {
+                test.redo(now);
+                self.settle_again(now);
+            }
+            "pause" => test.pause(now),
+            "resume" if phase == TestPhase::Paused => {
+                test.resume(now);
+                self.settle_again(now);
+            }
+            _ => {}
+        }
+        self.passes += 1;
+    }
+
+    /// The watch is settled again from `now` in the position it is in: a
+    /// measurement started again. The cards read nothing until it ends.
+    fn settle_again(&mut self, now: f64) {
+        self.live.new_stretch();
+        self.last = None;
+        if self.settle_s > 0.0 {
+            self.settles.push((now, now + self.settle_s));
+            self.settle_to = Some(now + self.settle_s);
+        }
+    }
+
+    /// The take's positions as readings, for a report: the test's, else
+    /// the take's own, with the order of the table they are of.
+    fn position_readings(&self) -> (Value, Vec<reading::Reading>, Vec<Position>) {
+        let now = self.live.duration_s();
+        if let Some(test) = &self.test {
+            return (
+                test.doc(now, self.test_live),
+                test.readings_so_far().to_vec(),
+                test.order().to_vec(),
+            );
+        }
+        // A take with one position marked has no table of positions.
+        let moved = self.moves.len() > 1;
+        let (Some(log), true) = (self.test_log(), moved) else {
+            return (positions::empty_doc(), Vec::new(), Vec::new());
+        };
+        let clock = self.reading_clock(log.duration_s);
+        let stretches = positions::settled_stretches(&self.moves, &self.settles, now);
+        let (doc, readings) = positions::take_doc(
+            &log,
+            clock.as_ref(),
+            self.live.config().analysis.bph,
+            &stretches,
+            self.settle_s,
+        );
+        (doc, readings, positions::CARD_ORDER.to_vec())
+    }
+
+    /// The Positions Test pane: the test on the bench with its step panel
+    /// and table, else the table of the take's own positions.
+    pub fn positions_doc(&self) -> Value {
+        let (mut doc, readings, _) = self.position_readings();
+        doc["can_report"] = json!(!readings.is_empty());
+        doc["settle_s"] = json!(self.settle_s);
+        doc["settle_text"] = json!(figure_text::duration_text(self.settle_s));
+        doc["measure_s"] = json!(self.test.as_ref().map(|t| t.measure_s));
+        doc["measure_text"] = json!(self
+            .test
+            .as_ref()
+            .map(|t| figure_text::duration_text(t.measure_s)));
+        doc
+    }
+
+    /// The table as text, written by core: "text", "tsv" or "csv".
+    pub fn positions_report(&self, format: &str) -> String {
+        let (_, readings, order) = self.position_readings();
+        if readings.is_empty() {
+            return String::new();
+        }
+        let about = positions::About {
+            watch: self.info.watch.clone(),
+            calibre: self.info.calibre.clone(),
+            bph: self.live.config().analysis.bph.or(readings.first().map(|r| r.bph)),
+            lift_deg: self.resolved.lift_deg(),
+            settle_s: Some(self.settle_s),
+            measure_s: self.test.as_ref().map(|t| t.measure_s),
+        };
+        positions::report(&readings, &order, &about, format)
     }
 }
 

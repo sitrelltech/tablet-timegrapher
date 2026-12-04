@@ -44,8 +44,10 @@ import org.example.timegrapher.ui.widgets.IconButton
 import org.example.timegrapher.ui.widgets.Icons
 import org.example.timegrapher.ui.widgets.MenuItem
 import org.example.timegrapher.ui.widgets.PopupMenu
+import org.example.timegrapher.ui.widgets.Sheet
 import org.example.timegrapher.ui.widgets.ToolSeparator
 import org.example.timegrapher.ui.widgets.Txt
+import org.example.timegrapher.ui.widgets.WordButton
 
 /** A lift angle as it is written: whole degrees without a decimal. */
 internal fun degrees(v: Double): String =
@@ -55,7 +57,7 @@ internal fun degrees(v: Double): String =
 private val LiftPresets = listOf(44.0, 49.0, 50.0, 52.0, 53.0, 55.0)
 
 /** What can lie over the bench, one at a time. */
-private enum class Over { Settings, TypeLift, TypeRate }
+private enum class Over { Settings, TypeLift, TypeRate, StopTest }
 
 /** The menus that drop from the cards' fields, one at a time. */
 private enum class Menu { Calibre, Lift, Rate, Average }
@@ -66,7 +68,7 @@ private enum class Menu { Calibre, Lift, Rate, Average }
  * sized for a finger.
  */
 @Composable
-fun BenchScreen(vm: BenchViewModel, onListen: () -> Unit) {
+fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
     val p = LocalPalette.current
     val settings by vm.settings.collectAsStateWithLifecycle()
     val snapshot by vm.engine.snapshot.collectAsStateWithLifecycle()
@@ -77,7 +79,18 @@ fun BenchScreen(vm: BenchViewModel, onListen: () -> Unit) {
     val kept by vm.kept.collectAsStateWithLifecycle()
     val profiles by vm.engine.profiles.collectAsStateWithLifecycle()
     val scope by vm.engine.scope.collectAsStateWithLifecycle()
+    val positions by vm.engine.positions.collectAsStateWithLifecycle()
     var over by remember { mutableStateOf<Over?>(null) }
+    LaunchedEffect(settings.pane) { vm.engine.showPositions(settings.pane == Pane.PositionsTest) }
+    // Stop asks first while a Positions Test runs: what it keeps is said in core's words.
+    val test = snapshot?.test?.takeIf { it.running && phase == Phase.Listening }
+    val onToggle = {
+        when {
+            test != null -> over = Over.StopTest
+            phase == Phase.Listening -> vm.stop()
+            else -> onListen(false)
+        }
+    }
 
     // The sound panes sit under the Paper Strip; core is asked for them only while they show.
     val lower = if (settings.pane == Pane.PaperStrip) settings.lower else Lower.None
@@ -99,12 +112,12 @@ fun BenchScreen(vm: BenchViewModel, onListen: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(Dimens.gap12),
         ) {
             ReadingsCards(
-                vm, settings, snapshot, phase, kept, onListen,
+                vm, settings, snapshot, phase, kept, onToggle,
                 onTypeLift = { over = Over.TypeLift },
                 onTypeRate = { over = Over.TypeRate },
             )
             Card(Modifier.fillMaxWidth().weight(if (lower == Lower.None) 1f else 1.15f), padding = 0.dp) {
-                PaneBody(vm, settings, snapshot, phase, meter, opened)
+                PaneBody(vm, settings, snapshot, phase, meter, opened, positions, onStartTest = { onListen(true) })
             }
             if (lower != Lower.None) {
                 Card(Modifier.fillMaxWidth().weight(1f), padding = 0.dp) {
@@ -143,6 +156,26 @@ fun BenchScreen(vm: BenchViewModel, onListen: () -> Unit) {
             onSave = { checked -> checked.bph?.let { vm.setBph(it) } },
             onDismiss = { over = null },
         )
+        Over.StopTest -> {
+            if (test == null) {
+                over = null
+            } else {
+                Sheet(
+                    title = test.stopQuestion,
+                    onDismiss = { over = null },
+                    maxWidth = 600.dp,
+                    buttons = {
+                        WordButton("Stop Test", {
+                            over = null
+                            vm.stop()
+                        })
+                        WordButton("Keep Measuring", { over = null }, primary = true)
+                    },
+                ) {
+                    Txt(test.stopText, Type.body(), modifier = Modifier.padding(20.dp))
+                }
+            }
+        }
         null -> {}
     }
 }
@@ -198,7 +231,7 @@ private fun ReadingsCards(
     snapshot: Snapshot?,
     phase: Phase,
     kept: Boolean,
-    onListen: () -> Unit,
+    onToggle: () -> Unit,
     onTypeLift: () -> Unit,
     onTypeRate: () -> Unit,
 ) {
@@ -296,7 +329,7 @@ private fun ReadingsCards(
         elapsed = elapsed,
         state = listenWords(phase, snapshot),
         averageText = average,
-        onToggle = { if (phase == Phase.Listening) vm.stop() else onListen() },
+        onToggle = onToggle,
         onAverage = { menu = Menu.Average },
         modifier = m,
         kept = kept && snapshot?.status?.takeDir != null,

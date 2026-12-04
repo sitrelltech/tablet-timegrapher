@@ -17,6 +17,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.example.timegrapher.core.Phase
@@ -61,9 +64,11 @@ class MainActivity : ComponentActivity() {
                 onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
             }
 
+            // Whether the take being asked for is a Positions Test, across the permission question.
+            var test by remember { mutableStateOf(false) }
             val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
                 if (granted) {
-                    vm.listen()
+                    vm.listen(test)
                 } else {
                     vm.engine.report(
                         "The microphone is not allowed. Allow it for this app in Android's Settings, then press Listen.",
@@ -73,10 +78,11 @@ class MainActivity : ComponentActivity() {
             TimegrapherTheme(dark, settings.textScale) {
                 BenchScreen(
                     vm,
-                    onListen = {
+                    onListen = { asTest ->
+                        test = asTest
                         val allowed = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
                             PackageManager.PERMISSION_GRANTED
-                        if (vm.needsMicrophone && !allowed) ask.launch(Manifest.permission.RECORD_AUDIO) else vm.listen()
+                        if (vm.needsMicrophone && !allowed) ask.launch(Manifest.permission.RECORD_AUDIO) else vm.listen(asTest)
                     },
                 )
             }
