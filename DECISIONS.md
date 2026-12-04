@@ -46,7 +46,8 @@ contributors. The name is one string to change.
 ### 5. Application ID `org.example.timegrapher`
 
 A placeholder that names nobody. Pick the real ID before the app goes to
-anyone else: changing it later means a reinstall. *(The owner.)*
+anyone else: changing it later means a reinstall. *(The owner.)* It was
+changed on the same day: 32 below.
 
 ### 6. Rust with the GNU host toolchain
 
@@ -108,7 +109,7 @@ sound in an Unsorted folder and has a library of watches; this app has one
 folder of takes.
 
 Takes are kept in the app's own folder on shared storage
-(`Android/data/org.example.timegrapher/files/takes`), which needs no storage
+(`Android/data/com.sitrelltech.tablettimegrapher/files/takes`), which needs no storage
 permission and is reached from a computer over USB. Uninstalling the app
 removes them: share or copy the ones you want first.
 
@@ -419,3 +420,27 @@ built with, and asked for six things. What was decided in doing them:
   kept while writing, and may miss a line.
 - **Each of the app's own source files names its licence** in its first
   line (`SPDX-License-Identifier`).
+
+### 32. The owner's name, the application ID and the source's address
+
+Chosen by the owner on 2026-12-04, in the review session, and passed on
+from there:
+
+- the app's own code is Copyright (C) 2026 Sitrell Tech LLC (NOTICE.md and
+  Settings > About say so; the credit for the core and for what was taken
+  from Open Timegrapher stays Peter Hudson's and its contributors');
+- the application ID and the Kotlin package are
+  `com.sitrelltech.tablettimegrapher`, in place of the placeholder of 5.
+  The JNI functions' names in `bridge/src/jni_api.rs` carry the package, so
+  they moved with it;
+- the source is published at <https://github.com/jasonsitrelltech/tablet-timegrapher>,
+  which About's Source row opens.
+
+A copy installed under the old ID is a separate app to Android, with its
+own takes. The README says so, and how to bring the takes out of it. A
+take is a folder that names no ID, so one copied into the new app's takes
+folder should open there; that has not been tried.
+
+All three are build constants or one package name: `sourceUrl` and
+`copyright` in `app/build.gradle.kts` (empty leaves About's row out), and
+`applicationId` there.

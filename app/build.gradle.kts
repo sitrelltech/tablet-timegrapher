@@ -10,11 +10,11 @@ plugins {
 
 // Where this app's source is published, for About's Source row and for
 // whoever is handed a copy. Empty leaves the row out.
-val sourceUrl = ""
+val sourceUrl = "https://github.com/jasonsitrelltech/tablet-timegrapher"
 
 // Who holds the copyright in the app's own code, as About and NOTICE.md
 // say it. Empty leaves the row out.
-val copyright = ""
+val copyright = "Copyright (C) 2026 Sitrell Tech LLC"
 
 // The commit this copy is built from, and whether the tree held changes
 // not committed: with the source's address, how a copy's exact source is
@@ -31,14 +31,14 @@ val gitCommit = git("rev-parse", "--short=12", "HEAD")?.trim().orEmpty()
 val gitDirty = git("status", "--porcelain")?.isNotBlank() ?: false
 
 android {
-    // A placeholder that names nobody: choose the real ID before the app
-    // goes to anyone else (DECISIONS.md, 5).
-    namespace = "org.example.timegrapher"
+    // The owner's choice (DECISIONS.md, 32). It is the app's identity on a
+    // tablet: a copy under another ID is a separate app with its own takes.
+    namespace = "com.sitrelltech.tablettimegrapher"
     compileSdk = 36
     ndkVersion = "27.1.12297006"
 
     defaultConfig {
-        applicationId = "org.example.timegrapher"
+        applicationId = "com.sitrelltech.tablettimegrapher"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

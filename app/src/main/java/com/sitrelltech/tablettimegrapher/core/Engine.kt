@@ -1,0 +1,307 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package com.sitrelltech.tablettimegrapher.core
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import com.sitrelltech.tablettimegrapher.audio.InputDevice
+import com.sitrelltech.tablettimegrapher.audio.MicCapture
+
+/** Where a take is in its life. */
+enum class Phase { Idle, Starting, Listening, Stopping, Stopped }
+
+/** What Listen starts. */
+sealed interface Input {
+    data class Microphone(val device: InputDevice?, val source: Int, val sampleRate: Int) : Input
+    data class File(val path: String, val speed: Double) : Input
+    data class Demo(val watch: DemoWatch) : Input
+
+    /** A kept take opened again. */
+    data class Take(val dir: String, val speed: Double) : Input
+}
+
+/**
+ * Runs a take: opens the input, hands its sound to the bridge, and brings
+ * back core's snapshot as it changes. It never looks at the sound or at a
+ * reading itself.
+ */
+class Engine {
+    private val work = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val gate = Mutex()
+
+    private val _snapshot = MutableStateFlow<Snapshot?>(null)
+    private val _meter = MutableStateFlow(Meter())
+    private val _phase = MutableStateFlow(Phase.Idle)
+    private val _problem = MutableStateFlow<String?>(null)
+    private val _opened = MutableStateFlow<MicCapture.Opened?>(null)
+
+    private val _profiles = MutableStateFlow<Profiles?>(null)
+    private val _scope = MutableStateFlow<ScopeTraces?>(null)
+    private val _positions = MutableStateFlow<PositionsDoc?>(null)
+
+    /** The Positions Test pane's table, asked of core while the pane shows or a test runs. */
+    val positions: StateFlow<PositionsDoc?> = _positions.asStateFlow()
+
+    /** The Tick Tock Profile, asked of core only while something shows it. */
+    val profiles: StateFlow<Profiles?> = _profiles.asStateFlow()
+
+    /** The Scope's traces, asked of core only while the Scope shows. */
+    val scope: StateFlow<ScopeTraces?> = _scope.asStateFlow()
+
+    val snapshot: StateFlow<Snapshot?> = _snapshot.asStateFlow()
+    val meter: StateFlow<Meter> = _meter.asStateFlow()
+    val phase: StateFlow<Phase> = _phase.asStateFlow()
+
+    /** What went wrong, in words for the status line; null when nothing has. */
+    val problem: StateFlow<String?> = _problem.asStateFlow()
+
+    /** What Android gave when the microphone was opened. */
+    val opened: StateFlow<MicCapture.Opened?> = _opened.asStateFlow()
+
+    @Volatile private var session: Session? = null
+    private var mic: MicCapture? = null
+    private var poll: Job? = null
+    @Volatile private var stripSeconds = 30.0
+    @Volatile private var dirty = false
+    @Volatile private var lengthS = 0
+    @Volatile private var wantProfiles = false
+    @Volatile private var wantScope = false
+    @Volatile private var profileDecibels = false
+    @Volatile private var scopeSpan = "20"
+    @Volatile private var scopeRing = 8
+    @Volatile private var wantPositions = false
+
+    /** Say whether the Positions Test pane is on show. */
+    fun showPositions(on: Boolean) {
+        if (on != wantPositions) {
+            wantPositions = on
+            dirty = true
+        }
+    }
+
+    /** Say which of the sound panes are on show, so only those are asked of core. */
+    fun show(profile: Boolean, scope: Boolean, decibels: Boolean = false, span: String = "20", ring: Int = 8) {
+        if (profile != wantProfiles || scope != wantScope || decibels != profileDecibels ||
+            span != scopeSpan || ring != scopeRing
+        ) {
+            wantProfiles = profile
+            wantScope = scope
+            profileDecibels = decibels
+            scopeSpan = span
+            scopeRing = ring
+            dirty = true
+        }
+    }
+
+    fun setStripSeconds(seconds: Double) {
+        if (seconds != stripSeconds) {
+            stripSeconds = seconds
+            dirty = true
+        }
+    }
+
+    fun clearProblem() {
+        _problem.value = null
+    }
+
+    /** Say something went wrong, in the status line. */
+    fun report(problem: String) {
+        _problem.value = problem
+    }
+
+    /** Start a take. [lengthSeconds] 0 runs until [stop]. */
+    fun start(input: Input, config: SessionConfig, lengthSeconds: Int) {
+        work.launch(Dispatchers.IO) {
+            gate.withLock { startLocked(input, config, lengthSeconds) }
+        }
+    }
+
+    private suspend fun startLocked(input: Input, config: SessionConfig, lengthSeconds: Int) {
+        if (_phase.value == Phase.Listening || _phase.value == Phase.Starting) return
+        _phase.value = Phase.Starting
+        _problem.value = null
+        closeSession()
+        _profiles.value = null
+        _scope.value = null
+        _positions.value = null
+        lengthS = lengthSeconds
+        try {
+            when (input) {
+                is Input.Microphone -> {
+                    val capture = MicCapture(input.device, input.source, input.sampleRate)
+                    val got = capture.open()
+                    _opened.value = got
+                    val s = try {
+                        Session.microphone(
+                            config.copy(sampleRate = got.sampleRate, bits = got.bits, device = got.label),
+                        )
+                    } catch (e: IllegalStateException) {
+                        capture.stop()
+                        throw e
+                    }
+                    session = s
+                    mic = capture
+                    capture.start(
+                        onBlock = { block, n -> s.push(block, n) },
+                        onShortBlock = { block, n -> s.push(block, n) },
+                        onError = { why ->
+                            _problem.value = why
+                            stop()
+                        },
+                    )
+                }
+                is Input.File -> {
+                    _opened.value = null
+                    session = Session.file(config, input.path, input.speed)
+                }
+                is Input.Demo -> {
+                    _opened.value = null
+                    session = Session.demo(config, input.watch)
+                }
+                is Input.Take -> {
+                    _opened.value = null
+                    session = Session.take(config, input.dir, input.speed)
+                }
+            }
+        } catch (e: IllegalStateException) {
+            _problem.value = e.message ?: "The take could not be started."
+            _phase.value = if (_snapshot.value == null) Phase.Idle else Phase.Stopped
+            return
+        }
+        _phase.value = Phase.Listening
+        startPolling()
+    }
+
+    private fun startPolling() {
+        poll = work.launch {
+            var seen = -1L
+            while (isActive) {
+                val s = session ?: break
+                val m = s.meter() ?: break
+                _meter.value = m
+                if (m.passes != seen || dirty) {
+                    seen = m.passes
+                    dirty = false
+                    try {
+                        // The Scope draws the profile's marks, so it asks for both.
+                        if (wantProfiles || wantScope) _profiles.value = s.profiles(profileDecibels && wantProfiles)
+                        if (wantScope) _scope.value = s.scope(scopeSpan, scopeRing)
+                        s.snapshot(stripSeconds)?.let { snap ->
+                            // A take's own table is read only while its pane shows; a test's as it runs.
+                            if (wantPositions || snap.test != null) _positions.value = s.positions()
+                            _snapshot.value = snap
+                            // A file or a timed demo reached its end.
+                            if (snap.ended && _phase.value == Phase.Listening) {
+                                snap.error?.let { _problem.value = it }
+                                stop()
+                            }
+                        }
+                    } catch (e: IllegalStateException) {
+                        _problem.value = e.message ?: "The analysis stopped."
+                        if (_phase.value == Phase.Listening) stop()
+                    } catch (e: IllegalArgumentException) {
+                        // A document the bridge sent that this app could not read: said, never a crash.
+                        _problem.value = "A reading could not be shown: ${e.message?.lineSequence()?.firstOrNull() ?: "no reason given"}"
+                        if (_phase.value == Phase.Listening) stop()
+                    }
+                }
+                if (lengthS > 0 && _phase.value == Phase.Listening && m.seconds >= lengthS) {
+                    stop()
+                }
+                delay(if (_phase.value == Phase.Listening) 80 else 250)
+            }
+        }
+    }
+
+    /** Stop the take: the microphone is let go and core finishes the take's files. */
+    fun stop() {
+        work.launch(Dispatchers.IO) {
+            gate.withLock {
+                if (_phase.value != Phase.Listening) return@withLock
+                _phase.value = Phase.Stopping
+                mic?.stop()
+                mic = null
+                try {
+                    session?.stop()
+                } catch (e: IllegalStateException) {
+                    _problem.value = e.message ?: "The take could not be finished."
+                }
+                dirty = true
+                _phase.value = Phase.Stopped
+            }
+        }
+    }
+
+    private suspend fun closeSession() {
+        poll?.cancelAndJoin()
+        poll = null
+        mic?.stop()
+        mic = null
+        session?.close()
+        session = null
+    }
+
+    /** Apply a change to the open take, then draw it. */
+    private fun change(block: (Session) -> Unit) {
+        val s = session ?: return
+        work.launch {
+            try {
+                block(s)
+            } catch (e: IllegalStateException) {
+                _problem.value = e.message
+            }
+            dirty = true
+        }
+    }
+
+    fun retune(bph: Int?, liftDeg: Double?, calibre: String) = change { it.retune(bph, liftDeg, calibre) }
+    fun setAverage(seconds: Double) = change { it.setAverage(seconds) }
+    fun setSettle(seconds: Double) = change { it.setSettle(seconds) }
+    fun setClockPpm(ppm: Double?) = change { it.setClockPpm(ppm) }
+    fun setPosition(code: String) = change { it.setPosition(code) }
+    fun recentre() = change { it.recentre() }
+    fun testAction(action: String) = change { it.testAction(action) }
+
+    /** The positions table as core writes it for Copy and Share: "text", "tsv" or "csv". */
+    fun positionsReport(format: String): String? = try {
+        session?.positionsReport(format)?.takeIf { it.isNotBlank() }
+    } catch (e: IllegalStateException) {
+        _problem.value = e.message
+        null
+    }
+
+    /** The reading over [measureSeconds] before [endSeconds], for a Positions Test. */
+    fun readingOver(endSeconds: Double, measureSeconds: Double): ReadingOver? = try {
+        session?.readingOver(endSeconds, measureSeconds)
+    } catch (e: IllegalStateException) {
+        _problem.value = e.message
+        null
+    }
+
+    /** Forget the take on the bench: the cards go back to Not Listening. */
+    fun clear() {
+        work.launch(Dispatchers.IO) {
+            gate.withLock {
+                if (_phase.value == Phase.Listening || _phase.value == Phase.Starting) return@withLock
+                closeSession()
+                _snapshot.value = null
+                _profiles.value = null
+                _scope.value = null
+                _positions.value = null
+                _meter.value = Meter()
+                _phase.value = Phase.Idle
+            }
+        }
+    }
+}

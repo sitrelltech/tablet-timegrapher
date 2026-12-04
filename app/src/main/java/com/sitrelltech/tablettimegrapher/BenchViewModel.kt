@@ -1,0 +1,485 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package com.sitrelltech.tablettimegrapher
+
+import android.app.Application
+import android.content.Context
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import com.sitrelltech.tablettimegrapher.audio.InputDevice
+import com.sitrelltech.tablettimegrapher.audio.Inputs
+import com.sitrelltech.tablettimegrapher.core.CoreInfo
+import com.sitrelltech.tablettimegrapher.core.Engine
+import com.sitrelltech.tablettimegrapher.core.FullWindChoice
+import com.sitrelltech.tablettimegrapher.core.FullWinds
+import com.sitrelltech.tablettimegrapher.core.fullWindsIn
+import com.sitrelltech.tablettimegrapher.core.Input
+import com.sitrelltech.tablettimegrapher.core.Phase
+import com.sitrelltech.tablettimegrapher.core.SessionConfig
+import com.sitrelltech.tablettimegrapher.core.TakeDoc
+import com.sitrelltech.tablettimegrapher.core.takesIn
+import com.sitrelltech.tablettimegrapher.settings.AppSettings
+import com.sitrelltech.tablettimegrapher.settings.InputKind
+import com.sitrelltech.tablettimegrapher.settings.Pane
+import com.sitrelltech.tablettimegrapher.settings.SettingsStore
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/** How many times faster than it was heard a kept take is played when it is opened again. */
+private const val OPEN_SPEED = 16.0
+
+/**
+ * The bench's state: the settings, the take on the bench, and the
+ * microphones on offer. It passes what the user sets to core unchanged and
+ * holds no reading of its own.
+ */
+class BenchViewModel(app: Application) : AndroidViewModel(app) {
+    val core: CoreInfo = CoreInfo.instance
+    private val store = SettingsStore(app)
+    val settings: StateFlow<AppSettings> = store.settings
+    val engine = Engine()
+
+    private val _inputs = MutableStateFlow(Inputs.list(app))
+
+    /** The microphones the tablet offers now. */
+    val inputs: StateFlow<List<InputDevice>> = _inputs.asStateFlow()
+
+    private val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val plugged = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>?) = rescan()
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>?) = rescan()
+    }
+
+    private val _kept = MutableStateFlow(false)
+
+    /** Whether the take on the bench is kept: while listening, whether it will be at Stop. */
+    val kept: StateFlow<Boolean> = _kept.asStateFlow()
+
+    /** The folder in Takes the take on the bench was kept as, so deleting it there is known here. */
+    @Volatile
+    private var benchTake: File? = null
+
+    /** Whether the take on the bench was kept and then deleted from Takes: its sound is gone. */
+    @Volatile
+    private var benchTakeDeleted = false
+
+    init {
+        audio.registerAudioDeviceCallback(plugged, null)
+        engine.setStripSeconds(stripSeconds(settings.value))
+        // A take that is to be kept moves into Takes once core has finished its files.
+        viewModelScope.launch {
+            engine.phase.collect { phase -> if (phase == Phase.Stopped) keepIfAsked() }
+        }
+    }
+
+    override fun onCleared() {
+        audio.unregisterAudioDeviceCallback(plugged)
+        engine.stop()
+    }
+
+    /** Look for microphones again, after plugging one in. */
+    fun rescan() {
+        _inputs.value = Inputs.list(getApplication())
+    }
+
+    private val storage: File
+        get() {
+            val app = getApplication<Application>()
+            return app.getExternalFilesDir(null) ?: app.filesDir
+        }
+
+    /** Where takes are kept: the app's own folder on the tablet's shared storage. */
+    val takesDir: File get() = File(storage, "takes").apply { mkdirs() }
+
+    /**
+     * Where a take is written while it is heard. Kept, it moves into
+     * [takesDir]; not kept, it goes when the next take starts.
+     */
+    private val scratchDir: File get() = File(storage, "scratch").apply { mkdirs() }
+
+    private val _takes = MutableStateFlow<List<TakeDoc>>(emptyList())
+
+    /** The takes kept on the tablet, newest first. */
+    val takes: StateFlow<List<TakeDoc>> = _takes.asStateFlow()
+
+    /** The Takes folder as it is now; a folder that can't be read lists nothing and says why. */
+    private fun listTakes(): List<TakeDoc> = try {
+        takesIn(takesDir.absolutePath)
+    } catch (e: IllegalStateException) {
+        engine.report(e.message ?: "The takes could not be listed.")
+        emptyList()
+    } catch (e: IllegalArgumentException) {
+        // A document the bridge sent that this app could not read.
+        engine.report("The takes could not be listed: ${e.message ?: "no reason given"}.")
+        emptyList()
+    }
+
+    /** Read the Takes folder again. */
+    fun refreshTakes() {
+        viewModelScope.launch(Dispatchers.IO) { _takes.value = listTakes() }
+    }
+
+    /** Open a kept take again on the bench: its sound, with its own watch, calibre and positions. */
+    fun openTake(take: TakeDoc) {
+        if (listening) {
+            engine.report("Stop the take on the bench first, then open one from Takes.")
+            return
+        }
+        val s = settings.value
+        _kept.value = false
+        benchTake = null
+        benchTakeDeleted = false
+        val config = SessionConfig(averageS = averageS, settleS = settleS, notchHz = s.notchHz, software = software)
+        engine.setStripSeconds(stripSeconds(s))
+        engine.start(Input.Take(take.dir, OPEN_SPEED), config, 0)
+        update { it.copy(pane = Pane.PaperStrip) }
+    }
+
+    /** Whether [take] is one of the takes in the Takes folder: the only ones deleted or shared from here. */
+    private fun kept(take: TakeDoc): File? =
+        File(take.dir).takeIf { it.isDirectory && it.parentFile?.canonicalPath == takesDir.canonicalPath }
+
+    fun deleteTake(take: TakeDoc) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val dir = kept(take)
+            val path = dir?.canonicalPath
+            if (dir == null || !dir.deleteRecursively()) {
+                engine.report("The take could not be deleted.")
+            } else if (path == benchTake?.canonicalPath) {
+                // It was the take on the bench: the bench no longer says it is kept.
+                benchTake = null
+                benchTakeDeleted = true
+                _kept.value = false
+            }
+            _takes.value = listTakes()
+        }
+    }
+
+    /**
+     * The take's folder as one zip file in the app's cache, to share or to
+     * save a copy of: its sound and its session.json, as they are kept.
+     */
+    suspend fun zipTake(take: TakeDoc): File? = withContext(Dispatchers.IO) {
+        val dir = kept(take) ?: return@withContext null
+        val out = File(getApplication<Application>().cacheDir, "exports").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val zip = File(out, "${dir.name}.zip")
+        try {
+            ZipOutputStream(zip.outputStream().buffered()).use { z ->
+                // The sound is compressed already: stored as it is.
+                z.setLevel(Deflater.NO_COMPRESSION)
+                dir.listFiles().orEmpty().filter { it.isFile }.sortedBy { it.name }.forEach { f ->
+                    z.putNextEntry(ZipEntry("${dir.name}/${f.name}"))
+                    f.inputStream().use { it.copyTo(z) }
+                    z.closeEntry()
+                }
+            }
+            zip
+        } catch (e: IOException) {
+            engine.report("The take could not be packed: ${e.message ?: "no reason given"}.")
+            null
+        }
+    }
+
+    /** The zip made by [zipTake] as something another app may read. */
+    fun shareUri(zip: File): Uri =
+        FileProvider.getUriForFile(getApplication(), "${BuildConfig.APPLICATION_ID}.files", zip)
+
+    /** Write [zip] to the place the user picked for a copy. */
+    fun saveCopy(zip: File, to: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val out = getApplication<Application>().contentResolver.openOutputStream(to)
+                if (out == null) {
+                    engine.report("The copy could not be written there.")
+                } else {
+                    out.use { o -> zip.inputStream().use { it.copyTo(o) } }
+                }
+            } catch (e: IOException) {
+                engine.report("The copy could not be written: ${e.message ?: "no reason given"}.")
+            } catch (e: SecurityException) {
+                engine.report("The copy could not be written: ${e.message ?: "no reason given"}.")
+            }
+        }
+    }
+
+    /**
+     * The line of this app's own under a report core wrote: core names its
+     * own software there, and a report from this app says what made it.
+     */
+    val madeWith: String
+        get() = "Made with Tablet Timegrapher ${BuildConfig.VERSION_NAME}, " +
+            "based on Open Timegrapher core ${core.core.commit.take(10)}"
+
+    /** The positions table as core writes it, for Copy ("tsv") and Share ("text"), with [madeWith] under it. */
+    fun positionsReport(format: String): String? =
+        engine.positionsReport(format)?.let { "${it.trimEnd('\n')}\n\n$madeWith\n" }
+
+    /** Save was pressed: keep the take on the bench, now or at Stop. */
+    fun keepTake() {
+        _kept.value = true
+        if (engine.phase.value == Phase.Stopped) keepIfAsked()
+    }
+
+    /** Why Save has nothing to keep, when it hasn't; null when it has. */
+    fun saveRefused(phase: Phase): String? = when {
+        phase != Phase.Idle && engine.snapshot.value?.source?.kind == "take" ->
+            "This take was opened from Takes: it is kept there already."
+        settings.value.input != InputKind.Microphone && phase != Phase.Idle ->
+            "Only what the microphone hears is a take to keep. A recording played or the demo watch is not."
+        phase == Phase.Idle -> "There is no take on the bench yet. Listen starts one."
+        engine.snapshot.value?.status?.takeDir == null -> "This take's sound was not recorded, so there is nothing to keep."
+        benchTakeDeleted -> "This take was deleted from Takes: its sound is gone, so there is nothing to keep."
+        else -> null
+    }
+
+    private fun keepIfAsked() {
+        if (!_kept.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val dir = engine.snapshot.value?.status?.takeDir?.let(::File) ?: return@launch
+            // Already in Takes, or not there to move.
+            if (!dir.exists() || dir.parentFile?.canonicalPath != scratchDir.canonicalPath) return@launch
+            var to = File(takesDir, dir.name)
+            var n = 2
+            while (to.exists()) to = File(takesDir, "${dir.name}-${n++}")
+            if (dir.renameTo(to)) {
+                benchTake = to
+            } else {
+                _kept.value = false
+                engine.report("The take could not be moved into Takes.")
+            }
+            _takes.value = listTakes()
+        }
+    }
+
+    fun update(change: (AppSettings) -> AppSettings) = store.update(change)
+
+    val averageS: Double get() = settings.value.averageS ?: core.defaultAverageS
+    val settleS: Double get() = settings.value.settleS ?: core.settleS
+
+    fun stripSeconds(s: AppSettings): Double = s.stripSpanS ?: core.defaultStripS
+
+    /** The key the input in use keeps its clock correction under. */
+    private fun clockKey(s: AppSettings): String = when (s.input) {
+        InputKind.Microphone -> s.deviceKey
+        InputKind.File -> "file"
+        InputKind.Demo -> "demo"
+    }
+
+    val software: String
+        get() = "Tablet Timegrapher ${BuildConfig.VERSION_NAME} " +
+            "(timegrapher-core ${core.core.version} ${core.core.commit.take(8)})"
+
+    /** Whether Listen needs the microphone, and so its permission. */
+    val needsMicrophone: Boolean get() = settings.value.input == InputKind.Microphone
+
+    /** How long the Positions Test measures each position, seconds. */
+    val testMeasureS: Double get() = settings.value.testMeasureS ?: core.positionsTest.measureS
+
+    /** Start a Positions Test: a new take, the watch dial up, led through the six positions. */
+    fun startTest() = listen(test = true)
+
+    private val _testAfter = MutableStateFlow(false)
+
+    /** Whether the next Positions Test is the 24 Hours After half, set against a full-wind test. */
+    val testAfter: StateFlow<Boolean> = _testAfter.asStateFlow()
+
+    private val _fullWinds = MutableStateFlow(FullWinds())
+
+    /** The kept full-wind tests the next test can be set against: those begun 12 to 36 hours ago. */
+    val fullWinds: StateFlow<FullWinds> = _fullWinds.asStateFlow()
+
+    private val _compareWith = MutableStateFlow<FullWindChoice?>(null)
+
+    /** The full-wind test picked for the 24 Hours After half. */
+    val compareWith: StateFlow<FullWindChoice?> = _compareWith.asStateFlow()
+
+    fun setTestAfter(after: Boolean) {
+        _testAfter.value = after
+        if (after) refreshFullWinds()
+    }
+
+    fun setCompareWith(choice: FullWindChoice?) {
+        _compareWith.value = choice
+    }
+
+    /** Read the Takes folder for full-wind tests again; the newest is picked unless one already is. */
+    fun refreshFullWinds() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val found = try {
+                fullWindsIn(takesDir.absolutePath)
+            } catch (e: IllegalStateException) {
+                engine.report(e.message ?: "The kept tests could not be listed.")
+                FullWinds()
+            } catch (e: IllegalArgumentException) {
+                engine.report("The kept tests could not be listed: ${e.message ?: "no reason given"}.")
+                FullWinds()
+            }
+            _fullWinds.value = found
+            val picked = _compareWith.value
+            _compareWith.value = found.tests.firstOrNull { it.dir == picked?.dir } ?: found.tests.firstOrNull()
+        }
+    }
+
+    /** Why Start Test can't start the 24 Hours After half, when it can't; null when it can. */
+    fun startTestRefused(): String? = when {
+        !_testAfter.value -> null
+        _compareWith.value == null -> _fullWinds.value.none.ifEmpty { "No full-wind test is kept to set this one against." } +
+            " Run a full-wind test with the microphone and keep its take, then come back 24 hours later."
+        else -> null
+    }
+
+    fun testAction(action: String) = engine.testAction(action)
+
+    fun setTestMeasure(seconds: Double) = update { it.copy(testMeasureS = seconds) }
+
+    /** Start a take with the settings as they stand; with [test], a Positions Test on it. */
+    fun listen(test: Boolean = false) {
+        val s = settings.value
+        val app = getApplication<Application>()
+        val recording = s.input == InputKind.Microphone
+        if (recording) {
+            // The last take that was not kept goes now.
+            scratchDir.deleteRecursively()
+        }
+        _kept.value = recording && s.saveTakes
+        benchTake = null
+        benchTakeDeleted = false
+        val config = SessionConfig(
+            bph = s.bph,
+            liftDeg = s.liftDeg,
+            calibre = s.calibre,
+            watch = s.watchName,
+            position = s.position,
+            averageS = averageS,
+            settleS = settleS,
+            clockPpm = if (s.input == InputKind.Microphone) s.clockPpm[clockKey(s)] else null,
+            notchHz = s.notchHz,
+            // Only what a microphone heard is a take: it is written as it is heard, and kept at Stop or let go.
+            saveDir = if (recording) scratchDir.absolutePath else null,
+            software = software,
+            testMeasureS = if (test) testMeasureS else null,
+            testAfter = if (test && _testAfter.value) _compareWith.value?.dir else null,
+        )
+        val input = when (s.input) {
+            InputKind.Microphone -> {
+                val device = Inputs.find(app, s.deviceKey)
+                Input.Microphone(
+                    device = device,
+                    source = Inputs.sourceFor(app, s.source),
+                    sampleRate = Inputs.rateFor(device, core.preferredSampleRate),
+                )
+            }
+            InputKind.File -> Input.File(s.filePath, 1.0)
+            InputKind.Demo -> Input.Demo(s.demo)
+        }
+        engine.setStripSeconds(stripSeconds(s))
+        // A test runs until its last position is read, whatever the test length set.
+        engine.start(input, config, if (test) 0 else s.testLengthS)
+    }
+
+    fun stop() = engine.stop()
+
+    val listening: Boolean
+        get() = engine.phase.value == Phase.Listening || engine.phase.value == Phase.Starting
+
+    fun setPosition(code: String) {
+        update { it.copy(position = code) }
+        engine.setPosition(code)
+    }
+
+    fun setAverage(seconds: Double) {
+        update { it.copy(averageS = seconds) }
+        engine.setAverage(seconds)
+    }
+
+    fun setSettle(seconds: Double) {
+        update { it.copy(settleS = seconds) }
+        engine.setSettle(seconds)
+    }
+
+    /** Pick a calibre: its beat rate and lift angle replace any set by hand. */
+    fun setCalibre(name: String) {
+        update { it.copy(calibre = name, bph = null, liftDeg = null) }
+        retune()
+    }
+
+    fun setBph(bph: Int?) {
+        update { it.copy(bph = bph) }
+        retune()
+    }
+
+    fun setLift(deg: Double?) {
+        update { it.copy(liftDeg = deg) }
+        retune()
+    }
+
+    private fun retune() {
+        val s = settings.value
+        engine.retune(s.bph, s.liftDeg, s.calibre)
+    }
+
+    fun setClockPpm(ppm: Double?) {
+        val key = clockKey(settings.value)
+        update { s ->
+            s.copy(clockPpm = if (ppm == null) s.clockPpm - key else s.clockPpm + (key to ppm))
+        }
+        if (settings.value.input == InputKind.Microphone) engine.setClockPpm(ppm)
+    }
+
+    /**
+     * Take a recording picked from the tablet's files as the file to play:
+     * core reads a file by its path, so it is copied into the app's cache.
+     */
+    fun importFile(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val name = app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                ?: "recording.wav"
+            val dir = File(app.cacheDir, "replay").apply {
+                deleteRecursively()
+                mkdirs()
+            }
+            val copy = File(dir, name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
+            try {
+                val copied = app.contentResolver.openInputStream(uri)?.use { input ->
+                    copy.outputStream().use { input.copyTo(it) }
+                }
+                if (copied == null) {
+                    engine.report("The file could not be opened.")
+                    return@launch
+                }
+            } catch (e: java.io.IOException) {
+                engine.report("The file could not be read: ${e.message ?: "no reason given"}.")
+                return@launch
+            } catch (e: SecurityException) {
+                engine.report("The file could not be read: ${e.message ?: "no reason given"}.")
+                return@launch
+            }
+            update { it.copy(filePath = copy.absolutePath, fileName = name, input = InputKind.File) }
+        }
+    }
+
+    fun setStripSpan(seconds: Double) {
+        update { it.copy(stripSpanS = seconds) }
+        engine.setStripSeconds(seconds)
+    }
+}

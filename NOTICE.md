@@ -1,5 +1,11 @@
 # Notices
 
+Tablet Timegrapher, Copyright (C) 2026 Sitrell Tech LLC.
+
+That line is for this app's own code. The core it is built on, and the
+parts taken from Open Timegrapher's other source, are by Peter Hudson and
+its contributors, as said below.
+
 Tablet Timegrapher is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by the
 Free Software Foundation, either version 3 of the License, or (at your
@@ -8,6 +14,7 @@ useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE).
 
 If you pass the app on to anyone, its source goes with it: this repository,
+<https://github.com/jasonsitrelltech/tablet-timegrapher>,
 at the commit the app was built from. Settings > About in the app names
 that commit, and says so if the copy was built with changes not committed.
 The same screen opens the GPL's own text.
@@ -47,15 +54,15 @@ Taken in part word for word, the rest changed to fit:
 | `bridge/src/positions.rs`: the Positions Test's steps (`Test`: settle, measure, pause, resume, restart, the time not used), its kept results and their file format (`Kept`, `timegrapher.positions-test/1`), the full-wind tests offered, the step panel's words and buttons, the settle and measure times offered. About a third of its lines are the desktop app's. | `crates/timegrapher-app/src/guided.rs` for most of it, `guided/heard.rs`, `steady.rs` (`log_of_at`); and, written again, `session.rs` (`settled_position_spans`) |
 | `bridge/src/overlay.rs`: where a line over the strip breaks and what it joins (`gap_before`, `joined`, `runs`), the room round its values (`range`), the least spans, and the test of them. About two fifths of its lines are the desktop app's. | `crates/timegrapher-app/src/strip.rs`, `strip/lines.rs`, `app/paper_strip.rs` (`strip_overlays_drawn`) |
 | `bridge/src/session.rs`: the Scope's spans, their windows, grid and words (`ScopeSpan`, the desktop's `Zoom` under another name); which caveats are said on a card, in the status line or nowhere (`said_elsewhere`, `limits`, `unheard`); the strip's anchor set and moved as the beats are renumbered, and the trend kept while listening; the Tick Tock Profile's dB scale. About a twelfth of its lines are theirs. | `crates/timegrapher-app/src/scope.rs`, `app/readouts.rs` (`said_elsewhere`, `take_limits`, `cards_state`), `profiles.rs`; `crates/timegrapher-cli/src/record_cmd.rs` (`Feed`) |
-| `app/src/main/java/org/example/timegrapher/ui/bench/Help.kt`: what each "?" says. About a fifth of the lines are word for word; most of the rest are the same lines cut or reworded, a press standing in for a hover. The Positions Test's and Takes' are this app's own. | `crates/timegrapher-app/src/help.rs` |
-| `app/src/main/java/org/example/timegrapher/ui/widgets/Widgets.kt`: how a caveat's short words are written on a chip (`chipWords`), in Kotlin. | `crates/timegrapher-app/src/app.rs` (`chip_words`) |
+| `app/src/main/java/com/sitrelltech/tablettimegrapher/ui/bench/Help.kt`: what each "?" says. About a fifth of the lines are word for word; most of the rest are the same lines cut or reworded, a press standing in for a hover. The Positions Test's and Takes' are this app's own. | `crates/timegrapher-app/src/help.rs` |
+| `app/src/main/java/com/sitrelltech/tablettimegrapher/ui/widgets/Widgets.kt`: how a caveat's short words are written on a chip (`chipWords`), in Kotlin. | `crates/timegrapher-app/src/app.rs` (`chip_words`) |
 
 Followed closely, written again:
 
 | In this repository | From Open Timegrapher |
 |---|---|
 | `bridge/src/session.rs`: the trend read again in the background, the Positions Test moved on with the sound, the readings handed over to be drawn over the strip, the lost-sound notice's words. | `crates/timegrapher-app/src/app/take_reads.rs` (`refresh_trend_shown`), `app/positions_test.rs` (`guided_tick`), `app/paper_strip.rs`; `crates/timegrapher-cli/src/record_cmd.rs` |
-| `app/src/main/java/org/example/timegrapher/ui/bench/PaperStrip.kt`: a lead folded into the strip's width (`wrap`), and how a settle is written as the band narrows. | `crates/timegrapher-app/src/strip.rs` (`wrap`, `settle_word_for`) |
+| `app/src/main/java/com/sitrelltech/tablettimegrapher/ui/bench/PaperStrip.kt`: a lead folded into the strip's width (`wrap`), and how a settle is written as the band narrows. | `crates/timegrapher-app/src/strip.rs` (`wrap`, `settle_word_for`) |
 
 Numbers and lists typed in here as the desktop app has them:
 

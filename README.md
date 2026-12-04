@@ -87,6 +87,14 @@ The APK is also at `app/build/outputs/apk/debug/app-debug.apk`, to copy over
 and open on the tablet. It is a debug build, signed with this computer's
 debug key: fine for your own tablets, not for anyone else's.
 
+The app's ID is `com.sitrelltech.tablettimegrapher`. Before 2026-12-04 it
+was built as `org.example.timegrapher`, and a copy installed under that ID
+is a separate app to Android: this one installs beside it and does not
+replace it. The old copy keeps its own settings and its own takes (under
+`Android/data/org.example.timegrapher/files/takes`). Share or copy out the
+takes you want from it, in its Takes pane or over USB, before you remove
+it.
+
 A watch is heard best through a contact microphone. A USB one is listed
 under Settings > Microphone once it is plugged in; Signal (the microphone
 icon in the top row) shows its level and what Android opened.
@@ -224,8 +232,9 @@ A take is the folder core's recorder leaves, as the desktop app and
 the watch, the calibre, the positions and the readings at the end. A
 Positions Test adds `positions-test.json`, in the desktop app's own format.
 They are kept on the tablet under
-`Android/data/org.example.timegrapher/files/takes`, which a computer sees
-over USB. `timegrapher analyze audio-001.flac` reads a take's sound.
+`Android/data/com.sitrelltech.tablettimegrapher/files/takes`, which a
+computer sees over USB. `timegrapher analyze audio-001.flac` reads a take's
+sound.
 
 The tablet's clock is not steady enough to correct a sound card's clock by
 (Android steps it when it syncs), so a take carries no clock log, and its
@@ -285,5 +294,6 @@ written from the build's own dependency lists:
 Run it when `bridge/Cargo.lock` or the Gradle dependencies change, read
 what changed, and commit it. Every build stops if the list is behind them.
 
-If you pass a copy on, its source goes with it: this repository at the
+If you pass a copy on, its source goes with it: this repository,
+<https://github.com/jasonsitrelltech/tablet-timegrapher>, at the
 commit About names.

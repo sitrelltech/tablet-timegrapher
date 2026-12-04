@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The functions Kotlin calls: `org.example.timegrapher.core.Native`.
+//! The functions Kotlin calls: `com.sitrelltech.tablettimegrapher.core.Native`.
 //!
 //! Documents cross as JSON text, sound as arrays, and a session as an
 //! opaque handle. A failure here never unwinds into the Java runtime: it
@@ -92,7 +92,7 @@ unsafe fn session(handle: jlong) -> Result<Handle, String> {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_coreInfo<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_coreInfo<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
 ) -> jstring {
@@ -100,7 +100,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_coreInfo<'l>(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_calibreSearch<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_calibreSearch<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     query: JString<'l>,
@@ -113,7 +113,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_calibreSearch<'l
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_calibreDetail<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_calibreDetail<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     name: JString<'l>,
@@ -125,7 +125,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_calibreDetail<'l
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_durationText<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_durationText<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     seconds: jdouble,
@@ -135,7 +135,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_durationText<'l>
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_lengthText<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_lengthText<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     seconds: jdouble,
@@ -145,7 +145,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_lengthText<'l>(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_checkBph<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_checkBph<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     typed: JString<'l>,
@@ -157,7 +157,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_checkBph<'l>(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_checkLift<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_checkLift<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     deg: jdouble,
@@ -166,7 +166,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_checkLift<'l>(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_checkClockPpm<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_checkClockPpm<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     ppm: jdouble,
@@ -175,7 +175,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_checkClockPpm<'l
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_openMicrophone<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_openMicrophone<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     settings: JString<'l>,
@@ -187,7 +187,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_openMicrophone<'
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_openFile<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_openFile<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     settings: JString<'l>,
@@ -202,7 +202,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_openFile<'l>(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_openDemo<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_openDemo<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     settings: JString<'l>,
@@ -221,7 +221,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_openDemo<'l>(
 /// Tock pairs long: core's synthetic watch, for a test to feed back in as
 /// a microphone's blocks.
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_demoSound<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_demoSound<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     demo: JString<'l>,
@@ -244,7 +244,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_demoSound<'l>(
 
 /// What the session listens to: its kind, name and sample rate.
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_source<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_source<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -260,7 +260,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_source<'l>(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_pushFloat<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_pushFloat<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -281,7 +281,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_pushFloat<'l>(
 
 /// 16-bit sound, for an input that gives no floating point.
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_pushShort<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_pushShort<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -302,7 +302,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_pushShort<'l>(
 
 /// Passes run, seconds taken in, peak dBFS, RMS dBFS and clipped fraction.
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_meter<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_meter<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -318,7 +318,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_meter<'l>(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_snapshot<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_snapshot<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -342,7 +342,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_snapshot<'l>(
 
 /// The Tick Tock Profile: each side's typical sound and its marks.
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_profiles<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_profiles<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -357,7 +357,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_profiles<'l>(
 
 /// The Scope: the latest beats' sound, a window round each.
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_scope<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_scope<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -374,7 +374,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_scope<'l>(
 
 /// The reading over `measure_s` before `end_s`: one position of a test.
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_readingOver<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_readingOver<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -391,7 +391,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_readingOver<'l>(
 /// Set the beat rate (0 for Auto), the lift angle (not a number for the
 /// calibre's or the default) and the calibre (empty for none) together.
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_retune<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_retune<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -410,7 +410,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_retune<'l>(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_setAverage<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setAverage<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -424,7 +424,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_setAverage<'l>(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_setSettle<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setSettle<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -439,7 +439,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_setSettle<'l>(
 
 /// The input clock's known error in ppm; not a number for none.
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_setClockPpm<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setClockPpm<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -453,7 +453,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_setClockPpm<'l>(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_setPosition<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setPosition<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -469,7 +469,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_setPosition<'l>(
 
 /// The takes kept in a folder, newest first.
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_takes<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_takes<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     dir: JString<'l>,
@@ -482,7 +482,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_takes<'l>(
 
 /// The full-wind Positions Tests a test run now can be set against.
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_fullWinds<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_fullWinds<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     dir: JString<'l>,
@@ -496,7 +496,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_fullWinds<'l>(
 /// Open a kept take again: its sound replayed with the settings and
 /// positions its session.json records.
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_openTake<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_openTake<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     settings: JString<'l>,
@@ -513,7 +513,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_openTake<'l>(
 /// A button of the Positions Test's step panel: "next", "redo", "pause"
 /// or "resume".
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_testAction<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_testAction<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -530,7 +530,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_testAction<'l>(
 /// The Positions Test pane: the test's step panel and table, or the
 /// table of the take's own positions.
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_positions<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_positions<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -544,7 +544,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_positions<'l>(
 
 /// The positions table as text, written by core: "text", "tsv" or "csv".
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_positionsReport<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_positionsReport<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -563,7 +563,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_positionsReport<
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_recentre<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_recentre<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -577,7 +577,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_recentre<'l>(
 
 /// Stop listening and finish the take. Waits for the take's files.
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_stop<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_stop<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
@@ -591,7 +591,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_stop<'l>(
 
 /// Let the session go. `handle` must not be used again.
 #[no_mangle]
-pub extern "system" fn Java_org_example_timegrapher_core_Native_close<'l>(
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_close<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
