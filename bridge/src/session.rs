@@ -1456,6 +1456,11 @@ impl Session {
 const SCOPE_LEAD_S: f64 = 0.010;
 /// The Scope's high-pass corner, Hz: hum and rumble go, the tick stays.
 const SCOPE_HIGHPASS_HZ: f64 = 1000.0;
+/// Most points a Scope trace is handed over at: more samples than that
+/// come as the lowest and highest of each run of samples.
+const SCOPE_POINTS: usize = 1200;
+/// A Scope row's loudest sample, in the units its traces come in.
+const SCOPE_UNITS: f64 = 1000.0;
 /// Most points a profile's curve is handed over at: more than a tablet's
 /// plot has pixels to draw them with.
 const PROFILE_POINTS: usize = 480;
@@ -1575,16 +1580,34 @@ impl Session {
     }
 
     /// The Scope: the sound of the latest beats as it came in, high-passed
-    /// by core's filter, the Tick's beats and the Tock's each oldest
-    /// first. `before_s` and `after_s` are the window round each beat's
-    /// reference point; `ring` is how many beats a side draws. As the
-    /// desktop's Scope picks and filters them.
-    pub fn scope(&self, before_s: f64, after_s: f64, ring: usize) -> Value {
+    /// by core's filter. `span` is how much of each beat is drawn (one of
+    /// [`ScopeSpan`]'s names); `ring` is how many of the latest beats are
+    /// drawn over each other. The Tick's beats and the Tock's each have a
+    /// row, oldest first, but for the longest span, whose one row runs
+    /// from a tick through the beats after it. As the desktop's Scope
+    /// picks, windows and filters them.
+    ///
+    /// Each row's traces come scaled to the row's own loudest sample, in
+    /// whole units of [`SCOPE_UNITS`], as the desktop draws each row to
+    /// its own top. A span with more samples than a screen has points
+    /// comes as the lowest and highest of each run of samples, so no peak
+    /// is lost.
+    pub fn scope(&self, span: &str, ring: usize) -> Value {
+        let span = ScopeSpan::named(span);
         let fs = f64::from(self.live.sample_rate());
         let end = self.live.duration_s();
         let beats = self.live.beats();
+        // One Beat follows the watch's beat rate, 28,800 bph until known.
+        let beat_s = 3600.0 / f64::from(self.live.bph().unwrap_or(28_800).max(1));
+        let (before_s, after_s) = span.window(beat_s);
         let lead = (SCOPE_LEAD_S * fs).round() as usize;
-        let row = |even: bool| -> Vec<Vec<f32>> {
+        let samples = ((before_s + after_s) * fs).round().max(1.0) as usize;
+        let run = if samples > SCOPE_POINTS {
+            samples.div_ceil(SCOPE_POINTS / 2)
+        } else {
+            1
+        };
+        let row = |even: bool| -> Value {
             let mut picked: Vec<&tg::beats::Beat> = beats
                 .iter()
                 .rev()
@@ -1593,7 +1616,7 @@ impl Session {
                 .take(ring.max(1))
                 .collect();
             picked.reverse();
-            picked
+            let traces: Vec<Vec<f32>> = picked
                 .into_iter()
                 .filter_map(|b| {
                     let from = b.time - before_s - SCOPE_LEAD_S;
@@ -1602,15 +1625,164 @@ impl Session {
                     tg::filter::highpass4(&mut x, fs, SCOPE_HIGHPASS_HZ);
                     (x.len() > lead).then(|| x.split_off(lead))
                 })
-                .collect()
+                .collect();
+            let top = traces
+                .iter()
+                .flatten()
+                .fold(0.0_f32, |m, v| m.max(v.abs()))
+                .max(1e-9);
+            let unit = |v: f32| (f64::from(v / top) * SCOPE_UNITS).round() as i32;
+            let drawn: Vec<Vec<i32>> = traces
+                .iter()
+                .map(|t| {
+                    if run == 1 {
+                        t.iter().map(|&v| unit(v)).collect()
+                    } else {
+                        t.chunks(run)
+                            .flat_map(|c| {
+                                let lo = c.iter().copied().fold(f32::INFINITY, f32::min);
+                                let hi = c.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+                                [unit(lo), unit(hi)]
+                            })
+                            .collect()
+                    }
+                })
+                .collect();
+            json!(drawn)
         };
+        let split = span.split();
         json!({
+            "span": span.name(),
             "t0_ms": -before_s * 1000.0,
-            "step_ms": 1000.0 / fs,
+            "span_ms": (before_s + after_s) * 1000.0,
+            // The time between a trace's points; with `pairs`, between its
+            // pairs of lowest and highest.
+            "step_ms": run as f64 * 1000.0 / fs,
+            "pairs": run > 1,
+            "units": SCOPE_UNITS,
+            "grid_ms": span.grid_ms(beat_s),
+            // Short enough for the profile's Unlock and Drop to be marked.
+            "marks": span.marks(),
+            "split": split,
             "tick": row(true),
-            "tock": row(false),
+            "tock": if split { row(false) } else { json!([]) },
         })
     }
+}
+
+/// How much of each beat the Scope draws: the desktop app's spans.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScopeSpan {
+    Ms5,
+    Ms10,
+    Ms20,
+    Ms50,
+    /// One beat period at the watch's beat rate.
+    Beat,
+    Ms200,
+    Ms400,
+}
+
+impl ScopeSpan {
+    /// Every span, in the order the pane offers them.
+    pub const ALL: [ScopeSpan; 7] = [
+        ScopeSpan::Ms5,
+        ScopeSpan::Ms10,
+        ScopeSpan::Ms20,
+        ScopeSpan::Ms50,
+        ScopeSpan::Ms200,
+        ScopeSpan::Ms400,
+        ScopeSpan::Beat,
+    ];
+
+    /// The span as a setting names it. An unknown name is the 20 ms span
+    /// the pane starts with.
+    pub fn named(name: &str) -> ScopeSpan {
+        ScopeSpan::ALL
+            .into_iter()
+            .find(|s| s.name() == name)
+            .unwrap_or(ScopeSpan::Ms20)
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            ScopeSpan::Ms5 => "5",
+            ScopeSpan::Ms10 => "10",
+            ScopeSpan::Ms20 => "20",
+            ScopeSpan::Ms50 => "50",
+            ScopeSpan::Beat => "beat",
+            ScopeSpan::Ms200 => "200",
+            ScopeSpan::Ms400 => "400",
+        }
+    }
+
+    /// What its switch reads, and what it shows.
+    pub fn words(self) -> (&'static str, &'static str) {
+        match self {
+            ScopeSpan::Ms5 => ("5", "The drop up close, 3.5 ms before it to 1.5 ms after, ticks above tocks"),
+            ScopeSpan::Ms10 => ("10", "The drop and the sound just before it, ticks above tocks"),
+            ScopeSpan::Ms20 => ("20", "One sound in detail, from the unlock to the drop, ticks above tocks"),
+            ScopeSpan::Ms50 => ("50", "One sound and what rings on after it, ticks above tocks"),
+            ScopeSpan::Ms200 => ("200", "The whole beat and the quiet after it, ticks above tocks"),
+            ScopeSpan::Ms400 => ("400", "A tick, the tock after it and the next tick, in one row"),
+            ScopeSpan::Beat => (
+                "One Beat",
+                "From just before one beat to just before the next, at the watch's beat rate, ticks above tocks",
+            ),
+        }
+    }
+
+    /// The window around a beat's reference point (the drop), seconds:
+    /// before it and after it. `beat_s` is the time between beats, which
+    /// only One Beat uses.
+    pub fn window(self, beat_s: f64) -> (f64, f64) {
+        match self {
+            ScopeSpan::Ms5 => (0.0035, 0.0015),
+            ScopeSpan::Ms10 => (0.008, 0.002),
+            // The unlock comes up to about 12 ms before the drop.
+            ScopeSpan::Ms20 => (0.014, 0.006),
+            ScopeSpan::Ms50 => (0.015, 0.035),
+            ScopeSpan::Beat => (0.015, beat_s.max(0.05) - 0.015),
+            ScopeSpan::Ms200 => (0.020, 0.180),
+            ScopeSpan::Ms400 => (0.020, 0.380),
+        }
+    }
+
+    /// The grid's step, ms: about ten lines across.
+    pub fn grid_ms(self, beat_s: f64) -> f64 {
+        let (a, b) = self.window(beat_s);
+        match (a + b) * 1000.0 {
+            s if s <= 6.0 => 0.5,
+            s if s <= 12.0 => 1.0,
+            s if s <= 25.0 => 2.0,
+            s if s <= 60.0 => 5.0,
+            s if s <= 250.0 => 20.0,
+            _ => 50.0,
+        }
+    }
+
+    /// Short enough for the profile's Unlock and Drop marks to read.
+    pub fn marks(self) -> bool {
+        matches!(self, ScopeSpan::Ms5 | ScopeSpan::Ms10 | ScopeSpan::Ms20 | ScopeSpan::Ms50)
+    }
+
+    /// Ticks and tocks each in a row of their own, or one row that runs
+    /// from a tick through the beats after it.
+    pub fn split(self) -> bool {
+        self != ScopeSpan::Ms400
+    }
+}
+
+/// What the Scope's switches offer, as the desktop app's.
+pub fn scope_choices() -> Value {
+    json!({
+        "spans": ScopeSpan::ALL.iter().map(|s| json!({
+            "name": s.name(), "label": s.words().0, "hint": s.words().1,
+        })).collect::<Vec<_>>(),
+        "span": ScopeSpan::Ms20.name(),
+        "rings": [1, 4, 8, 16],
+        "ring": 8,
+    })
 }
 
 /// The sentence under a no-watch reading's title: core's reason, then why

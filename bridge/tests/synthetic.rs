@@ -649,24 +649,61 @@ fn the_profile_and_the_scope_are_cores() {
     let shared = p["shared_clock_ms"].as_array().expect("the shared clock");
     assert!((num(&shared[0]) + num(&shared[1])).abs() < 1e-12);
 
+    // The Scope at the span the pane starts with: 14 ms before the drop
+    // to 6 ms after, the latest eight beats a side.
     let (before, after, ring) = (0.014, 0.006, 8);
-    let scope = s.scope(before, after, ring);
+    let scope = s.scope("20", ring);
+    assert_eq!(scope["span"], "20");
     assert_eq!(num(&scope["t0_ms"]), -14.0);
+    assert!((num(&scope["span_ms"]) - 20.0).abs() < 1e-9);
     assert!((num(&scope["step_ms"]) - 1000.0 / fs).abs() < 1e-9);
+    assert_eq!((scope["pairs"].as_bool(), scope["marks"].as_bool(), scope["split"].as_bool()), (Some(false), Some(true), Some(true)));
+    assert_eq!(num(&scope["grid_ms"]), 2.0);
+    let units = num(&scope["units"]);
     for side in ["tick", "tock"] {
         let traces = scope[side].as_array().expect("traces");
         assert_eq!(traces.len(), ring, "the latest {ring} beats of the {side}");
+        let mut loudest = 0.0_f64;
         for t in traces {
-            let n = t.as_array().expect("a trace").len() as f64;
-            assert!((n - (before + after) * fs).abs() <= 2.0, "{n} samples in a trace");
+            let t: Vec<f64> = t.as_array().expect("a trace").iter().map(num).collect();
+            assert!((t.len() as f64 - (before + after) * fs).abs() <= 2.0, "{} samples in a trace", t.len());
+            loudest = t.iter().fold(loudest, |m, v| m.max(v.abs()));
+            // High-passed: a trace swings about zero.
+            let mean = t.iter().sum::<f64>() / t.len() as f64;
+            assert!(mean.abs() < units / 10.0, "about zero: mean {mean}");
         }
-        // High-passed: a trace swings about zero, and has a tick in it.
-        let t: Vec<f64> = traces[0].as_array().expect("a trace").iter().map(num).collect();
-        let mean = t.iter().sum::<f64>() / t.len() as f64;
-        let peak = t.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
-        assert!(peak > 0.01, "a tick in the trace: peak {peak}");
-        assert!(mean.abs() < peak / 10.0, "about zero: mean {mean}, peak {peak}");
+        // The row is scaled to its own loudest sample.
+        assert_eq!(loudest, units, "the {side}'s loudest sample is the row's top");
     }
+
+    // A long span comes as the lowest and highest of each run of samples,
+    // in one row from a tick through the beats after it.
+    let long = s.scope("400", 4);
+    assert_eq!((long["pairs"].as_bool(), long["marks"].as_bool(), long["split"].as_bool()), (Some(true), Some(false), Some(false)));
+    assert_eq!(num(&long["grid_ms"]), 50.0);
+    assert_eq!(long["tock"].as_array().map(Vec::len), Some(0));
+    let ticks = long["tick"].as_array().expect("traces");
+    assert_eq!(ticks.len(), 4);
+    for t in ticks {
+        let t: Vec<f64> = t.as_array().unwrap().iter().map(num).collect();
+        assert!(t.len() <= 1200 + 2 && t.len() > 1000, "{} points", t.len());
+        assert!(t.chunks(2).all(|pair| pair[0] <= pair[1]), "each pair is lowest then highest");
+        // The window spans the tick, the tock and the next tick: three
+        // loud moments, at the drop and every beat after it.
+        let step = num(&long["step_ms"]);
+        let at = |ms: f64| ((ms - num(&long["t0_ms"])) / step).round() as usize * 2;
+        for beat_ms in [0.0, 125.0, 250.0] {
+            let near = &t[at(beat_ms - 3.0)..at(beat_ms + 6.0)];
+            let quiet = &t[at(beat_ms + 40.0)..at(beat_ms + 80.0)];
+            let peak = |x: &[f64]| x.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
+            assert!(peak(near) > 4.0 * peak(quiet), "a beat at {beat_ms} ms: {} over {}", peak(near), peak(quiet));
+        }
+    }
+    // One Beat is a beat period long at the rate heard.
+    let beat = s.scope("beat", 1);
+    assert!((num(&beat["span_ms"]) - 125.0).abs() < 1e-6, "one beat at 28800 bph: {}", beat["span_ms"]);
+    // A name the pane doesn't have is the span it starts with.
+    assert_eq!(s.scope("nonsense", 1)["span"], "20");
 }
 
 /// Where a kept take is left on the device for `scripts/take-crosscheck.sh`,

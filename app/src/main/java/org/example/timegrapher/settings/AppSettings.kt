@@ -109,6 +109,12 @@ data class AppSettings(
     /** Both sides on one clock, a beat error apart, rather than each from its own drop. */
     val profileSharedClock: Boolean = true,
 
+    // The Scope.
+    /** How much of each beat is drawn: one of core info's spans; empty is the span the pane starts with. */
+    val scopeSpan: String = "",
+    /** How many of the latest beats are drawn over each other; 0 is the pane's own. */
+    val scopeRing: Int = 0,
+
     // The charts.
     val chartRate: Boolean = true,
     val chartAmplitude: Boolean = true,

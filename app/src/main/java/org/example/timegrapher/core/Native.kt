@@ -60,8 +60,8 @@ object Native {
     /** The Tick Tock Profile: each side's typical sound and the marks core read on it. */
     @JvmStatic external fun profiles(handle: Long, decibels: Boolean): String
 
-    /** The Scope: the latest [ring] beats' sound on each side, a window round each. */
-    @JvmStatic external fun scope(handle: Long, beforeSeconds: Double, afterSeconds: Double, ring: Int): String
+    /** The Scope: the latest [ring] beats' sound, each over the [span] named ("5" to "400", or "beat"). */
+    @JvmStatic external fun scope(handle: Long, span: String, ring: Int): String
 
     /** [bph] 0 is Auto; [liftDeg] not a number takes the calibre's or the default; [calibre] empty is none. */
     @JvmStatic external fun retune(handle: Long, bph: Int, liftDeg: Double, calibre: String)

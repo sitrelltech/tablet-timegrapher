@@ -16,13 +16,6 @@ import kotlinx.coroutines.sync.withLock
 import org.example.timegrapher.audio.InputDevice
 import org.example.timegrapher.audio.MicCapture
 
-/** The Scope's window round each beat's reference point, seconds: one sound, from before its unlock to after its drop. */
-const val SCOPE_BEFORE_S = 0.014
-const val SCOPE_AFTER_S = 0.006
-
-/** How many of the latest beats the Scope draws over each other on each side. */
-const val SCOPE_RING = 8
-
 /** Where a take is in its life. */
 enum class Phase { Idle, Starting, Listening, Stopping, Stopped }
 
@@ -83,6 +76,8 @@ class Engine {
     @Volatile private var wantProfiles = false
     @Volatile private var wantScope = false
     @Volatile private var profileDecibels = false
+    @Volatile private var scopeSpan = "20"
+    @Volatile private var scopeRing = 8
     @Volatile private var wantPositions = false
 
     /** Say whether the Positions Test pane is on show. */
@@ -94,11 +89,15 @@ class Engine {
     }
 
     /** Say which of the sound panes are on show, so only those are asked of core. */
-    fun show(profile: Boolean, scope: Boolean, decibels: Boolean = false) {
-        if (profile != wantProfiles || scope != wantScope || decibels != profileDecibels) {
+    fun show(profile: Boolean, scope: Boolean, decibels: Boolean = false, span: String = "20", ring: Int = 8) {
+        if (profile != wantProfiles || scope != wantScope || decibels != profileDecibels ||
+            span != scopeSpan || ring != scopeRing
+        ) {
             wantProfiles = profile
             wantScope = scope
             profileDecibels = decibels
+            scopeSpan = span
+            scopeRing = ring
             dirty = true
         }
     }
@@ -195,7 +194,7 @@ class Engine {
                     try {
                         // The Scope draws the profile's marks, so it asks for both.
                         if (wantProfiles || wantScope) _profiles.value = s.profiles(profileDecibels && wantProfiles)
-                        if (wantScope) _scope.value = s.scope(SCOPE_BEFORE_S, SCOPE_AFTER_S, SCOPE_RING)
+                        if (wantScope) _scope.value = s.scope(scopeSpan, scopeRing)
                         s.snapshot(stripSeconds)?.let { snap ->
                             // A take's own table is read only while its pane shows; a test's as it runs.
                             if (wantPositions || snap.test != null) _positions.value = s.positions()

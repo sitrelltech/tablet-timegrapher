@@ -498,13 +498,39 @@ class Profiles(
     val tock: ProfileSide? = null,
 )
 
-/** The latest beats' sound, a window round each: the Tick's and the Tock's, oldest first. */
+/**
+ * The latest beats' sound, a window round each, oldest first: the Tick's
+ * and the Tock's, or for the longest span one row from a tick through the
+ * beats after it. Each row's traces are scaled to its own loudest sample,
+ * which is [units].
+ */
 @Serializable
 class ScopeTraces(
+    val span: String = "20",
     @SerialName("t0_ms") val t0Ms: Double = 0.0,
+    @SerialName("span_ms") val spanMs: Double = 20.0,
+    /** The time between a trace's points; with [pairs], between its pairs of lowest and highest. */
     @SerialName("step_ms") val stepMs: Double = 1.0,
-    val tick: List<FloatArray> = emptyList(),
-    val tock: List<FloatArray> = emptyList(),
+    val pairs: Boolean = false,
+    val units: Double = 1000.0,
+    @SerialName("grid_ms") val gridMs: Double = 2.0,
+    /** Whether the span is short enough for the profile's Unlock and Drop to be marked. */
+    val marks: Boolean = true,
+    val split: Boolean = true,
+    val tick: List<IntArray> = emptyList(),
+    val tock: List<IntArray> = emptyList(),
+)
+
+@Serializable
+data class ScopeSpanDoc(val name: String, val label: String, val hint: String = "")
+
+/** What the Scope's switches offer (the desktop app's). */
+@Serializable
+data class ScopeChoices(
+    val spans: List<ScopeSpanDoc> = emptyList(),
+    val span: String = "20",
+    val rings: List<Int> = listOf(1, 4, 8, 16),
+    val ring: Int = 8,
 )
 
 // What core knows that never changes.
@@ -588,6 +614,7 @@ data class CoreInfo(
     val icons: IconsDoc,
     val words: Map<String, String> = emptyMap(),
     @SerialName("positions_test") val positionsTest: PositionsChoices = PositionsChoices(),
+    val scope: ScopeChoices = ScopeChoices(),
 ) {
     companion object {
         /** Asked of core once; it cannot change while the app runs. */

@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import org.example.timegrapher.core.ProfileSide
+import org.example.timegrapher.core.ScopeChoices
 import org.example.timegrapher.core.Profiles
 import org.example.timegrapher.core.ScopeTraces
 import org.example.timegrapher.core.Snapshot
@@ -75,6 +76,7 @@ fun SoundPane(
     modifier: Modifier = Modifier,
     settings: AppSettings = AppSettings(),
     onSettings: ((AppSettings) -> AppSettings) -> Unit = {},
+    choices: ScopeChoices = ScopeChoices(),
 ) {
     val p = LocalPalette.current
     Column(modifier) {
@@ -112,6 +114,26 @@ fun SoundPane(
                     Icons.sharedClock, "One Clock: Tick and Tock a beat error apart, rather than each from its own drop",
                     { onSettings { it.copy(profileSharedClock = !it.profileSharedClock) } },
                     lit = settings.profileSharedClock,
+                )
+            }
+            if (lower == Lower.Scope) {
+                // Span: how much time each trace covers. Beats: how many are drawn over each other.
+                ToolSeparator()
+                Txt("Span", Type.small())
+                Segmented(
+                    options = choices.spans.map { it.name to it.label },
+                    selected = settings.scopeSpan,
+                    onSelect = { span -> onSettings { it.copy(scopeSpan = span) } },
+                    height = 36.dp,
+                )
+                Txt("ms", Type.small())
+                ToolSeparator()
+                Txt("Beats", Type.small())
+                Segmented(
+                    options = choices.rings.map { it to it.toString() },
+                    selected = settings.scopeRing,
+                    onSelect = { ring -> onSettings { it.copy(scopeRing = ring) } },
+                    height = 36.dp,
                 )
             }
             Spacer(Modifier.weight(1f))
@@ -374,8 +396,9 @@ private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
 /**
  * The Scope: the sound of the latest beats as it came in, drawn over each
- * other, the newest strongest. The beats are picked and their sound
- * high-passed by core; the profile's Unlock and Drop mark each row.
+ * other, the newest strongest. The beats are picked, windowed, high-passed
+ * and scaled by core's side; up to 50 ms the profile's Unlock and Drop
+ * mark each row.
  */
 @Composable
 private fun ScopePlot(scope: ScopeTraces, profiles: Profiles?, modifier: Modifier = Modifier) {
@@ -383,47 +406,66 @@ private fun ScopePlot(scope: ScopeTraces, profiles: Profiles?, modifier: Modifie
     val measurer = rememberTextMeasurer()
     val small = Type.small()
     Canvas(modifier) {
-        val lane = 18.dp.toPx()
-        val rows = Rows(this, lane)
-        if (!rows.ok) return@Canvas
-        val length = max(scope.tick.maxOfOrNull { it.size } ?: 0, scope.tock.maxOfOrNull { it.size } ?: 0)
+        val lane = if (scope.marks) 18.dp.toPx() else 4.dp.toPx()
         val fromMs = scope.t0Ms
-        val toMs = scope.t0Ms + length * scope.stepMs
-        if (length < 2) return@Canvas
-        for ((traces, row, color, name) in listOf(
-            Quad(scope.tick, rows.tick, p.tick, "Tick"),
-            Quad(scope.tock, rows.tock, p.tock, "Tock"),
-        )) {
-            timeGrid(row, fromMs, toMs, 2.0, p)
+        val toMs = scope.t0Ms + scope.spanMs
+        if (scope.spanMs <= 0.0) return@Canvas
+        // Ticks above tocks, or one row from a tick through the beats after it.
+        val rows = Rows(this, lane)
+        val sides = if (scope.split) {
+            listOf(Quad(scope.tick, rows.tick, p.tick, "Tick"), Quad(scope.tock, rows.tock, p.tock, "Tock"))
+        } else {
+            val whole = Rect(rows.tick.left, rows.tick.top, rows.tick.right, rows.tock.bottom)
+            listOf(Quad(scope.tick, whole, p.textSecondary, ""))
+        }
+        if (!rows.ok) return@Canvas
+        for ((traces, row, color, name) in sides) {
+            timeGrid(row, fromMs, toMs, scope.gridMs, p)
             val label = measurer.measure(name, small.copy(color = p.ink(color), fontWeight = FontWeight.SemiBold))
             drawText(label, topLeft = Offset(4.dp.toPx(), row.center.y - label.size.height / 2))
             val mid = row.center.y
             drawLine(p.grid, Offset(row.left, mid), Offset(row.right, mid), 1.dp.toPx())
-            // Each row to its own loudest beat.
-            val loudest = traces.maxOfOrNull { t -> t.maxOfOrNull { abs(it) } ?: 0f }?.takeIf { it > 0f } ?: continue
+            if (traces.isEmpty()) {
+                val none = measurer.measure("No beats yet", small.copy(color = p.textTertiary))
+                drawText(none, topLeft = Offset(row.center.x - none.size.width / 2, mid - none.size.height / 2))
+                continue
+            }
+            // Each row to its own loudest sample, which core's side has made the unit.
             val half = row.height * 0.48f
             fun x(ms: Double) = row.left + ((ms - fromMs) / (toMs - fromMs)).toFloat() * row.width
-            val side: ProfileSide? = if (name == "Tick") profiles?.tick else profiles?.tock
-            val taken = mutableListOf<ClosedFloatingPointRange<Float>>()
-            for ((edgeName, ms) in listOf("Unlock" to side?.unlockMs, "Drop" to side?.dropMs)) {
-                if (ms != null) edge(edgeName, x(ms), row, lane, null, p, measurer, small, taken)
+            fun y(v: Int) = mid - (v / scope.units).toFloat() * half
+            if (scope.marks) {
+                val side: ProfileSide? = if (name == "Tock") profiles?.tock else profiles?.tick
+                val taken = mutableListOf<ClosedFloatingPointRange<Float>>()
+                for ((edgeName, ms) in listOf("Unlock" to side?.unlockMs, "Drop" to side?.dropMs)) {
+                    if (ms != null) edge(edgeName, x(ms), row, lane, null, p, measurer, small, taken)
+                }
             }
             clipRect(row.left, row.top, row.right, row.bottom) {
+                val count = traces.size
                 traces.forEachIndexed { k, t ->
                     if (t.size < 2) return@forEachIndexed
                     // The newest strongest; the older ones fade.
-                    val age = traces.size - 1 - k
-                    val alpha = if (age == 0) 1f else (0.5f / age).coerceAtLeast(0.08f)
+                    val newest = k + 1 == count
+                    val alpha = if (newest) 1f else 0.15f + 0.45f * (k + 1) / count
                     val path = Path()
-                    for (i in t.indices) {
-                        val px = x(fromMs + i * scope.stepMs)
-                        val py = mid - t[i] / loudest * half
-                        if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    if (scope.pairs) {
+                        // Each pair is the lowest and the highest of a run of samples: drawn down and up.
+                        for (i in 0 until t.size / 2) {
+                            val px = x(fromMs + i * scope.stepMs)
+                            if (i == 0) path.moveTo(px, y(t[0])) else path.lineTo(px, y(t[2 * i]))
+                            path.lineTo(px, y(t[2 * i + 1]))
+                        }
+                    } else {
+                        for (i in t.indices) {
+                            val px = x(fromMs + i * scope.stepMs)
+                            if (i == 0) path.moveTo(px, y(t[i])) else path.lineTo(px, y(t[i]))
+                        }
                     }
-                    drawPath(path, color.copy(alpha = alpha), style = Stroke(if (age == 0) 1.25.dp.toPx() else 1.dp.toPx()))
+                    drawPath(path, color.copy(alpha = alpha), style = Stroke(if (newest) 1.25.dp.toPx() else 1.dp.toPx()))
                 }
             }
         }
-        timeLabels(rows.tock, fromMs, toMs, 2.0, p, measurer, small)
+        timeLabels(rows.tock, fromMs, toMs, scope.gridMs, p, measurer, small)
     }
 }

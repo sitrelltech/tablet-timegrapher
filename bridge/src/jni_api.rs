@@ -359,13 +359,13 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_scope<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
-    before_s: jdouble,
-    after_s: jdouble,
+    span: JString<'l>,
     ring: jint,
 ) -> jstring {
-    doc(&mut env, |_| {
+    doc(&mut env, |env| {
         let s = unsafe { session(handle) }?;
-        let v = lock(&s.session).scope(before_s, after_s, ring.max(1) as usize);
+        let span = text(env, &span);
+        let v = lock(&s.session).scope(&span, ring.max(1) as usize);
         Ok(v)
     })
 }

@@ -93,6 +93,7 @@ pub fn core_info() -> Value {
             "glitch": tg::breaks::GLITCH_TEXT,
         },
         "positions_test": crate::positions::choices(),
+        "scope": crate::session::scope_choices(),
     })
 }
 
