@@ -19,7 +19,7 @@
         android:theme="@style/Theme.TabletTimegrapher">
 
         <!--
-          Lock Orientation is one of this app's settings. From Android 16 a
+          Stay in Landscape is one of this app's settings. From Android 16 a
           tablet ignores an app's orientation unless the app says it relies
           on it, which this property does (the opt-out Android offers until
           API level 37).

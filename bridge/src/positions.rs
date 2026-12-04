@@ -910,15 +910,24 @@ fn table_doc(
 }
 
 /// The settled stretches of a take as its positions were marked: each
-/// move's stretch without the settling it began with.
+/// move's stretch without the settling it began with. The opening
+/// stretch, which no move settles, is left out where it is the watch
+/// being handled and not a position (core's `take::handled`): a take
+/// started in the last take's position and moved at once. As the desktop
+/// app's `settled_position_spans`.
 pub fn settled_stretches(
     moves: &[(f64, Position)],
     settles: &[(f64, f64)],
     end: f64,
+    settle_s: f64,
 ) -> Vec<(Position, f64, f64)> {
     moves
         .iter()
         .enumerate()
+        .filter(|&(i, &(at, _))| {
+            let to = moves.get(i + 1).map_or(end, |m| m.0).min(end);
+            i > 0 || !tg::take::handled(moves.len() > 1, to - at, settle_s)
+        })
         .filter_map(|(i, &(at, p))| {
             let to = moves.get(i + 1).map_or(end, |m| m.0).min(end);
             let from = settles

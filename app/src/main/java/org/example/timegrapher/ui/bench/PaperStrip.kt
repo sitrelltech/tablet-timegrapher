@@ -284,10 +284,15 @@ private fun DrawScope.drawGrid(g: Geometry, p: Palette, measurer: TextMeasurer, 
     val label = small.copy(color = p.textSecondary)
     // Across the paper: the centre line, and half way to each edge.
     val marks = listOf(g.half / 2, 0.0, -g.half / 2)
+    // A short strip (a small pane, or large text) names only the marks it has room for.
+    val line = measurer.measure("0", label).size.height
+    val roomy = !g.across || g.plot.height >= line * 5.6f
+    val some = !g.across || g.plot.height >= line * 3.4f
     for (ms in marks) {
         val a = g.point(g.start, ms)
         val b = g.point(g.end, ms)
         drawLine(if (ms == 0.0) p.axis else p.grid, a, b, hair)
+        if (ms != 0.0 && !roomy) continue
         val text = if (ms == 0.0) "0 ms" else leadLabel(ms)
         val t = measurer.measure(text, label)
         if (g.across) {
@@ -299,8 +304,10 @@ private fun DrawScope.drawGrid(g: Geometry, p: Palette, measurer: TextMeasurer, 
     val early = measurer.measure("Early", label)
     val late = measurer.measure("Late", label)
     if (g.across) {
-        drawText(early, topLeft = Offset(g.plot.left - early.size.width - 8.dp.toPx(), g.plot.top))
-        drawText(late, topLeft = Offset(g.plot.left - late.size.width - 8.dp.toPx(), g.plot.bottom - late.size.height))
+        if (some) {
+            drawText(early, topLeft = Offset(g.plot.left - early.size.width - 8.dp.toPx(), g.plot.top))
+            drawText(late, topLeft = Offset(g.plot.left - late.size.width - 8.dp.toPx(), g.plot.bottom - late.size.height))
+        }
     } else {
         drawText(late, topLeft = Offset(g.plot.left, g.plot.top - late.size.height - 3.dp.toPx()))
         drawText(early, topLeft = Offset(g.plot.right - early.size.width, g.plot.top - early.size.height - 3.dp.toPx()))

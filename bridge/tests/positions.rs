@@ -357,7 +357,8 @@ fn a_take_with_positions_marked_reads_as_cores_positions_table() {
     let codes: Vec<&str> = rows.iter().map(|r| text(&r["code"])).collect();
     assert_eq!(codes, ["DU", "DD", "CU", "CD", "CL", "CR"], "the card's order");
     assert_eq!(rows[0]["state"], "read");
-    assert_eq!(rows[0]["duration"], "25 s");
+    // The opening stretch whole: no move began it, so nothing settles.
+    assert_eq!(rows[0]["duration"], "30 s");
     assert_eq!(rows[1]["duration"], "Not marked");
     assert_eq!(rows[2]["state"], "read");
     assert_eq!(rows[4]["status"], "Under 10 s", "{}", rows[4]);
@@ -368,7 +369,7 @@ fn a_take_with_positions_marked_reads_as_cores_positions_table() {
     let log = tg::stream::analyze_samples(&fed, RATE, &tg::stream::StreamConfig::default());
     let cuts = tg::breaks::with_jumps(Vec::new(), &log.jumps);
     let stretches = [
-        (Position::CH, SETTLE_S, 30.0),
+        (Position::CH, 0.0, 30.0),
         (Position::H3, 30.0 + SETTLE_S, 60.0),
         (Position::H6, 60.0 + SETTLE_S, 71.0),
     ];

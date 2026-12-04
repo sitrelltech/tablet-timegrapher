@@ -357,7 +357,10 @@ impl Session {
             clock_ppm: cfg.clock_ppm.filter(|p| tg::input_domain::card_ppm(*p).is_ok()),
             position,
             moves: vec![(0.0, position)],
-            settles: if settle_s > 0.0 {
+            // A take's opening stretch is not settled: no move began it
+            // (as the desktop app has it). A Positions Test settles each
+            // position it measures, its first too.
+            settles: if test.is_some() && settle_s > 0.0 {
                 vec![(0.0, settle_s)]
             } else {
                 Vec::new()
@@ -1293,7 +1296,8 @@ impl Session {
             return (positions::empty_doc(), Vec::new(), Vec::new());
         };
         let clock = self.reading_clock(log.duration_s);
-        let stretches = positions::settled_stretches(&self.moves, &self.settles, now);
+        let stretches =
+            positions::settled_stretches(&self.moves, &self.settles, now, self.settle_s);
         let (doc, readings) = positions::take_doc(
             &log,
             clock.as_ref(),

@@ -38,6 +38,7 @@ import org.example.timegrapher.ui.settings.SettingsSheet
 import org.example.timegrapher.ui.settings.TypedValueSheet
 import org.example.timegrapher.ui.theme.Dimens
 import org.example.timegrapher.ui.theme.LocalPalette
+import org.example.timegrapher.ui.theme.LocalTextScale
 import org.example.timegrapher.ui.theme.Type
 import org.example.timegrapher.ui.widgets.Card
 import org.example.timegrapher.ui.widgets.IconButton
@@ -351,11 +352,13 @@ private fun ReadingsCards(
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = Arrangement.spacedBy(Dimens.gap12)
-        if (maxWidth >= 1180.dp) {
+        // Larger text needs wider cards: the one row only where all six still fit.
+        val scale = LocalTextScale.current
+        if (maxWidth >= 1180.dp * scale) {
             Row(horizontalArrangement = gap) {
-                position(Modifier.width(198.dp))
-                calibre(Modifier.width(264.dp))
-                listen(Modifier.width(204.dp))
+                position(Modifier.width(198.dp * scale))
+                calibre(Modifier.width(264.dp * scale))
+                listen(Modifier.width(204.dp * scale))
                 RateCard(snapshot, Modifier.weight(1f))
                 AmplitudeCard(snapshot, Modifier.weight(1f))
                 BeatErrorCard(snapshot, Modifier.weight(1f))

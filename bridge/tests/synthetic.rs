@@ -268,8 +268,8 @@ fn a_move_settles_before_it_reads() {
     assert_eq!(moves[0]["code"], "DU");
     assert_eq!(moves[1]["code"], "DD");
     assert_eq!(num(&moves[1]["at_s"]).round(), 30.0);
-    // The settle at the start and the one after the move.
-    assert_eq!(after["strip"]["settles"].as_array().unwrap().len(), 2);
+    // The move's settle alone: a take's opening stretch is not settled.
+    assert_eq!(after["strip"]["settles"].as_array().unwrap().len(), 1);
 }
 
 /// The demo watch's sound plays round and round without missing a beat:

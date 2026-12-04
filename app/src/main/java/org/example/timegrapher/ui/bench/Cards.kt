@@ -480,7 +480,7 @@ fun CalibreCard(
         },
         controls = {
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gap8)) {
-                Box(Modifier.width(98.dp)) {
+                Box(Modifier.width(98.dp * LocalTextScale.current)) {
                     MenuField(liftText, onLift, Modifier.fillMaxWidth(), label = "Lift")
                     liftMenu()
                 }
@@ -571,7 +571,9 @@ fun ListenCard(
                 }
                 Spacer(Modifier.width(10.dp))
                 Column {
-                    Txt(elapsed, Type.figure(22f), maxLines = 1, softWrap = false)
+                    // The time and its state share the figure row: at a larger text size the time gives way.
+                    val large = LocalTextScale.current > 1.2f
+                    Txt(elapsed, Type.figure(if (large) 17f else 22f), maxLines = 1, softWrap = false)
                     Txt(state, Type.small(), maxLines = 1, softWrap = false)
                 }
             }

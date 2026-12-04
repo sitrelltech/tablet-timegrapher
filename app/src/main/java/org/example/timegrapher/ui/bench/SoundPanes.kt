@@ -140,11 +140,16 @@ private fun DrawScope.timeLabels(
     small: TextStyle,
 ) {
     var ms = Math.ceil(fromMs / stepMs) * stepMs
+    // A mark's figure is left out where it would run into the one before it.
+    var clear = Float.NEGATIVE_INFINITY
     while (ms <= toMs + 1e-9) {
         val x = under.left + ((ms - fromMs) / (toMs - fromMs)).toFloat() * under.width
         val text = measurer.measure(msLabel(ms), small.copy(color = p.textSecondary))
         val left = (x - text.size.width / 2).coerceIn(under.left, under.right - text.size.width)
-        drawText(text, topLeft = Offset(left, under.bottom + 3.dp.toPx()))
+        if (left >= clear) {
+            drawText(text, topLeft = Offset(left, under.bottom + 3.dp.toPx()))
+            clear = left + text.size.width + 6.dp.toPx()
+        }
         ms += stepMs
     }
 }

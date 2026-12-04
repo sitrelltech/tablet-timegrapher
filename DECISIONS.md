@@ -174,15 +174,32 @@ uses a press and targets of at least 44 dp:
 - The Tick Tock Profile and the Scope sit under the Paper Strip, one at a
   time.
 
-### 18. Orientation lock on Android 16
+### 18. Stay in Landscape on Android 16
 
 From Android 16 a tablet ignores an app's requested orientation unless the
-app says it relies on it. Lock Orientation is one of this app's settings,
+app says it relies on it. Stay in Landscape is one of this app's settings,
 so the manifest sets `PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY`.
 Android says that opt-out ends at API level 37; the layout already adapts
 to a narrower window, so only the lock would go.
 
-### 19. Build versions
+### 19. A take's opening stretch is not settled
+
+Settling starts when the watch is moved, as in the desktop app: a take's
+opening stretch, which no move began, is read from its first beat, and the
+strip marks no settling there. Where the watch is moved within the Settle
+of the take's start, that opening stretch is left out of the positions
+table as the watch being handled (core's `take::handled`). A Positions
+Test settles every position it measures, its first too.
+
+### 20. Larger text
+
+Text Size scales every word and figure. At Large and Larger the six cards
+no longer fit one row on a 1280 dp tablet, so the bench goes to its two-row
+layout (the settings cards above the readings), and a short Paper Strip
+names only the marks it has room for. Closing the sound pane under the
+strip gives the strip the room back.
+
+### 21. Build versions
 
 Android Gradle Plugin 9.2.1 with its built-in Kotlin (2.2.10), which needs
 Gradle 9.4.1 (the wrapper's); Compose 1.9.3 without Material, since the

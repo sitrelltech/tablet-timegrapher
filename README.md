@@ -10,6 +10,12 @@ Every figure is measured by Peter Hudson's `timegrapher-core`, used
 unchanged as a library. This app only listens, asks core, and draws. It is
 not an Open Timegrapher release: see [NOTICE.md](NOTICE.md).
 
+![The bench: the cards, the Paper Strip and the Tick Tock Profile](docs/screens/bench.png)
+
+![A Positions Test finished: the table and the position lines](docs/screens/positions-test.png)
+
+Both are the app on an emulator, hearing core's synthetic watch.
+
 ## How it is put together
 
 | Folder | What it is |
