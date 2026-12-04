@@ -193,6 +193,8 @@ data class Trend(
     val tock: List<Double?> = emptyList(),
     @SerialName("beat_error") val beatError: List<Double?> = emptyList(),
     @SerialName("beat_error_source") val beatErrorSource: List<String?> = emptyList(),
+    /** Read before the latest change to what it rests on (Average Over, say), and being read again. */
+    val behind: Boolean = false,
 )
 
 @Serializable

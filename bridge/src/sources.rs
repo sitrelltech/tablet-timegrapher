@@ -161,6 +161,10 @@ pub struct Shared {
     /// as the replay reaches its second, as it was made when the take was
     /// heard.
     moves: Mutex<VecDeque<(f64, String)>>,
+    /// Whether a thread is reading the trend again ([`Shared::change`]).
+    trend_reader: AtomicBool,
+    /// Set when the app lets the session go: a trend being read stops.
+    gone: AtomicBool,
 }
 
 impl Shared {
@@ -187,6 +191,8 @@ impl Shared {
             kind,
             label: cfg.device.clone(),
             sample_rate: cfg.sample_rate,
+            trend_reader: AtomicBool::new(false),
+            gone: AtomicBool::new(false),
         }))
     }
 
@@ -389,6 +395,100 @@ impl Shared {
 
     pub fn failed(&self) -> Option<String> {
         lock(&self.failed).clone()
+    }
+
+    /// Change the session: a setting, the position, a button of a test.
+    /// The screen is drawn again, and where the change is to what the
+    /// trend's readings rest on, the trend is read again on a thread of
+    /// its own. Reading it here would hold the session, and with it the
+    /// listening, the screen and Stop, for as long as the take is long.
+    pub fn change(self: &Arc<Self>, f: impl FnOnce(&mut Session)) {
+        let behind = {
+            let mut s = lock(&self.session);
+            f(&mut s);
+            self.passes.store(s.passes(), Ordering::Relaxed);
+            s.trend_behind()
+        };
+        if behind {
+            self.read_trend_again();
+        }
+    }
+
+    /// Whether the trend is being read again: for a test to wait on.
+    pub fn reading_trend(&self) -> bool {
+        self.trend_reader.load(Ordering::Acquire)
+    }
+
+    /// Start the thread that reads the trend again, unless one runs: it
+    /// goes on to the newest change when it has read an older one.
+    fn read_trend_again(self: &Arc<Self>) {
+        if self.trend_reader.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let me = self.clone();
+        let reader = std::thread::Builder::new()
+            .name("tg-trend".into())
+            .spawn(move || me.read_trends());
+        if reader.is_err() {
+            // No thread to read it on: the trend stays as it is, behind.
+            self.trend_reader.store(false, Ordering::Release);
+        }
+    }
+
+    fn read_trends(&self) {
+        loop {
+            let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.read_trend()));
+            if matches!(read, Ok(true)) {
+                continue;
+            }
+            self.trend_reader.store(false, Ordering::Release);
+            // A change made after the last look and before the flag fell
+            // found a reader still at work and started none: it is read
+            // here. Not after a failed read, which would only fail again.
+            let more = read.is_ok()
+                && !self.gone.load(Ordering::Relaxed)
+                && lock(&self.session).trend_behind();
+            if !more || self.trend_reader.swap(true, Ordering::AcqRel) {
+                return;
+            }
+        }
+    }
+
+    /// Read the trend again once, where it is behind. False when there is
+    /// nothing to read, or no one to read it for.
+    fn read_trend(&self) -> bool {
+        let gone = || self.gone.load(Ordering::Relaxed);
+        if gone() {
+            return false;
+        }
+        // The copy is made under the lock; the reading is not.
+        let job = lock(&self.session).trend_job();
+        let Some(job) = job else {
+            return false;
+        };
+        let recent = job.recent();
+        if gone() {
+            return false;
+        }
+        self.put(|s| s.put_recent(&job, &recent));
+        if let Some(whole) = job.whole(&recent, gone) {
+            self.put(|s| s.put_trend(&job, whole));
+        }
+        // Stale, and it is read again on the newest footing; put, and
+        // the next look finds nothing behind.
+        true
+    }
+
+    fn put(&self, f: impl FnOnce(&mut Session) -> bool) {
+        let mut s = lock(&self.session);
+        if f(&mut s) {
+            self.passes.store(s.passes(), Ordering::Relaxed);
+        }
+    }
+
+    /// The app lets the session go: nothing is read for it any more.
+    pub fn let_go(&self) {
+        self.gone.store(true, Ordering::Relaxed);
     }
 
     /// Stop listening and finish the take. Blocks while the last hour of

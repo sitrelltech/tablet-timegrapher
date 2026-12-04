@@ -13,7 +13,7 @@ use jni::JNIEnv;
 use serde_json::Value;
 
 use crate::catalog;
-use crate::session::Config;
+use crate::session::{Config, Session};
 use crate::sources::{lock, Demo, Shared};
 
 type Handle = Arc<Shared>;
@@ -402,7 +402,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_retune<'l>(
         let calibre = text(env, &calibre);
         let bph = (bph > 0).then_some(bph as u32);
         let lift = lift_deg.is_finite().then_some(lift_deg);
-        lock(&s.session).retune(bph, lift, &calibre);
+        s.change(|session| session.retune(bph, lift, &calibre));
         Ok(())
     })
 }
@@ -416,7 +416,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_setAverage<'l>(
 ) {
     guard(&mut env, (), |_| {
         let s = unsafe { session(handle) }?;
-        lock(&s.session).set_average(seconds);
+        s.change(|session| session.set_average(seconds));
         Ok(())
     })
 }
@@ -430,7 +430,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_setSettle<'l>(
 ) {
     guard(&mut env, (), |_| {
         let s = unsafe { session(handle) }?;
-        lock(&s.session).set_settle(seconds);
+        s.change(|session| session.set_settle(seconds));
         Ok(())
     })
 }
@@ -445,7 +445,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_setClockPpm<'l>(
 ) {
     guard(&mut env, (), |_| {
         let s = unsafe { session(handle) }?;
-        lock(&s.session).set_clock_ppm(ppm.is_finite().then_some(ppm));
+        s.change(|session| session.set_clock_ppm(ppm.is_finite().then_some(ppm)));
         Ok(())
     })
 }
@@ -460,7 +460,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_setPosition<'l>(
     guard(&mut env, (), |env| {
         let s = unsafe { session(handle) }?;
         let position = text(env, &position);
-        lock(&s.session).set_position(&position);
+        s.change(|session| session.set_position(&position));
         Ok(())
     })
 }
@@ -520,7 +520,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_testAction<'l>(
     guard(&mut env, (), |env| {
         let s = unsafe { session(handle) }?;
         let action = text(env, &action);
-        lock(&s.session).test_action(&action);
+        s.change(|session| session.test_action(&action));
         Ok(())
     })
 }
@@ -568,7 +568,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_recentre<'l>(
 ) {
     guard(&mut env, (), |_| {
         let s = unsafe { session(handle) }?;
-        lock(&s.session).recentre();
+        s.change(Session::recentre);
         Ok(())
     })
 }
@@ -597,6 +597,7 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_close<'l>(
     guard(&mut env, (), |_| {
         if handle != 0 {
             let s = unsafe { Box::from_raw(handle as *mut Handle) };
+            s.let_go();
             s.stop();
             drop(s);
         }

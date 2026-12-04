@@ -7,6 +7,8 @@
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -185,6 +187,102 @@ impl TrendPoint {
             source: be.map(|(_, s)| s),
         }
     }
+
+    /// The trend's point for the reading `r` at `at` seconds: none where
+    /// it read no beat, so a trend holds only what was heard.
+    fn heard(at: f64, r: &LiveReading) -> Option<Self> {
+        (r.beats_used > 0 && at.is_finite() && at >= 0.0).then(|| TrendPoint::at(at, r))
+    }
+}
+
+/// The whole seconds a trend kept while listening holds of the first
+/// `to_s` seconds of a take, by core's [`keep_trend_point`]: one in each
+/// of its steps, and the newest. No second inside one of `settles` is
+/// among them: nothing is read while the watch settles.
+fn kept_seconds(to_s: f64, settles: &[(f64, f64)]) -> Vec<f64> {
+    let (mut kept, mut step, mut newest) = (Vec::new(), 1.0, None);
+    let mut t = 1.0;
+    while t <= to_s {
+        if !settles.iter().any(|&(from, to)| t > from && t < to) {
+            newest = keep_trend_point(&mut kept, &mut step, MAX_TREND, |t: &f64| *t, t);
+        }
+        t += 1.0;
+    }
+    kept.extend(newest);
+    kept
+}
+
+/// The trend to be read again after a change to what its readings rest
+/// on: a copy of the engine as it stood, read outside the session's lock.
+///
+/// A reading at each second of a long take takes long enough to hold up
+/// the listening, the screen and Stop (on a tablet, minutes for a take of
+/// some hours). So it is read as the desktop app reads its charts' run
+/// again (its `refresh_trend_shown`, #1825): in the background, on a
+/// copy, the run on show kept until the new one comes and the readings
+/// heard since kept after it. And only at the seconds a trend kept while
+/// listening holds ([`kept_seconds`]), not at every second heard.
+pub struct TrendJob {
+    rev: u64,
+    now: Arc<AtomicU64>,
+    live: LiveAnalyzer,
+    average_s: f64,
+    settles: Vec<(f64, f64)>,
+    /// The last whole second this reads: while listening, the last the
+    /// trend had read, as the seconds after it are read on the new
+    /// footing when the figures reach them.
+    read_to: f64,
+    /// Whether the take had stopped: nothing is heard after this read.
+    stopped: bool,
+}
+
+/// The last minute's readings a [`TrendJob`] read.
+pub struct TrendRecent(Vec<TrendPoint>);
+
+/// The whole take's readings a [`TrendJob`] read.
+pub struct TrendWhole(Vec<TrendPoint>);
+
+impl TrendJob {
+    /// Whether what the readings rest on has changed again since this
+    /// was taken: its readings are of no use.
+    pub fn stale(&self) -> bool {
+        self.now.load(Ordering::Acquire) != self.rev
+    }
+
+    fn point(&self, t: f64) -> Option<TrendPoint> {
+        TrendPoint::heard(t, &self.live.reading_at(t, self.average_s))
+    }
+
+    /// The readings at each whole second of the last minute, which the
+    /// cards' sparklines and the lines over the strip draw: read first,
+    /// as they are what is on show.
+    pub fn recent(&self) -> TrendRecent {
+        let mut out = Vec::new();
+        let mut t = (self.read_to - SPARK_S).max(1.0);
+        while t <= self.read_to {
+            // No reading from inside a settle, as while listening.
+            if !self.settles.iter().any(|&(from, to)| t > from && t < to) {
+                out.extend(self.point(t));
+            }
+            t += 1.0;
+        }
+        TrendRecent(out)
+    }
+
+    /// The readings over the whole take, at the seconds a trend kept
+    /// while listening holds of it. None where `gone` says no one waits
+    /// for them any more, or the read has gone stale.
+    pub fn whole(&self, recent: &TrendRecent, gone: impl Fn() -> bool) -> Option<TrendWhole> {
+        let mut out = Vec::new();
+        for t in kept_seconds(self.read_to, &self.settles) {
+            if gone() || self.stale() {
+                return None;
+            }
+            let read = recent.0.iter().find(|p| p.t == t).copied();
+            out.extend(read.or_else(|| self.point(t)));
+        }
+        Some(TrendWhole(out))
+    }
 }
 
 pub struct Session {
@@ -228,6 +326,13 @@ pub struct Session {
     trend_newest: Option<TrendPoint>,
     spark: VecDeque<TrendPoint>,
     next_second: f64,
+    /// Counts each change to what the trend's readings rest on: Average
+    /// Over, the beat rate, the lift angle, the calibre and the input's
+    /// clock. A [`TrendJob`] watches it, so a read made stale stops.
+    trend_rev: Arc<AtomicU64>,
+    /// The count the trend on show was read at; behind `trend_rev`, the
+    /// trend waits to be read again.
+    trend_read: u64,
 
     /// The reading the cards show; none while the watch settles.
     last: Option<LiveReading>,
@@ -412,6 +517,8 @@ impl Session {
             trend_newest: None,
             spark: VecDeque::new(),
             next_second: 1.0,
+            trend_rev: Arc::new(AtomicU64::new(0)),
+            trend_read: 0,
             last: None,
             passes: 0,
             notices: VecDeque::new(),
@@ -613,17 +720,22 @@ impl Session {
     /// Keep a reading in the trend over the whole take and in the last
     /// minute the sparklines show.
     fn keep(&mut self, t: f64, r: &LiveReading) {
-        if r.beats_used == 0 {
+        let Some(p) = TrendPoint::heard(t, r) else {
             return;
+        };
+        if self.keep_in_trend(p) {
+            self.spark.push_back(p);
+            self.trim_spark();
         }
-        let p = TrendPoint::at(t, r);
-        if !(p.t.is_finite() && p.t >= 0.0) {
-            return;
-        }
-        // One reading a moment: the trend's times only run on.
+    }
+
+    /// Keep `p` in the trend over the whole take, thinned by core's
+    /// [`keep_trend_point`]. False where it is no later than the newest:
+    /// one reading a moment, and the trend's times only run on.
+    fn keep_in_trend(&mut self, p: TrendPoint) -> bool {
         let newest = self.trend_newest.or(self.trend.last().copied());
         if newest.is_some_and(|n| p.t <= n.t + 1e-9) {
-            return;
+            return false;
         }
         self.trend_newest = keep_trend_point(
             &mut self.trend,
@@ -632,28 +744,119 @@ impl Session {
             |p| p.t,
             p,
         );
-        self.spark.push_back(p);
-        while self.spark.front().is_some_and(|f| f.t < p.t - SPARK_S) {
+        true
+    }
+
+    /// The sparklines hold the minute up to their newest reading.
+    fn trim_spark(&mut self) {
+        let Some(newest) = self.spark.back().map(|p| p.t) else {
+            return;
+        };
+        while self.spark.front().is_some_and(|f| f.t < newest - SPARK_S) {
             self.spark.pop_front();
         }
     }
 
-    /// Read the trend again over everything heard, at each whole second:
-    /// after Average Over changes, so a chart is of one average.
-    fn reread_trend(&mut self) {
+    /// What the trend's readings rest on has changed: the trend on show
+    /// is behind until it is read again ([`Self::trend_job`]), and stays
+    /// on show until then, as the desktop app keeps its run.
+    fn trend_stale(&mut self) {
+        self.trend_rev.fetch_add(1, Ordering::AcqRel);
+        self.passes += 1;
+    }
+
+    /// Whether the trend on show was read before the latest change to
+    /// what its readings rest on.
+    pub fn trend_behind(&self) -> bool {
+        self.trend_read != self.trend_rev.load(Ordering::Acquire)
+    }
+
+    /// The trend to read again, where it is behind: a copy of the engine
+    /// to read outside this session's lock, then to put back with
+    /// [`Self::put_recent`] and [`Self::put_trend`].
+    pub fn trend_job(&self) -> Option<TrendJob> {
+        if !self.trend_behind() {
+            return None;
+        }
+        let stopped = self.state == State::Stopped;
+        Some(TrendJob {
+            rev: self.trend_rev.load(Ordering::Acquire),
+            now: self.trend_rev.clone(),
+            live: self.live.clone(),
+            average_s: self.average_s,
+            settles: self.settles.clone(),
+            read_to: if stopped {
+                // To the figure the cards stand on, the trend's newest
+                // point: where the take's reading ends, as at Stop.
+                let end = self.last.as_ref().map_or(self.live.duration_s(), |r| r.time_s);
+                end.floor()
+            } else {
+                self.next_second - 1.0
+            },
+            stopped,
+        })
+    }
+
+    /// The readings that follow a job's own in the place of `old`: those
+    /// heard since it was taken, which are on the new footing already;
+    /// for a take that had stopped, the figure its cards stand on, as
+    /// Stop keeps it.
+    fn since<'a>(&self, job: &TrendJob, old: impl Iterator<Item = &'a TrendPoint>) -> Vec<TrendPoint> {
+        if job.stopped {
+            let stood = self.last.as_ref();
+            return stood.and_then(|r| TrendPoint::heard(r.time_s, r)).into_iter().collect();
+        }
+        old.filter(|p| p.t > job.read_to).copied().collect()
+    }
+
+    /// Put the last minute `job` read in the sparklines' place. False
+    /// where the job has gone stale: nothing is put.
+    pub fn put_recent(&mut self, job: &TrendJob, recent: &TrendRecent) -> bool {
+        if job.stale() {
+            return false;
+        }
+        let since = self.since(job, self.spark.iter());
+        let newest = recent.0.last().map_or(f64::NEG_INFINITY, |p| p.t);
+        self.spark = recent
+            .0
+            .iter()
+            .copied()
+            .chain(since.into_iter().filter(|p| p.t > newest + 1e-9))
+            .collect();
+        self.trim_spark();
+        self.passes += 1;
+        true
+    }
+
+    /// Put the whole take's readings `job` read in the trend's place: it
+    /// is on its new footing. False where the job has gone stale: nothing
+    /// is put, and the trend stays behind.
+    pub fn put_trend(&mut self, job: &TrendJob, whole: TrendWhole) -> bool {
+        if job.stale() {
+            return false;
+        }
+        let since = self.since(job, self.trend.iter().chain(&self.trend_newest));
         self.trend.clear();
         self.trend_step_s = 1.0;
         self.trend_newest = None;
-        self.spark.clear();
-        let end = self.live.duration_s().floor();
-        let mut t = 1.0;
-        while t <= end {
-            // No reading from inside a settle, as while listening.
-            if !self.settles.iter().any(|&(from, to)| t > from && t < to) {
-                let r = self.live.reading_at(t, self.average_s);
-                self.keep(t, &r);
+        for p in whole.0.into_iter().chain(since) {
+            self.keep_in_trend(p);
+        }
+        self.trend_read = job.rev;
+        self.passes += 1;
+        true
+    }
+
+    /// Read the trend again here and now, where it is behind: for a
+    /// caller with no thread to read it on. The app reads it in the
+    /// background ([`crate::sources::Shared::change`]).
+    pub fn read_trend_now(&mut self) {
+        while let Some(job) = self.trend_job() {
+            let recent = job.recent();
+            self.put_recent(&job, &recent);
+            if let Some(whole) = job.whole(&recent, || false) {
+                self.put_trend(&job, whole);
             }
-            t += 1.0;
         }
     }
 
@@ -692,7 +895,7 @@ impl Session {
             .unwrap_or_default();
         self.resolved = now;
         self.note_info();
-        self.reread_trend();
+        self.trend_stale();
         self.read_again();
     }
 
@@ -704,7 +907,7 @@ impl Session {
             return;
         }
         self.average_s = s;
-        self.reread_trend();
+        self.trend_stale();
         self.read_again();
     }
 
@@ -721,7 +924,7 @@ impl Session {
     pub fn set_clock_ppm(&mut self, ppm: Option<f64>) {
         self.clock_ppm = ppm.filter(|p| tg::input_domain::card_ppm(*p).is_ok());
         self.follow_clock(self.live.duration_s());
-        self.reread_trend();
+        self.trend_stale();
         self.read_again();
     }
 
@@ -1123,6 +1326,9 @@ impl Session {
                 "tock": col(|p| p.tock),
                 "beat_error": col(|p| p.beat_error),
                 "beat_error_source": points.iter().map(|p| p.source).collect::<Vec<_>>(),
+                // Read before the latest change to what it rests on, and
+                // being read again.
+                "behind": self.trend_behind(),
             },
             "spark": {
                 "span_s": SPARK_S,

@@ -313,6 +313,37 @@ class BridgeTest {
         takes.deleteRecursively()
     }
 
+    /**
+     * Average Over changed while a watch is heard: the cards take it at once, the take goes on,
+     * the trend is read again behind it, and Stop does not wait for that. (Read under the
+     * session's lock, a take of some hours held all three up for minutes on a tablet.)
+     */
+    @Test
+    fun aChangeOfAverageOverHoldsNothingUp() {
+        Session.demo(SessionConfig(averageS = 2.0), DemoWatch(speed = 20.0)).use { s ->
+            await("three minutes heard", 120_000) { (s.meter()?.seconds ?: 0.0) > 180.0 }
+            assertFalse(s.snapshot(30.0)!!.trend.behind)
+            s.setAverage(10.0)
+            val changed = s.snapshot(30.0)!!
+            assertEquals(10.0, changed.averageS, 0.0)
+            assertNotNull("the cards read at once", changed.cards.rate.figure)
+            await("the trend read again", 60_000) { s.snapshot(30.0)?.trend?.behind == false }
+            val heard = s.meter()!!.seconds
+            await("the take going on", 10_000) { s.meter()!!.seconds > heard + 5 }
+            val trend = s.snapshot(30.0)!!.trend
+            assertTrue("the trend runs on: ${trend.t.lastOrNull()}", trend.t.last() > heard - 30)
+            assertEquals(trend.t, trend.t.sorted().distinct())
+            // A change, and Stop straight after it.
+            s.setAverage(30.0)
+            s.stop()
+            assertEquals("stopped", s.snapshot(30.0)!!.state)
+            await("the stopped take's trend read again", 60_000) { s.snapshot(30.0)?.trend?.behind == false }
+            assertEquals(30.0, s.snapshot(30.0)!!.averageS, 0.0)
+            // And a session let go while its trend is being read.
+            s.setAverage(4.0)
+        }
+    }
+
     /** A session let go is never touched again: every call after close answers nothing. */
     @Test
     fun aClosedSessionIsLeftAlone() {

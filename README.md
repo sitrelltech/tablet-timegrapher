@@ -157,8 +157,11 @@ replays the same files through the bridge on the device.
 runs the app's own tests on the device: Kotlin through the real JNI
 functions into core (`app/src/androidTest`), including a microphone's
 blocks pushed at a microphone's pace with a stall in the middle, a whole
-Positions Test, and a take kept, listed and opened again. It uninstalls the
-app afterwards, so its settings and takes on that device go.
+Positions Test, a take kept, listed and opened again, and Average Over
+changed while a watch is heard. It runs on every device connected and
+uninstalls the app from each afterwards, so the app's settings and takes
+there go: disconnect a tablet whose takes you want to keep before running
+it.
 
 ```
 ./gradlew :app:testDebugUnitTest
@@ -231,14 +234,21 @@ Microphone.
 
 ## What has not been tried, and what is not built
 
-- **No watch on a microphone yet.** The automated checks use core's
-  synthetic watch through the path a microphone takes, on an Android 16
-  tablet emulator, whose own microphone only proved that capture opens,
-  runs and keeps a take. One real watch's recording has been played
-  through the app with Play a File (above). On a physical tablet (an Amazon
-  Fire, Android 9, 64-bit) the app has been installed and opened: the plain
-  bench drew and core's library loaded. It has not listened to anything
-  there yet. The first run with a watch on a microphone is still to do.
+- **One watch on a microphone, and nothing to compare it with yet.** The
+  automated checks use core's synthetic watch through the path a
+  microphone takes, on an Android 16 tablet emulator, and one real watch's
+  recording has been played through the app with Play a File (above). On a
+  physical tablet (an Amazon Fire, Android 9, 64-bit) the app has listened
+  to one watch through a USB timegrapher microphone (a C-Media USB sound
+  device, which Android switched to by itself when it was plugged in): a
+  Seiko NH35A, dial up, read +6 s/d, 289° and 1.0 ms with an unbroken
+  strip, ten minutes into the take (2026-12-04). Those figures have not
+  been set against another timegrapher's reading of the same watch. Through
+  the tablet's own microphone the watch was heard, but not well.
+- **Slow tablets.** On that Fire the analysis is about thirty times slower
+  than on a desktop's emulator: listening takes most of one processor core
+  the whole time. A take left listening for 4 h 23 min there showed what
+  that does to anything read under the session's lock (DECISIONS.md, 30).
 - Android mutes the microphone of an app that is not on screen, so a take
   only hears the watch while the app is in front. Keep the Screen On is on
   by default for that reason.

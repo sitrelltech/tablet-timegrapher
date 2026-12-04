@@ -321,3 +321,54 @@ toolbar under All Panes keeps its own. The desktop app starts with the
 amplitude drawn over the strip, the rate line and the small lines on; this
 app, by the owner's choice, starts without them. A tablet that already had
 the app keeps what it had set.
+
+### 30. A setting changed never holds the take up
+
+On the owner's tablet (2026-12-04) a take had been listening for 4 h 23 min
+when Average Over was changed. The screen stopped moving. Stop, pressed
+within three minutes, took 8 min 42 s to finish; then the take was saved
+whole and the app carried on.
+
+Nothing had locked up. A change to what the readings rest on (Average Over,
+the beat rate, the lift angle, the calibre, the input's clock) had the
+bridge read the trend again at every second of the take, 15,788 of them,
+while holding the session's lock. The listening thread, the screen's
+snapshots and Stop all take that lock, so all three waited for it. A
+microphone's queue holds two minutes; sound arriving after that is lost.
+The cost grew with the take: on the emulator 0.27 s at 10 minutes and
+1.4 s at 40, and that tablet is about thirty times slower (its listening
+thread used 26 s of processor for each minute heard, the emulator's
+0.8 s), so even a ten-minute take froze for seconds there.
+
+The desktop app met the same thing (its `refresh_trend_shown`: "a long
+take's 4,000 readings held the window and the listening") and reads its
+charts' run again in the background, on a copy of the engine, keeping the
+run on show until the new one comes and the readings heard since after it.
+The bridge now does the same:
+
+- `Session::trend_job` copies the engine under the lock (5 ms at 40
+  minutes on the emulator); `TrendJob` reads outside it, the last minute
+  first, since the sparklines and the lines over the strip draw that;
+  `put_recent` and `put_trend` put each part in place under the lock.
+- A thread of its own (`tg-trend`, started by `Shared::change`) does the
+  reading. A newer change makes a read in hand stale: it stops, nothing of
+  it is put, and the trend is read again on the newest footing. A session
+  let go stops it too.
+- It reads only the seconds the trend keeps: core's `keep_trend_point`
+  leaves at most 599 over a take, a step apart, so a read is at most those
+  and the last minute (0.2 to 0.3 s on the emulator at any length) where
+  it was every second heard.
+- The cards are read again at once, under the lock: one reading.
+
+The change itself now holds the lock for under a millisecond on the
+emulator, at any length.
+
+Two things read differently from before. While listening, a trend read
+again stops at the last second the figures had reached, where it used to
+read on to the last second heard and keep readings made too early. And a
+step whose first second gave no reading has no point in a trend read
+again, where listening keeps the next second in it that does read.
+
+Still under the lock, and growing with the take: the table of a take's own
+positions, read once a second while the Positions pane shows. Not looked
+into: why listening costs that tablet most of a processor core.
