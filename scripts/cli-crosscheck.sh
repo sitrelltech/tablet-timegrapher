@@ -42,4 +42,7 @@ done
 rm -rf "$OUT"
 
 cd "$HERE/bridge"
+# A terminal opened before Rust was installed doesn't have cargo on its
+# PATH yet: look where rustup puts it.
+command -v cargo >/dev/null || PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
 cargo ndk-test -t x86_64 -P 26 --release --test cli_files -- --nocapture

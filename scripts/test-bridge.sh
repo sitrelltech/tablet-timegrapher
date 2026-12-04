@@ -9,5 +9,9 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 ABI="${TG_TEST_ABI:-x86_64}"
 
+# A terminal opened before Rust was installed doesn't have cargo on its
+# PATH yet: look where rustup puts it.
+command -v cargo >/dev/null || PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+
 cd "$HERE/bridge"
 cargo ndk-test -t "$ABI" -P 26 --release -- "$@" --test-threads=3

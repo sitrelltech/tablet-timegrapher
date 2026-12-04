@@ -49,6 +49,16 @@ kotlin {
     }
 }
 
+// cargo from where rustup puts it (CARGO_HOME, or .cargo in the home
+// folder) when it is there, and by name otherwise. A terminal opened before
+// Rust was installed doesn't have it on its PATH yet; this builds there too.
+val cargo: String = run {
+    val exe = if (System.getProperty("os.name").startsWith("Windows")) "cargo.exe" else "cargo"
+    val home = System.getenv("CARGO_HOME")?.let { File(it) }
+        ?: File(System.getProperty("user.home"), ".cargo")
+    File(home, "bin/$exe").takeIf { it.isFile }?.absolutePath ?: "cargo"
+}
+
 // The native library: Peter Hudson's timegrapher-core behind the bridge,
 // built for each ABI by cargo-ndk into src/main/jniLibs. Skip it with
 // -PskipCargo when the libraries are already there.
@@ -59,7 +69,7 @@ val cargoNdk by tasks.registering(Exec::class) {
     val out = layout.projectDirectory.dir("src/main/jniLibs")
     workingDir = bridge.asFile
     commandLine(
-        "cargo", "ndk", "-P", "26",
+        cargo, "ndk", "-P", "26",
         "-t", "arm64-v8a", "-t", "x86_64",
         "-o", out.asFile.absolutePath,
         "build", "--release",

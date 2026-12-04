@@ -45,6 +45,9 @@ are.
   cargo install cargo-ndk --locked
   ```
 
+  The Gradle build and the scripts look for `cargo` where rustup puts it,
+  so a terminal that was open before Rust was installed still builds.
+
 ## Building
 
 The native library first, for a tablet (arm64) and for the emulator
