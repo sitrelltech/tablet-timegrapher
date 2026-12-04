@@ -29,13 +29,10 @@ palette.
 
 ## Fonts
 
-The app's typefaces are bundled under the SIL Open Font License 1.1, in the
-copies Open Timegrapher ships (cut down, with tabular figures):
-
-- Inter 4, by Rasmus Andersson and the Inter Project Authors:
-  `app/src/main/res/font/OFL.txt`
-- Noto Sans CJK subset (for the characters calibre sources quote), by the
-  Noto Project Authors: `app/src/main/res/font/OFL-Noto.txt`
+The app's typeface, Inter 4 by Rasmus Andersson and the Inter Project
+Authors, is bundled under the SIL Open Font License 1.1, in the copies Open
+Timegrapher ships (cut down, with tabular figures and a true minus sign).
+The licence is at `app/src/main/assets/licenses/Inter-OFL.txt`.
 
 ## Other libraries
 

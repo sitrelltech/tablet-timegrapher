@@ -1,0 +1,233 @@
+package org.example.timegrapher.core
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.example.timegrapher.audio.InputDevice
+import org.example.timegrapher.audio.MicCapture
+
+/** Where a take is in its life. */
+enum class Phase { Idle, Starting, Listening, Stopping, Stopped }
+
+/** What Listen starts. */
+sealed interface Input {
+    data class Microphone(val device: InputDevice?, val source: Int, val sampleRate: Int) : Input
+    data class File(val path: String, val speed: Double) : Input
+    data class Demo(val watch: DemoWatch) : Input
+}
+
+/**
+ * Runs a take: opens the input, hands its sound to the bridge, and brings
+ * back core's snapshot as it changes. It never looks at the sound or at a
+ * reading itself.
+ */
+class Engine {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val gate = Mutex()
+
+    private val _snapshot = MutableStateFlow<Snapshot?>(null)
+    private val _meter = MutableStateFlow(Meter())
+    private val _phase = MutableStateFlow(Phase.Idle)
+    private val _problem = MutableStateFlow<String?>(null)
+    private val _opened = MutableStateFlow<MicCapture.Opened?>(null)
+
+    val snapshot: StateFlow<Snapshot?> = _snapshot.asStateFlow()
+    val meter: StateFlow<Meter> = _meter.asStateFlow()
+    val phase: StateFlow<Phase> = _phase.asStateFlow()
+
+    /** What went wrong, in words for the status line; null when nothing has. */
+    val problem: StateFlow<String?> = _problem.asStateFlow()
+
+    /** What Android gave when the microphone was opened. */
+    val opened: StateFlow<MicCapture.Opened?> = _opened.asStateFlow()
+
+    @Volatile private var session: Session? = null
+    private var mic: MicCapture? = null
+    private var poll: Job? = null
+    @Volatile private var stripSeconds = 30.0
+    @Volatile private var dirty = false
+    @Volatile private var lengthS = 0
+
+    fun setStripSeconds(seconds: Double) {
+        if (seconds != stripSeconds) {
+            stripSeconds = seconds
+            dirty = true
+        }
+    }
+
+    fun clearProblem() {
+        _problem.value = null
+    }
+
+    /** Say something went wrong, in the status line. */
+    fun report(problem: String) {
+        _problem.value = problem
+    }
+
+    /** Start a take. [lengthSeconds] 0 runs until [stop]. */
+    fun start(input: Input, config: SessionConfig, lengthSeconds: Int) {
+        scope.launch(Dispatchers.IO) {
+            gate.withLock { startLocked(input, config, lengthSeconds) }
+        }
+    }
+
+    private suspend fun startLocked(input: Input, config: SessionConfig, lengthSeconds: Int) {
+        if (_phase.value == Phase.Listening || _phase.value == Phase.Starting) return
+        _phase.value = Phase.Starting
+        _problem.value = null
+        closeSession()
+        lengthS = lengthSeconds
+        try {
+            when (input) {
+                is Input.Microphone -> {
+                    val capture = MicCapture(input.device, input.source, input.sampleRate)
+                    val got = capture.open()
+                    _opened.value = got
+                    val s = try {
+                        Session.microphone(
+                            config.copy(sampleRate = got.sampleRate, bits = got.bits, device = got.label),
+                        )
+                    } catch (e: IllegalStateException) {
+                        capture.stop()
+                        throw e
+                    }
+                    session = s
+                    mic = capture
+                    capture.start(
+                        onBlock = { block, n -> s.push(block, n) },
+                        onShortBlock = { block, n -> s.push(block, n) },
+                        onError = { why ->
+                            _problem.value = why
+                            stop()
+                        },
+                    )
+                }
+                is Input.File -> {
+                    _opened.value = null
+                    session = Session.file(config, input.path, input.speed)
+                }
+                is Input.Demo -> {
+                    _opened.value = null
+                    session = Session.demo(config, input.watch)
+                }
+            }
+        } catch (e: IllegalStateException) {
+            _problem.value = e.message ?: "The take could not be started."
+            _phase.value = if (_snapshot.value == null) Phase.Idle else Phase.Stopped
+            return
+        }
+        _phase.value = Phase.Listening
+        startPolling()
+    }
+
+    private fun startPolling() {
+        poll = scope.launch {
+            var seen = -1L
+            while (isActive) {
+                val s = session ?: break
+                val m = s.meter() ?: break
+                _meter.value = m
+                if (m.passes != seen || dirty) {
+                    seen = m.passes
+                    dirty = false
+                    try {
+                        s.snapshot(stripSeconds)?.let { snap ->
+                            _snapshot.value = snap
+                            // A file or a timed demo reached its end.
+                            if (snap.ended && _phase.value == Phase.Listening) {
+                                snap.error?.let { _problem.value = it }
+                                stop()
+                            }
+                        }
+                    } catch (e: IllegalStateException) {
+                        _problem.value = e.message ?: "The analysis stopped."
+                        if (_phase.value == Phase.Listening) stop()
+                    }
+                }
+                if (lengthS > 0 && _phase.value == Phase.Listening && m.seconds >= lengthS) {
+                    stop()
+                }
+                delay(if (_phase.value == Phase.Listening) 80 else 250)
+            }
+        }
+    }
+
+    /** Stop the take: the microphone is let go and core finishes the take's files. */
+    fun stop() {
+        scope.launch(Dispatchers.IO) {
+            gate.withLock {
+                if (_phase.value != Phase.Listening) return@withLock
+                _phase.value = Phase.Stopping
+                mic?.stop()
+                mic = null
+                try {
+                    session?.stop()
+                } catch (e: IllegalStateException) {
+                    _problem.value = e.message ?: "The take could not be finished."
+                }
+                dirty = true
+                _phase.value = Phase.Stopped
+            }
+        }
+    }
+
+    private suspend fun closeSession() {
+        poll?.cancelAndJoin()
+        poll = null
+        mic?.stop()
+        mic = null
+        session?.close()
+        session = null
+    }
+
+    /** Apply a change to the open take, then draw it. */
+    private fun change(block: (Session) -> Unit) {
+        val s = session ?: return
+        scope.launch {
+            try {
+                block(s)
+            } catch (e: IllegalStateException) {
+                _problem.value = e.message
+            }
+            dirty = true
+        }
+    }
+
+    fun retune(bph: Int?, liftDeg: Double?, calibre: String) = change { it.retune(bph, liftDeg, calibre) }
+    fun setAverage(seconds: Double) = change { it.setAverage(seconds) }
+    fun setSettle(seconds: Double) = change { it.setSettle(seconds) }
+    fun setClockPpm(ppm: Double?) = change { it.setClockPpm(ppm) }
+    fun setPosition(code: String) = change { it.setPosition(code) }
+    fun recentre() = change { it.recentre() }
+
+    /** The reading over [measureSeconds] before [endSeconds], for a Positions Test. */
+    fun readingOver(endSeconds: Double, measureSeconds: Double): ReadingOver? = try {
+        session?.readingOver(endSeconds, measureSeconds)
+    } catch (e: IllegalStateException) {
+        _problem.value = e.message
+        null
+    }
+
+    /** Forget the take on the bench: the cards go back to Not Listening. */
+    fun clear() {
+        scope.launch(Dispatchers.IO) {
+            gate.withLock {
+                if (_phase.value == Phase.Listening || _phase.value == Phase.Starting) return@withLock
+                closeSession()
+                _snapshot.value = null
+                _meter.value = Meter()
+                _phase.value = Phase.Idle
+            }
+        }
+    }
+}

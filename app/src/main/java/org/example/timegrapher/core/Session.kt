@@ -1,0 +1,96 @@
+package org.example.timegrapher.core
+
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
+
+/**
+ * One listening session in the bridge. Wraps the native handle so that it
+ * is never used after [close]: every call takes a shared lock, and closing
+ * takes it alone.
+ */
+class Session private constructor(handle: Long) : AutoCloseable {
+    private val lock = ReentrantReadWriteLock()
+    private var handle: Long = handle
+
+    private inline fun <T> use(block: (Long) -> T): T? = lock.read {
+        if (handle == 0L) null else block(handle)
+    }
+
+    /** A microphone's block. Never waits on the analysis. */
+    fun push(samples: FloatArray, count: Int) {
+        use { Native.pushFloat(it, samples, count) }
+    }
+
+    fun push(samples: ShortArray, count: Int) {
+        use { Native.pushShort(it, samples, count) }
+    }
+
+    fun meter(): Meter? = use { h ->
+        val m = Native.meter(h)
+        Meter(
+            passes = m[0].toLong(),
+            seconds = m[1],
+            peakDbfs = m[2],
+            rmsDbfs = m[3],
+            clippedFraction = m[4],
+        )
+    }
+
+    fun snapshot(stripSeconds: Double): Snapshot? = use { h ->
+        BridgeJson.decodeFromString(Snapshot.serializer(), Native.snapshot(h, stripSeconds))
+    }
+
+    fun readingOver(endSeconds: Double, measureSeconds: Double): ReadingOver? = use { h ->
+        BridgeJson.decodeFromString(ReadingOver.serializer(), Native.readingOver(h, endSeconds, measureSeconds))
+    }
+
+    fun retune(bph: Int?, liftDeg: Double?, calibre: String) {
+        use { Native.retune(it, bph ?: 0, liftDeg ?: Double.NaN, calibre) }
+    }
+
+    fun setAverage(seconds: Double) {
+        use { Native.setAverage(it, seconds) }
+    }
+
+    fun setSettle(seconds: Double) {
+        use { Native.setSettle(it, seconds) }
+    }
+
+    fun setClockPpm(ppm: Double?) {
+        use { Native.setClockPpm(it, ppm ?: Double.NaN) }
+    }
+
+    fun setPosition(code: String) {
+        use { Native.setPosition(it, code) }
+    }
+
+    fun recentre() {
+        use { Native.recentre(it) }
+    }
+
+    /** Stops listening and finishes the take; waits for the take's files. */
+    fun stop() {
+        use { Native.stop(it) }
+    }
+
+    override fun close() {
+        lock.write {
+            val h = handle
+            handle = 0
+            if (h != 0L) Native.close(h)
+        }
+    }
+
+    companion object {
+        private fun encode(config: SessionConfig) = BridgeJson.encodeToString(SessionConfig.serializer(), config)
+
+        fun microphone(config: SessionConfig) = Session(Native.openMicrophone(encode(config)))
+
+        fun file(config: SessionConfig, path: String, speed: Double = 1.0) =
+            Session(Native.openFile(encode(config), path, speed))
+
+        fun demo(config: SessionConfig, watch: DemoWatch) =
+            Session(Native.openDemo(encode(config), BridgeJson.encodeToString(DemoWatch.serializer(), watch)))
+    }
+}

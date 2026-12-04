@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Takes kept in the app's own folder, and the archives made to share them. -->
+    <external-files-path name="takes" path="takes/" />
+    <files-path name="takes_internal" path="takes/" />
+    <cache-path name="exports" path="exports/" />
+</paths>

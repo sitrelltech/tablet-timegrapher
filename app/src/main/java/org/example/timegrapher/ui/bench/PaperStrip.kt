@@ -1,0 +1,417 @@
+package org.example.timegrapher.ui.bench
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import org.example.timegrapher.core.Snapshot
+import org.example.timegrapher.core.Strip
+import org.example.timegrapher.ui.theme.Palette
+import org.example.timegrapher.ui.theme.LocalPalette
+import org.example.timegrapher.ui.theme.Type
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+
+/** The position track fades over this long after a settle, seconds (design guide, 11). */
+private const val TRACK_FADE_S = 40.0
+
+/** The plot behind the beats takes the track at this much of its strength. */
+private const val TRACK_WASH = 1f / 6f
+
+/** Words on the solid teal of a settle band: dark in both themes. */
+private val SettleInk = Color(0xFF062B26)
+
+/** Steps for a time axis, seconds: whole seconds, minutes and hours. */
+private val TimeSteps = doubleArrayOf(
+    0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0, 900.0, 1800.0, 3600.0, 7200.0,
+)
+
+/** A lead folded into the strip's width: a beat that runs off one edge comes back at the other. */
+private fun wrap(x: Double, half: Double): Double {
+    val w = 2 * half
+    return ((x + half) % w + w) % w - half
+}
+
+/** A time along an axis: "0:30", "12:05", "1:02:00"; tenths under a second's step. */
+internal fun axisTime(t: Double, step: Double): String {
+    val total = max(t, 0.0)
+    val h = (total / 3600).toInt()
+    val m = ((total % 3600) / 60).toInt()
+    val s = total % 60
+    val seconds = if (step < 1.0) String.format(Locale.ROOT, "%04.1f", s) else String.format(Locale.ROOT, "%02d", s.toInt())
+    return if (h > 0) String.format(Locale.ROOT, "%d:%02d:%s", h, m, seconds) else "$m:$seconds"
+}
+
+/** A width's half in ms as its axis writes it: "+5.0", "−1.25". */
+private fun leadLabel(ms: Double): String {
+    val text = if (abs(ms * 10 - Math.round(ms * 10)) < 1e-9) {
+        String.format(Locale.ROOT, "%.1f", abs(ms))
+    } else {
+        String.format(Locale.ROOT, "%.2f", abs(ms))
+    }
+    return (if (ms < 0) "−" else "+") + text
+}
+
+/**
+ * The paper strip: each beat a dot, Tick and Tock in their colours, drawn
+ * by how early or late it came against a steady beat. A watch that gains
+ * climbs; one that loses falls; the gap between the two rows is the beat
+ * error. The beats, their leads and their sides are core's; this only
+ * places them.
+ *
+ * Above the plot runs the position track: one stretch per position, solid
+ * while the watch settles, then fading to a steady level.
+ */
+@Composable
+fun PaperStrip(
+    snapshot: Snapshot?,
+    halfWidthMs: Double,
+    spanS: Double,
+    across: Boolean,
+    rateLine: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val p = LocalPalette.current
+    val measurer = rememberTextMeasurer()
+    val small = Type.small()
+    val heading = Type.heading()
+    val secondary = Type.secondary()
+    val rate = remember(snapshot) {
+        snapshot?.reading?.get("rate_s_per_day")?.jsonPrimitive?.doubleOrNull
+    }
+    Canvas(modifier) {
+        val g = Geometry(this, across, snapshot?.recordedS ?: 0.0, spanS, halfWidthMs)
+        val strip = snapshot?.strip ?: Strip()
+        drawTrackAndWash(g, strip, p, measurer, small)
+        drawGrid(g, p, measurer, small)
+        clipRect(g.plot.left, g.plot.top, g.plot.right, g.plot.bottom) {
+            drawBreaks(g, strip, p)
+            if (rateLine && rate != null) drawRateLine(g, strip, rate, p)
+            drawBeats(g, strip, p)
+        }
+        drawKey(g, p, measurer, small)
+        // With nothing to draw, say why, in the words the cards use.
+        val unheard = snapshot?.cards?.unheard
+        if (strip.beats.size == 0) {
+            val title = unheard?.title ?: "Not Listening"
+            val text = unheard?.text?.substringBefore("\n\n").orEmpty()
+            val t = measurer.measure(title, heading.copy(color = p.textSecondary))
+            val wide = (g.plot.width * 0.7f).toInt().coerceAtLeast(100)
+            val b = measurer.measure(
+                text,
+                secondary.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                constraints = androidx.compose.ui.unit.Constraints(maxWidth = wide),
+            )
+            val top = g.plot.center.y - (t.size.height + b.size.height + 6.dp.toPx()) / 2
+            drawText(t, topLeft = Offset(g.plot.center.x - t.size.width / 2, top))
+            drawText(b, topLeft = Offset(g.plot.center.x - b.size.width / 2, top + t.size.height + 6.dp.toPx()))
+        }
+    }
+}
+
+/** Where things go: the plot, the track beside it, and how time and lead map to points. */
+private class Geometry(
+    scope: DrawScope,
+    val across: Boolean,
+    recordedS: Double,
+    val spanS: Double,
+    val half: Double,
+) {
+    val size: Size = scope.size
+    private val d = scope.density
+    private fun dp(v: Float) = v * d
+
+    val trackThick = dp(18f)
+    val plot: Rect
+    val track: Rect
+
+    /** The newest moment shown, and the oldest. A take shorter than the strip starts at its left. */
+    val end = max(recordedS, spanS)
+    val start = end - spanS
+
+    init {
+        if (across) {
+            val left = dp(56f)
+            val top = dp(2f) + trackThick + dp(4f)
+            plot = Rect(left, top, size.width - dp(12f), size.height - dp(24f))
+            track = Rect(plot.left, dp(2f), plot.right, dp(2f) + trackThick)
+        } else {
+            val left = dp(56f) + trackThick + dp(4f)
+            plot = Rect(left, dp(22f), size.width - dp(12f), size.height - dp(6f))
+            track = Rect(dp(56f), plot.top, dp(56f) + trackThick, plot.bottom)
+        }
+    }
+
+    /** How far along the paper a time is, 0 at the oldest edge to 1 at the newest. */
+    fun along(t: Double): Float = ((t - start) / spanS).toFloat()
+
+    fun point(t: Double, ms: Double): Offset {
+        val a = along(t)
+        val c = (ms / half).toFloat()
+        return if (across) {
+            // Early is up.
+            Offset(plot.left + a * plot.width, plot.center.y - c * plot.height / 2)
+        } else {
+            // The paper runs down, and early is to the right.
+            Offset(plot.center.x + c * plot.width / 2, plot.top + a * plot.height)
+        }
+    }
+
+    /** The whole width of [within] over the times [t0, t1]. */
+    fun span(t0: Double, t1: Double, within: Rect): Rect {
+        val a0 = along(t0).coerceIn(0f, 1f)
+        val a1 = along(t1).coerceIn(0f, 1f)
+        return if (across) {
+            Rect(plot.left + a0 * plot.width, within.top, plot.left + a1 * plot.width, within.bottom)
+        } else {
+            Rect(within.left, plot.top + a0 * plot.height, within.right, plot.top + a1 * plot.height)
+        }
+    }
+
+    val alongLength: Float get() = if (across) plot.width else plot.height
+}
+
+/** One position's stretch of the take: its start, its end, where its settle ends, and its name. */
+private class Stretch(val from: Double, val to: Double, val settled: Double, val label: String)
+
+private fun stretches(strip: Strip, end: Double): List<Stretch> = strip.moves.mapIndexed { i, m ->
+    val to = strip.moves.getOrNull(i + 1)?.atS ?: (end + 1)
+    val settle = strip.settles.firstOrNull { it.size >= 2 && abs(it[0] - m.atS) < 1e-6 }
+    Stretch(m.atS, to, min(settle?.get(1) ?: m.atS, to), m.label)
+}
+
+/** How strongly the track shows the position at [t]: solid through the settle, then fading to its floor. */
+private fun density(t: Double, settled: Double, track: List<Float>): Float {
+    if (t < settled) return track[0]
+    val f = ((t - settled) / TRACK_FADE_S).coerceIn(0.0, 1.0).toFloat()
+    return track[1] + (track[2] - track[1]) * f
+}
+
+private fun DrawScope.fillAlong(g: Geometry, within: Rect, t0: Double, t1: Double, c0: Color, c1: Color) {
+    val r = g.span(t0, t1, within)
+    if (r.width <= 0f || r.height <= 0f) return
+    val brush = if (g.across) {
+        Brush.horizontalGradient(listOf(c0, c1), r.left, r.right)
+    } else {
+        Brush.verticalGradient(listOf(c0, c1), r.top, r.bottom)
+    }
+    drawRect(brush, r.topLeft, r.size)
+}
+
+private fun DrawScope.drawTrackAndWash(g: Geometry, strip: Strip, p: Palette, measurer: TextMeasurer, small: TextStyle) {
+    // An unmarked track, so the row is there whether or not a take is.
+    drawRect(p.control.copy(alpha = 0.5f), g.track.topLeft, g.track.size)
+    for (s in stretches(strip, g.end)) {
+        val a = max(s.from, g.start)
+        val b = min(s.to, g.end)
+        if (b <= a) continue
+        val teal = p.positions
+        for ((within, strength) in listOf(g.track to 1f, g.plot to TRACK_WASH)) {
+            // Solid while the watch settles.
+            if (s.settled > a) {
+                val c = teal.copy(alpha = density(a, s.settled, p.track) * strength)
+                fillAlong(g, within, a, min(s.settled, b), c, c)
+            }
+            // Then the fade, then the floor.
+            val fadeFrom = max(a, s.settled)
+            val fadeTo = min(b, s.settled + TRACK_FADE_S)
+            if (fadeTo > fadeFrom) {
+                fillAlong(
+                    g, within, fadeFrom, fadeTo,
+                    teal.copy(alpha = density(fadeFrom, s.settled, p.track) * strength),
+                    teal.copy(alpha = density(fadeTo, s.settled, p.track) * strength),
+                )
+            }
+            if (b > fadeTo && b > s.settled + TRACK_FADE_S) {
+                val c = teal.copy(alpha = p.track[2] * strength)
+                fillAlong(g, within, max(fadeFrom, s.settled + TRACK_FADE_S), b, c, c)
+            }
+        }
+        if (!g.across) continue
+        // The settle band is named by a word that fits it; the position's
+        // name starts after the band, on a plate of the card's colour.
+        val band = g.span(a, min(s.settled, b), g.track)
+        val word = when {
+            band.width >= 64.dp.toPx() -> "Settling"
+            band.width >= 28.dp.toPx() -> "STL"
+            band.width >= 12.dp.toPx() -> "S"
+            else -> null
+        }
+        if (word != null) {
+            val w = measurer.measure(word, small.copy(color = SettleInk, fontWeight = FontWeight.SemiBold))
+            drawText(w, topLeft = Offset(band.center.x - w.size.width / 2, band.center.y - w.size.height / 2))
+        }
+        val name = measurer.measure(s.label, small.copy(color = p.text))
+        val x = max(band.right, g.track.left) + 3.dp.toPx()
+        val room = g.span(a, b, g.track).right - x
+        if (name.size.width + 8.dp.toPx() <= room) {
+            val plate = Rect(x, g.track.top + 1.dp.toPx(), x + name.size.width + 8.dp.toPx(), g.track.bottom - 1.dp.toPx())
+            drawRoundRect(p.card, plate.topLeft, plate.size, CornerRadius(3.dp.toPx()))
+            drawText(name, topLeft = Offset(plate.left + 4.dp.toPx(), plate.center.y - name.size.height / 2))
+        }
+        // A thin line marks each change.
+        if (s.from > g.start) {
+            val at = g.span(s.from, s.from, g.plot).left
+            drawLine(p.axis, Offset(at, g.track.top), Offset(at, g.plot.bottom), 1.dp.toPx())
+        }
+    }
+}
+
+private fun DrawScope.drawGrid(g: Geometry, p: Palette, measurer: TextMeasurer, small: TextStyle) {
+    val hair = 1.dp.toPx()
+    val label = small.copy(color = p.textSecondary)
+    // Across the paper: the centre line, and half way to each edge.
+    val marks = listOf(g.half / 2, 0.0, -g.half / 2)
+    for (ms in marks) {
+        val a = g.point(g.start, ms)
+        val b = g.point(g.end, ms)
+        drawLine(if (ms == 0.0) p.axis else p.grid, a, b, hair)
+        val text = if (ms == 0.0) "0 ms" else leadLabel(ms)
+        val t = measurer.measure(text, label)
+        if (g.across) {
+            drawText(t, topLeft = Offset(g.plot.left - t.size.width - 8.dp.toPx(), a.y - t.size.height / 2))
+        } else {
+            drawText(t, topLeft = Offset(a.x - t.size.width / 2, g.plot.top - t.size.height - 3.dp.toPx()))
+        }
+    }
+    val early = measurer.measure("Early", label)
+    val late = measurer.measure("Late", label)
+    if (g.across) {
+        drawText(early, topLeft = Offset(g.plot.left - early.size.width - 8.dp.toPx(), g.plot.top))
+        drawText(late, topLeft = Offset(g.plot.left - late.size.width - 8.dp.toPx(), g.plot.bottom - late.size.height))
+    } else {
+        drawText(late, topLeft = Offset(g.plot.left, g.plot.top - late.size.height - 3.dp.toPx()))
+        drawText(early, topLeft = Offset(g.plot.right - early.size.width, g.plot.top - early.size.height - 3.dp.toPx()))
+    }
+    // Along the paper: time, at steps far enough apart for every label to show.
+    val pxPerSecond = g.alongLength / g.spanS
+    val least = if (g.across) 84.dp.toPx() else 44.dp.toPx()
+    val step = TimeSteps.firstOrNull { it * pxPerSecond >= least } ?: TimeSteps.last()
+    var t = floor(g.start / step) * step
+    while (t <= g.end + 1e-9) {
+        if (t >= g.start - 1e-9) {
+            val at = g.point(t, 0.0)
+            val text = measurer.measure(axisTime(t, step), label)
+            if (g.across) {
+                drawLine(p.grid, Offset(at.x, g.plot.top), Offset(at.x, g.plot.bottom), hair)
+                val x = (at.x - text.size.width / 2).coerceIn(g.plot.left, g.plot.right - text.size.width)
+                drawText(text, topLeft = Offset(x, g.plot.bottom + 5.dp.toPx()))
+            } else {
+                drawLine(p.grid, Offset(g.plot.left, at.y), Offset(g.plot.right, at.y), hair)
+                val y = (at.y - text.size.height / 2).coerceIn(g.plot.top, g.plot.bottom - text.size.height)
+                drawText(text, topLeft = Offset(4.dp.toPx(), y))
+            }
+        }
+        t += step
+    }
+    // The edges the axes run along.
+    drawLine(p.axis, g.plot.bottomLeft, g.plot.topLeft, hair)
+    drawLine(p.axis, g.plot.bottomLeft, g.plot.bottomRight, hair)
+}
+
+private fun DrawScope.drawBreaks(g: Geometry, strip: Strip, p: Palette) {
+    for (b in strip.breaks) {
+        if (b <= g.start || b >= g.end) continue
+        // A break the position track already marks is not drawn twice.
+        if (strip.moves.any { abs(it.atS - b) < 1e-6 } || strip.settles.any { it.size >= 2 && abs(it[1] - b) < 1e-6 }) continue
+        val r = g.span(b, b, g.plot)
+        if (g.across) {
+            drawLine(p.axis, Offset(r.left, g.plot.top), Offset(r.left, g.plot.bottom), 1.dp.toPx())
+        } else {
+            drawLine(p.axis, Offset(g.plot.left, r.top), Offset(g.plot.right, r.top), 1.dp.toPx())
+        }
+    }
+}
+
+private fun DrawScope.drawBeats(g: Geometry, strip: Strip, p: Palette) {
+    val beats = strip.beats
+    val radius = 2.dp.toPx()
+    val settles = strip.settles
+    for (i in 0 until beats.size) {
+        val t = beats.time[i]
+        if (t < g.start || t > g.end) continue
+        val at = g.point(t, wrap(beats.leadMs[i].toDouble(), g.half))
+        val color = if (beats.side[i].toInt() == 0) p.tick else p.tock
+        // Beats heard while the watch settles are drawn faint: they are not read.
+        val settling = settles.any { it.size >= 2 && t >= it[0] && t < it[1] }
+        drawCircle(if (settling) color.copy(alpha = 0.35f) else color, radius, at)
+    }
+}
+
+/**
+ * The line a watch at the reading's rate draws: core's rate as a slope,
+ * laid through the newest stretch's beats.
+ */
+private fun DrawScope.drawRateLine(g: Geometry, strip: Strip, rateSPerDay: Double, p: Palette) {
+    val beats = strip.beats
+    if (beats.size < 8) return
+    // The stretch being read: since the latest break, move or settle's end.
+    val cuts = strip.breaks + strip.moves.map { it.atS } + strip.settles.mapNotNull { it.getOrNull(1) }
+    val since = cuts.filter { it <= beats.time[beats.size - 1] }.maxOrNull() ?: 0.0
+    val from = max(since, g.start)
+    // ms of lead gained each second at this rate.
+    val slope = rateSPerDay * 1000.0 / 86_400.0
+    var sum = 0.0
+    var n = 0
+    for (i in 0 until beats.size) {
+        val t = beats.time[i]
+        if (t < from) continue
+        sum += beats.leadMs[i] - slope * t
+        n++
+    }
+    if (n < 8) return
+    val offset = sum / n
+    // Through the beats it was laid on, and no further: not into time still to come.
+    val to = min(beats.time[beats.size - 1], g.end)
+    if (to <= from) return
+    val steps = max((g.alongLength / 3.dp.toPx()).toInt(), 2)
+    var last: Offset? = null
+    var lastWrapped = 0.0
+    for (k in 0..steps) {
+        val t = from + (to - from) * k / steps
+        val wrapped = wrap(offset + slope * t, g.half)
+        val at = g.point(t, wrapped)
+        // Where the line folds over an edge it starts again, never drawn across the paper.
+        if (last != null && abs(wrapped - lastWrapped) < g.half) {
+            drawLine(p.rate, last, at, 1.25.dp.toPx())
+        }
+        last = at
+        lastWrapped = wrapped
+    }
+}
+
+private fun DrawScope.drawKey(g: Geometry, p: Palette, measurer: TextMeasurer, small: TextStyle) {
+    val tick = measurer.measure("Tick", small.copy(color = p.ink(p.tick)))
+    val tock = measurer.measure("Tock", small.copy(color = p.ink(p.tock)))
+    val dot = 3.dp.toPx()
+    val pad = 6.dp.toPx()
+    val w = max(tick.size.width, tock.size.width) + 2 * dot + 3 * pad
+    val h = tick.size.height + tock.size.height + pad
+    val origin = Offset(g.plot.left + 8.dp.toPx(), g.plot.top + 8.dp.toPx())
+    drawRoundRect(p.card.copy(alpha = 0.8f), origin, Size(w, h), CornerRadius(4.dp.toPx()))
+    var y = origin.y + pad / 2
+    for ((text, color) in listOf(tick to p.tick, tock to p.tock)) {
+        drawCircle(color, dot, Offset(origin.x + pad + dot, y + text.size.height / 2))
+        drawText(text, topLeft = Offset(origin.x + 2 * pad + 2 * dot, y))
+        y += text.size.height
+    }
+}

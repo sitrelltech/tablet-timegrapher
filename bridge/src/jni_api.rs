@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use jni::objects::{JClass, JFloatArray, JShortArray, JString};
-use jni::sys::{jdouble, jdoubleArray, jint, jlong, jstring};
+use jni::sys::{jdouble, jdoubleArray, jfloatArray, jint, jlong, jstring};
 use jni::JNIEnv;
 use serde_json::Value;
 
@@ -123,6 +123,26 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_calibreDetail<'l
 }
 
 #[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_durationText<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    seconds: jdouble,
+) -> jstring {
+    let text = guard(&mut env, String::new(), |_| Ok(catalog::duration_text(seconds)));
+    give(&mut env, &text)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_lengthText<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    seconds: jdouble,
+) -> jstring {
+    let text = guard(&mut env, String::new(), |_| Ok(catalog::length_text(seconds)));
+    give(&mut env, &text)
+}
+
+#[no_mangle]
 pub extern "system" fn Java_org_example_timegrapher_core_Native_checkBph<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
@@ -192,6 +212,31 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_openDemo<'l>(
         let demo: Demo = serde_json::from_str(&demo)
             .map_err(|e| format!("the demo watch's settings could not be read: {e}"))?;
         open(Shared::demo(&cfg, &demo))
+    })
+}
+
+/// About `seconds` of the demo watch's sound, a whole number of Tick and
+/// Tock pairs long: core's synthetic watch, for a test to feed back in as
+/// a microphone's blocks.
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_demoSound<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    demo: JString<'l>,
+    sample_rate: jint,
+    seconds: jdouble,
+) -> jfloatArray {
+    guard(&mut env, std::ptr::null_mut(), |env| {
+        let demo = text(env, &demo);
+        let demo: Demo = serde_json::from_str(&demo)
+            .map_err(|e| format!("the demo watch's settings could not be read: {e}"))?;
+        let sound = crate::sources::demo_loop(&demo, sample_rate.max(1) as u32, seconds);
+        let out = env
+            .new_float_array(sound.len() as i32)
+            .map_err(|e| e.to_string())?;
+        env.set_float_array_region(&out, 0, &sound)
+            .map_err(|e| e.to_string())?;
+        Ok(out.into_raw())
     })
 }
 

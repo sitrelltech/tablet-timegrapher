@@ -55,6 +55,9 @@ pub fn core_info() -> Value {
             "license": "GPL-3.0-or-later",
         },
         "averages_s": tg::live::AVERAGES,
+        "averages": tg::live::AVERAGES.iter().map(|s| json!({
+            "s": s, "text": tg::figure_text::duration_text(*s),
+        })).collect::<Vec<_>>(),
         "default_average_s": tg::live::DEFAULT_AVERAGE_S,
         "default_strip_s": tg::live::DEFAULT_STRIP_S,
         "standard_bph": tg::beats::STANDARD_BPH,
@@ -125,7 +128,7 @@ pub fn calibre_search(query: &str, limit: usize) -> Value {
 /// (or why that is set aside), its lift angle (or why the default stands),
 /// its escapement and its specs line.
 pub fn calibre_detail(name: &str) -> Value {
-    let r = resolve(None, None, name);
+    let r = resolve(None, None, name, &[]);
     let Some(c) = r.calibre.as_ref() else {
         return Value::Null;
     };
@@ -146,6 +149,16 @@ pub fn calibre_detail(name: &str) -> Value {
         "seconds": table.and_then(|t| t.seconds.clone()),
         "confidence": table.map(|t| t.confidence.clone()),
     })
+}
+
+/// A length of time as core writes one: "45 s", "1 min", "2 h", "1:15:30".
+pub fn duration_text(seconds: f64) -> String {
+    tg::figure_text::duration_text(seconds)
+}
+
+/// A take's length as core writes one: "0:42", "12:31", "1:02:03".
+pub fn length_text(seconds: f64) -> String {
+    tg::take_length::length_text(seconds)
 }
 
 /// Whether `text` is a beat rate core takes, and why not when it isn't.

@@ -57,6 +57,8 @@ pub struct Config {
     /// A correction known for this input's clock, ppm; None leaves the
     /// rates on the input's own clock, with core's caveat.
     pub clock_ppm: Option<f64>,
+    /// Steady tones to notch out of the sound, Hz, as the CLI's `--notch`.
+    pub notch_hz: Vec<f64>,
     /// Where the take's folder is made. None keeps no sound.
     pub save_dir: Option<String>,
     /// The program and version that made the take, for `session.json`.
@@ -77,6 +79,7 @@ impl Default for Config {
             average_s: tg::live::DEFAULT_AVERAGE_S,
             settle_s: tg::take::SETTLE_S,
             clock_ppm: None,
+            notch_hz: Vec::new(),
             save_dir: None,
             software: String::new(),
         }
@@ -101,13 +104,19 @@ impl Resolved {
 }
 
 /// Resolve `bph`, `lift_deg` and `calibre` by core's rules
-/// (`set_rate::set`, `take::calibre_named`, `Escapement::setting`).
-pub fn resolve(bph: Option<u32>, lift_deg: Option<f64>, calibre: &str) -> Resolved {
+/// (`set_rate::set`, `take::calibre_named`, `Escapement::setting`), with
+/// the tones in `notch_hz` notched out of the sound.
+pub fn resolve(bph: Option<u32>, lift_deg: Option<f64>, calibre: &str, notch_hz: &[f64]) -> Resolved {
     let user = tg::calibre_store::UserCalibres::default();
     let calibre = Some(calibre.trim())
         .filter(|n| !n.is_empty())
         .and_then(|n| tg::take::calibre_named(n, &user));
     let mut live = LiveConfig::default();
+    live.analysis.envelope.notch_hz = notch_hz
+        .iter()
+        .copied()
+        .filter(|hz| hz.is_finite() && *hz > 0.0)
+        .collect();
     // A typed rate outside core's range is not a rate: the take hears it.
     let given = bph.filter(|b| tg::set_rate::in_range(*b));
     tg::set_rate::set(&mut live.analysis, given, None, calibre.as_ref());
@@ -266,7 +275,7 @@ impl Session {
         if cfg.sample_rate == 0 {
             return Err("the input gave no sample rate".into());
         }
-        let resolved = resolve(cfg.bph, cfg.lift_deg, &cfg.calibre);
+        let resolved = resolve(cfg.bph, cfg.lift_deg, &cfg.calibre, &cfg.notch_hz);
         let position = Position::parse(&cfg.position).unwrap_or(Position::CH);
         let mut live =
             LiveAnalyzer::new(cfg.sample_rate, resolved.live.clone()).with_figures_as_file();
@@ -563,7 +572,8 @@ impl Session {
         let was_lift = self.resolved.lift_deg();
         let was = &self.resolved.live.analysis;
         let (was_bph, was_known, was_esc) = (was.bph, was.lift_known, was.amplitude.escapement);
-        let now = resolve(bph, lift_deg, calibre);
+        let notch = self.resolved.live.analysis.envelope.notch_hz.clone();
+        let now = resolve(bph, lift_deg, calibre, &notch);
         let a = &now.live.analysis;
         if a.bph != was_bph {
             self.live.set_bph(a.bph);

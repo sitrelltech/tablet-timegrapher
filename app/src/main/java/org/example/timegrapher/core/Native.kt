@@ -1,0 +1,69 @@
+package org.example.timegrapher.core
+
+/**
+ * The bridge to Peter Hudson's timegrapher-core (bridge/src/jni_api.rs).
+ *
+ * Documents cross as JSON text, sound as arrays, and a session as an opaque
+ * handle. A failure on the other side arrives as an [IllegalStateException]
+ * whose message is the reason. Nothing on this side works a figure out:
+ * every reading, word and limit is core's.
+ *
+ * Use [Session] rather than the handle functions directly: it keeps a
+ * handle from being used after it is closed.
+ */
+object Native {
+    init {
+        System.loadLibrary("tgbridge")
+    }
+
+    /** What core knows that never changes: palette, positions, averages, beat rates, limits, icons. */
+    @JvmStatic external fun coreInfo(): String
+
+    /** The calibres that answer [query], best first; an empty query gives the common ones. */
+    @JvmStatic external fun calibreSearch(query: String, limit: Int): String
+
+    /** What picking the calibre [name] gives a reading; the text `null` when the table has none. */
+    @JvmStatic external fun calibreDetail(name: String): String
+
+    /** A length of time as core writes one: "45 s", "1 min", "2 h". */
+    @JvmStatic external fun durationText(seconds: Double): String
+
+    /** A take's length as core writes one: "0:42", "12:31". */
+    @JvmStatic external fun lengthText(seconds: Double): String
+
+    @JvmStatic external fun checkBph(typed: String): String
+    @JvmStatic external fun checkLift(deg: Double): String
+    @JvmStatic external fun checkClockPpm(ppm: Double): String
+
+    @JvmStatic external fun openMicrophone(settings: String): Long
+    @JvmStatic external fun openFile(settings: String, path: String, speed: Double): Long
+    @JvmStatic external fun openDemo(settings: String, demo: String): Long
+
+    /** About [seconds] of the demo watch's sound, for a test to feed back in as a microphone's blocks. */
+    @JvmStatic external fun demoSound(demo: String, sampleRate: Int, seconds: Double): FloatArray
+
+    @JvmStatic external fun source(handle: Long): String
+    @JvmStatic external fun pushFloat(handle: Long, samples: FloatArray, count: Int)
+    @JvmStatic external fun pushShort(handle: Long, samples: ShortArray, count: Int)
+
+    /** Passes run, seconds taken in, peak dBFS, RMS dBFS, clipped fraction. */
+    @JvmStatic external fun meter(handle: Long): DoubleArray
+    @JvmStatic external fun snapshot(handle: Long, stripSeconds: Double): String
+    @JvmStatic external fun readingOver(handle: Long, endSeconds: Double, measureSeconds: Double): String
+
+    /** [bph] 0 is Auto; [liftDeg] not a number takes the calibre's or the default; [calibre] empty is none. */
+    @JvmStatic external fun retune(handle: Long, bph: Int, liftDeg: Double, calibre: String)
+    @JvmStatic external fun setAverage(handle: Long, seconds: Double)
+    @JvmStatic external fun setSettle(handle: Long, seconds: Double)
+
+    /** [ppm] not a number for no correction. */
+    @JvmStatic external fun setClockPpm(handle: Long, ppm: Double)
+    @JvmStatic external fun setPosition(handle: Long, position: String)
+    @JvmStatic external fun recentre(handle: Long)
+
+    /** Stops listening and finishes the take. Waits for the take's files. */
+    @JvmStatic external fun stop(handle: Long)
+
+    /** Lets the session go; the handle must not be used again. */
+    @JvmStatic external fun close(handle: Long)
+}

@@ -1,0 +1,113 @@
+package org.example.timegrapher.ui.bench
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import org.example.timegrapher.audio.Inputs
+import org.example.timegrapher.audio.MicCapture
+import org.example.timegrapher.core.Phase
+import org.example.timegrapher.core.Snapshot
+import org.example.timegrapher.settings.AppSettings
+import org.example.timegrapher.ui.theme.Dimens
+import org.example.timegrapher.ui.theme.LocalPalette
+import org.example.timegrapher.ui.theme.Type
+import org.example.timegrapher.ui.widgets.Txt
+
+/**
+ * The status line: one line, always the same height. At the left the
+ * take's state; then the facts about it (whether it is being kept, the
+ * signal, what is listened to); then what limits the readings shown. It
+ * never repeats a card.
+ */
+@Composable
+fun StatusBar(
+    settings: AppSettings,
+    snapshot: Snapshot?,
+    phase: Phase,
+    problem: String?,
+    opened: MicCapture.Opened?,
+    onDismissProblem: () -> Unit,
+) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().height(Dimens.statusBar).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        val watch = (snapshot?.watch ?: settings.watchName).ifBlank { "Quick Listen" }
+        val calibre = (snapshot?.calibre ?: settings.calibre).ifBlank { "No Calibre" }
+        Txt(
+            "$watch · $calibre · ${listenWords(phase, snapshot)}",
+            Type.small().copy(fontWeight = FontWeight.SemiBold),
+            color = p.text,
+            maxLines = 1,
+        )
+        if (problem != null) {
+            // A failure: the Bad colour on its mark only, the words in the text colour.
+            Row(
+                Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, indication = null, onClick = onDismissProblem),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(9.dp).clip(CircleShape).background(p.bad))
+                Spacer(Modifier.width(6.dp))
+                Txt(problem, Type.small(), color = p.text, maxLines = 1)
+            }
+            return@Row
+        }
+        val status = snapshot?.status
+        if (snapshot != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (phase == Phase.Listening) {
+                    // The green dot is the Listening dot, and nothing else.
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(p.live))
+                    Spacer(Modifier.width(6.dp))
+                }
+                Txt(
+                    when {
+                        status?.recordError != null -> status.recordError
+                        status?.saving == true -> "Keeping the Take"
+                        status?.takeDir != null -> "Take Kept"
+                        else -> "Not Kept"
+                    },
+                    Type.small(),
+                    maxLines = 1,
+                )
+            }
+            Txt("signal ${status?.signal ?: "—"}", Type.small(), maxLines = 1)
+            val source = snapshot.source
+            if (source != null) {
+                val verb = if (phase == Phase.Listening) "Listening to" else "Heard from"
+                val how = if (source.kind == "microphone" && opened != null) {
+                    ", ${Inputs.sourceName(opened.source)}"
+                } else {
+                    ""
+                }
+                Txt(
+                    "$verb ${source.label} at ${snapshot.sampleRate} Hz$how",
+                    Type.small(),
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            LimitsChip("About the Readings Shown", status?.limits.orEmpty())
+        }
+    }
+}

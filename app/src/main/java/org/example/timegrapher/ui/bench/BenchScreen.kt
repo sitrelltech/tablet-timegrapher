@@ -1,0 +1,306 @@
+package org.example.timegrapher.ui.bench
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.example.timegrapher.BenchViewModel
+import org.example.timegrapher.core.Checked
+import org.example.timegrapher.core.Native
+import org.example.timegrapher.core.Phase
+import org.example.timegrapher.core.Snapshot
+import org.example.timegrapher.core.calibreDetail
+import org.example.timegrapher.core.checkBph
+import org.example.timegrapher.core.checkLift
+import org.example.timegrapher.settings.AppSettings
+import org.example.timegrapher.settings.Pane
+import org.example.timegrapher.ui.settings.CalibreMenu
+import org.example.timegrapher.ui.settings.SettingsSheet
+import org.example.timegrapher.ui.settings.TypedValueSheet
+import org.example.timegrapher.ui.theme.Dimens
+import org.example.timegrapher.ui.theme.LocalPalette
+import org.example.timegrapher.ui.theme.Type
+import org.example.timegrapher.ui.widgets.Card
+import org.example.timegrapher.ui.widgets.IconButton
+import org.example.timegrapher.ui.widgets.Icons
+import org.example.timegrapher.ui.widgets.MenuItem
+import org.example.timegrapher.ui.widgets.PopupMenu
+import org.example.timegrapher.ui.widgets.ToolSeparator
+import org.example.timegrapher.ui.widgets.Txt
+
+/** A lift angle as it is written: whole degrees without a decimal. */
+internal fun degrees(v: Double): String =
+    (if (v % 1.0 == 0.0) v.toInt().toString() else v.toString()) + "°"
+
+/** The lift angles offered beside a typed one, as the desktop app offers them. */
+private val LiftPresets = listOf(44.0, 49.0, 50.0, 52.0, 53.0, 55.0)
+
+/** What can lie over the bench, one at a time. */
+private enum class Over { Settings, TypeLift, TypeRate }
+
+/** The menus that drop from the cards' fields, one at a time. */
+private enum class Menu { Calibre, Lift, Rate, Average }
+
+/**
+ * The bench: one top row, the readings cards, the pane under them and one
+ * status line, as Open Timegrapher's bench is laid out, with controls
+ * sized for a finger.
+ */
+@Composable
+fun BenchScreen(vm: BenchViewModel, onListen: () -> Unit) {
+    val p = LocalPalette.current
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val snapshot by vm.engine.snapshot.collectAsStateWithLifecycle()
+    val phase by vm.engine.phase.collectAsStateWithLifecycle()
+    val meter by vm.engine.meter.collectAsStateWithLifecycle()
+    val problem by vm.engine.problem.collectAsStateWithLifecycle()
+    val opened by vm.engine.opened.collectAsStateWithLifecycle()
+    var over by remember { mutableStateOf<Over?>(null) }
+
+    Column(Modifier.fillMaxSize().background(p.window).safeDrawingPadding()) {
+        TopRow(
+            pane = settings.pane,
+            onPane = { pane -> vm.update { it.copy(pane = pane) } },
+            onSettings = { over = Over.Settings },
+        )
+        Column(
+            Modifier.weight(1f).padding(horizontal = Dimens.gap12),
+            verticalArrangement = Arrangement.spacedBy(Dimens.gap12),
+        ) {
+            ReadingsCards(
+                vm, settings, snapshot, phase, onListen,
+                onTypeLift = { over = Over.TypeLift },
+                onTypeRate = { over = Over.TypeRate },
+            )
+            Card(Modifier.fillMaxWidth().weight(1f), padding = 0.dp) {
+                PaneBody(vm, settings, snapshot, phase, meter, opened)
+            }
+        }
+        StatusBar(settings, snapshot, phase, problem, opened, onDismissProblem = { vm.engine.clearProblem() })
+    }
+
+    when (over) {
+        Over.Settings -> SettingsSheet(vm, onDismiss = { over = null })
+        Over.TypeLift -> TypedValueSheet(
+            title = "Lift Angle",
+            caption = "The angle the balance turns through while the escapement acts on it, in degrees. " +
+                "Every amplitude is worked out from it.",
+            unit = "°",
+            initial = settings.liftDeg?.let { degrees(it).removeSuffix("°") }.orEmpty(),
+            check = { typed -> typed.toDoubleOrNull()?.let(::checkLift) ?: Checked(false, vm.core.liftRangeText) },
+            onSave = { checked -> checked.liftDeg?.let { vm.setLift(it) } },
+            onDismiss = { over = null },
+        )
+        Over.TypeRate -> TypedValueSheet(
+            title = "Beat Rate",
+            caption = "Beats per hour, for a watch whose rate is not in the list.",
+            unit = "bph",
+            initial = settings.bph?.toString().orEmpty(),
+            check = ::checkBph,
+            onSave = { checked -> checked.bph?.let { vm.setBph(it) } },
+            onDismiss = { over = null },
+        )
+        null -> {}
+    }
+}
+
+/** The top row: the pane icons, each lit while its pane is on show, and the Settings gear at the far right. */
+@Composable
+private fun TopRow(pane: Pane, onPane: (Pane) -> Unit, onSettings: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().height(Dimens.topRow).padding(horizontal = Dimens.gap12),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Txt("Bench", Type.heading(), modifier = Modifier.padding(start = 4.dp, end = 12.dp))
+        ToolSeparator()
+        IconButton(Icons.paperStrip, Pane.PaperStrip.title, { onPane(Pane.PaperStrip) }, lit = pane == Pane.PaperStrip)
+        IconButton(Icons.charts, Pane.Charts.title, { onPane(Pane.Charts) }, lit = pane == Pane.Charts)
+        IconButton(Icons.microphone, Pane.Signal.title, { onPane(Pane.Signal) }, lit = pane == Pane.Signal)
+        ToolSeparator()
+        Txt("Tests", Type.small(), color = p.textTertiary, modifier = Modifier.padding(horizontal = 6.dp))
+        IconButton(Icons.positions, Pane.PositionsTest.title, { onPane(Pane.PositionsTest) }, lit = pane == Pane.PositionsTest)
+        ToolSeparator()
+        IconButton(Icons.takes, Pane.Takes.title, { onPane(Pane.Takes) }, lit = pane == Pane.Takes)
+        Spacer(Modifier.weight(1f))
+        ToolSeparator()
+        IconButton(Icons.settings, "Settings", onSettings)
+    }
+}
+
+/** What the take's state reads on the Listen card and in the status line. */
+internal fun listenWords(phase: Phase, snapshot: Snapshot?): String = when (phase) {
+    Phase.Idle -> "Not Started"
+    Phase.Starting -> "Starting"
+    Phase.Listening -> "Listening"
+    Phase.Stopping -> "Stopping"
+    Phase.Stopped -> if (snapshot == null) "Not Started" else "Stopped"
+}
+
+/** The six readings cards: Position, Calibre, Listen, Rate, Amplitude, Beat Error. */
+@Composable
+private fun ReadingsCards(
+    vm: BenchViewModel,
+    settings: AppSettings,
+    snapshot: Snapshot?,
+    phase: Phase,
+    onListen: () -> Unit,
+    onTypeLift: () -> Unit,
+    onTypeRate: () -> Unit,
+) {
+    val core = vm.core
+    var menu by remember { mutableStateOf<Menu?>(null) }
+    val close = { menu = null }
+    val under = below(Dimens.control + 4.dp)
+
+    // With no take on the bench, the lift and rate shown are what a take would start with.
+    val detail = remember(settings.calibre) { calibreDetail(settings.calibre) }
+    val lift = snapshot?.cards?.lift?.deg
+        ?: settings.liftDeg ?: detail?.liftDeg ?: core.defaultLiftDeg
+    val rate = snapshot?.cards?.beatRate
+    val set = if (snapshot != null) rate?.set else settings.bph ?: detail?.bph
+    val rateText = when {
+        set != null -> "$set bph"
+        rate?.autoFigure != null -> "Auto ${rate.autoFigure}"
+        else -> "Auto"
+    }
+    val average = core.averages.firstOrNull { it.s == vm.averageS }?.text ?: Native.durationText(vm.averageS)
+    val elapsed = buildString {
+        append(snapshot?.recordedText ?: "0:00")
+        if (settings.testLengthS > 0 && phase == Phase.Listening) {
+            append(" / ").append(Native.lengthText(settings.testLengthS.toDouble()))
+        }
+    }
+
+    // The six positions in the order the desktop's Position card has them.
+    val positions = remember(core) {
+        val order = listOf("DU", "DD", "CU", "CD", "CL", "CR")
+        core.positions.sortedBy { order.indexOf(it.code).let { i -> if (i < 0) order.size else i } }
+    }
+
+    @Composable
+    fun position(m: Modifier) =
+        PositionCard(positions, snapshot?.position?.code ?: settings.position, vm::setPosition, m)
+
+    @Composable
+    fun calibre(m: Modifier) = CalibreCard(
+        calibre = snapshot?.calibre ?: detail?.name ?: settings.calibre,
+        liftText = degrees(lift),
+        rateText = rateText,
+        onCalibre = { menu = Menu.Calibre },
+        onLift = { menu = Menu.Lift },
+        onRate = { menu = Menu.Rate },
+        modifier = m,
+        calibreMenu = {
+            if (menu == Menu.Calibre) {
+                CalibreMenu(current = settings.calibre, onPick = vm::setCalibre, onDismiss = close, offset = under)
+            }
+        },
+        liftMenu = {
+            if (menu == Menu.Lift) {
+                // The calibre's own lift, or core's default, comes first; then the usual angles.
+                val own = detail?.liftDeg
+                val first = if (own != null) "The Calibre's, ${degrees(own)}" else "Default, ${degrees(core.defaultLiftDeg)}"
+                val items = listOf(MenuItem<Double?>(null, first, detail?.liftDefaultWhy?.replaceFirstChar { it.uppercase() })) +
+                    LiftPresets.map { MenuItem<Double?>(it, degrees(it)) } +
+                    MenuItem<Double?>(Double.NaN, "Other…", separated = true)
+                PopupMenu(
+                    items = items,
+                    current = settings.liftDeg,
+                    onPick = { picked -> if (picked != null && picked.isNaN()) onTypeLift() else vm.setLift(picked) },
+                    onDismiss = close,
+                    offset = under,
+                    minWidth = 220.dp,
+                )
+            }
+        },
+        rateMenu = {
+            if (menu == Menu.Rate) {
+                val found = rate?.autoFigure?.toIntOrNull()
+                val items = buildList {
+                    add(MenuItem<Int?>(null, "Auto", rate?.autoText ?: "The beat rate is heard from the watch."))
+                    // Once Auto has found the rate, it can be held, so noise can't move it.
+                    if (set == null && found != null) add(MenuItem<Int?>(found, "Hold $found bph", separated = true))
+                    core.standardBph.forEachIndexed { i, b -> add(MenuItem<Int?>(b, "$b bph", separated = i == 0)) }
+                    add(MenuItem<Int?>(-1, "Other…", separated = true))
+                }
+                PopupMenu(
+                    items = items,
+                    current = set,
+                    onPick = { picked -> if (picked == -1) onTypeRate() else vm.setBph(picked) },
+                    onDismiss = close,
+                    offset = under,
+                    minWidth = 240.dp,
+                )
+            }
+        },
+    )
+
+    @Composable
+    fun listen(m: Modifier) = ListenCard(
+        phase = phase,
+        elapsed = elapsed,
+        state = listenWords(phase, snapshot),
+        averageText = average,
+        onToggle = { if (phase == Phase.Listening) vm.stop() else onListen() },
+        onAverage = { menu = Menu.Average },
+        modifier = m,
+        averageMenu = {
+            if (menu == Menu.Average) {
+                PopupMenu(
+                    items = core.averages.map { MenuItem(it.s, it.text) },
+                    current = vm.averageS,
+                    onPick = vm::setAverage,
+                    onDismiss = close,
+                    offset = under,
+                    minWidth = 140.dp,
+                )
+            }
+        },
+    )
+
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = Arrangement.spacedBy(Dimens.gap12)
+        if (maxWidth >= 1180.dp) {
+            Row(horizontalArrangement = gap) {
+                position(Modifier.width(198.dp))
+                calibre(Modifier.width(264.dp))
+                listen(Modifier.width(204.dp))
+                RateCard(snapshot, Modifier.weight(1f))
+                AmplitudeCard(snapshot, Modifier.weight(1f))
+                BeatErrorCard(snapshot, Modifier.weight(1f))
+            }
+        } else {
+            // A narrower tablet: the settings above, the readings below.
+            Column(verticalArrangement = gap) {
+                Row(horizontalArrangement = gap) {
+                    position(Modifier.weight(1f))
+                    calibre(Modifier.weight(1.2f))
+                    listen(Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = gap) {
+                    RateCard(snapshot, Modifier.weight(1f))
+                    AmplitudeCard(snapshot, Modifier.weight(1f))
+                    BeatErrorCard(snapshot, Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}

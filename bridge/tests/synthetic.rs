@@ -13,7 +13,9 @@ use tgbridge::session::{Config, Session};
 use tgbridge::sources::{demo_loop, lock, Demo, Shared};
 use timegrapher_core as tg;
 
+use tg::breaks::{GapWatch, Live};
 use tg::capture::{Block, Event};
+use tg::live::{LiveAnalyzer, LiveConfig};
 use tg::synth::SynthConfig;
 
 fn watch(seconds: f64, bph: u32, amplitude: f64, rate: f64, beat_error: f64) -> tg::Audio {
@@ -437,4 +439,97 @@ fn a_watch_heard_in_real_time_reads_settles_and_reads_again() {
     assert_eq!(done["state"], "stopped");
     assert!(figure(&done).is_some(), "the stopped take keeps its figures");
     assert_eq!(done["strip"]["moves"].as_array().unwrap().len(), 2);
+}
+
+/// A live input that stalls for three seconds: its blocks' arrival times
+/// jump while its sound runs straight on. The bridge takes the gap as
+/// `record` does: its loop is transcribed here beside it (core's GapWatch,
+/// then the analyzer, with the time lost skipped), and the two give the
+/// same break and the same reading.
+#[test]
+fn a_gap_in_a_live_input_is_a_break_as_record_takes_it() {
+    use std::time::Duration;
+    let audio = watch(60.0, 28_800, 270.0, 5.0, 0.4);
+    let rate = audio.sample_rate;
+    let frames = (rate / 10) as usize;
+    let gap_s = 3.0;
+    let base = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+    let blocks: Vec<Block> = audio
+        .samples
+        .chunks(frames)
+        .enumerate()
+        .map(|(i, c)| {
+            let end_s = ((i + 1) * frames) as f64 / f64::from(rate);
+            let late = if end_s > 30.0 { gap_s } else { 0.0 };
+            Block {
+                samples: c.to_vec(),
+                at: base + Duration::from_secs_f64(end_s + late),
+            }
+        })
+        .collect();
+    let average_s = 20.0;
+
+    // The bridge, as a microphone's session: its gaps are watched for.
+    let cfg = Config {
+        sample_rate: rate,
+        average_s,
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, true).expect("a session starts");
+    for b in &blocks {
+        s.feed(Event::Audio(b.clone()));
+    }
+    let _ = s.stop();
+    let snap = s.snapshot(90.0);
+
+    // `record`'s loop.
+    let mut live = LiveAnalyzer::new(rate, LiveConfig::default()).with_figures_as_file();
+    live.set_known(false, false);
+    let mut gaps = GapWatch::new(rate);
+    let mut lost = Vec::new();
+    let mut take = |live: &mut LiveAnalyzer, came: Vec<Live>| {
+        for l in came {
+            match l {
+                Live::Block(b) => {
+                    live.push_without_waiting(&b.samples);
+                }
+                other => {
+                    lost.push(other.lost_s());
+                    live.skip(other.lost_s());
+                }
+            }
+        }
+    };
+    for b in &blocks {
+        let came = gaps.push(b.clone());
+        take(&mut live, came);
+    }
+    let came = gaps.finish();
+    take(&mut live, came);
+    live.settle();
+    let record = live.reading(average_s);
+
+    println!(
+        "gap: record lost {lost:?} s, breaks at {:?}; bridge breaks {} notices {}",
+        live.breaks(),
+        snap["strip"]["breaks"],
+        snap["status"]["notices"]
+    );
+    assert_eq!(lost.len(), 1, "one break");
+    assert!((lost[0] - gap_s).abs() < 0.25, "of the time lost: {}", lost[0]);
+    let breaks = snap["strip"]["breaks"].as_array().unwrap();
+    assert_eq!(breaks.len(), live.breaks().len());
+    for (mine, theirs) in breaks.iter().zip(live.breaks()) {
+        assert_eq!(num(mine), *theirs, "the break where record has it");
+    }
+    assert_eq!(num(&snap["recorded_s"]), live.duration_s(), "the take's length with the gap");
+    let notice = snap["status"]["notices"][0]["text"].as_str().expect("the break is said");
+    assert!(notice.starts_with("The sound stopped for 3.0 s"), "{notice}");
+    // The reading after the gap is record's, to the last bit.
+    let r = &snap["reading"];
+    assert_eq!(r["rate_s_per_day"].as_f64(), record.rate_s_per_day, "rate");
+    assert_eq!(r["amplitude_deg"].as_f64(), record.amplitude_deg, "amplitude");
+    assert_eq!(r["beat_error_unlock_ms"].as_f64(), record.beat_error_unlock_ms, "beat error");
+    assert_eq!(r["beats_used"].as_u64(), Some(record.beats_used as u64), "beats read");
+    assert!(record.rate_s_per_day.is_some(), "and it is a reading");
 }

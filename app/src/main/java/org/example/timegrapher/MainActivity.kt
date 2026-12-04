@@ -1,0 +1,85 @@
+package org.example.timegrapher
+
+import android.Manifest
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.example.timegrapher.core.Phase
+import org.example.timegrapher.settings.ThemeChoice
+import org.example.timegrapher.ui.bench.BenchScreen
+import org.example.timegrapher.ui.theme.TimegrapherTheme
+
+class MainActivity : ComponentActivity() {
+    private val vm: BenchViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            val settings by vm.settings.collectAsStateWithLifecycle()
+            val phase by vm.engine.phase.collectAsStateWithLifecycle()
+            val dark = when (settings.theme) {
+                ThemeChoice.System -> isSystemInDarkTheme()
+                ThemeChoice.Dark -> true
+                ThemeChoice.Light -> false
+            }
+
+            // The system bars take the window's colour, with icons that show on it.
+            LaunchedEffect(dark) {
+                val bars = if (dark) {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            }
+            LaunchedEffect(settings.lockLandscape) {
+                requestedOrientation = if (settings.lockLandscape) {
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                } else {
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
+            }
+            // A take in progress keeps the tablet awake.
+            val awake = settings.keepScreenOn && (phase == Phase.Listening || phase == Phase.Starting)
+            DisposableEffect(awake) {
+                if (awake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+            }
+
+            val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                if (granted) {
+                    vm.listen()
+                } else {
+                    vm.engine.report(
+                        "The microphone is not allowed. Allow it for this app in Android's Settings, then press Listen.",
+                    )
+                }
+            }
+            TimegrapherTheme(dark, settings.textScale) {
+                BenchScreen(
+                    vm,
+                    onListen = {
+                        val allowed = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+                            PackageManager.PERMISSION_GRANTED
+                        if (vm.needsMicrophone && !allowed) ask.launch(Manifest.permission.RECORD_AUDIO) else vm.listen()
+                    },
+                )
+            }
+        }
+    }
+}

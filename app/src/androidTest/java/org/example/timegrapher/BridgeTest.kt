@@ -1,0 +1,244 @@
+package org.example.timegrapher
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import org.example.timegrapher.core.BridgeJson
+import org.example.timegrapher.core.CoreInfo
+import org.example.timegrapher.core.DemoWatch
+import org.example.timegrapher.core.Native
+import org.example.timegrapher.core.Session
+import org.example.timegrapher.core.SessionConfig
+import org.example.timegrapher.core.Snapshot
+import org.example.timegrapher.core.calibreDetail
+import org.example.timegrapher.core.calibreSearch
+import org.example.timegrapher.core.checkBph
+import org.example.timegrapher.core.checkClockPpm
+import org.example.timegrapher.core.checkLift
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/**
+ * The boundary itself: Kotlin through the real JNI functions into the
+ * bridge and core, on the device. The Rust behind it has its own tests
+ * (bridge/tests); these hold what crosses over.
+ */
+@RunWith(AndroidJUnit4::class)
+class BridgeTest {
+    private fun await(what: String, limitMs: Long, ok: () -> Boolean) {
+        val started = System.nanoTime()
+        while (!ok()) {
+            check((System.nanoTime() - started) / 1_000_000 < limitMs) { "$what did not happen in $limitMs ms" }
+            Thread.sleep(50)
+        }
+    }
+
+    @Test
+    fun coresFixedFactsCross() {
+        val info = CoreInfo.instance
+        assertEquals("timegrapher-core", info.core.name)
+        assertTrue("the pinned commit: ${info.core.commit}", info.core.commit.length == 40)
+        assertEquals(listOf(2.0, 4.0, 10.0, 20.0, 30.0, 60.0), info.averagesS)
+        assertEquals(listOf("2 s", "4 s", "10 s", "20 s", "30 s", "1 min"), info.averages.map { it.text })
+        assertEquals(10.0, info.defaultAverageS, 0.0)
+        assertEquals(52.0, info.defaultLiftDeg, 0.0)
+        assertTrue(info.standardBph.containsAll(listOf(18_000, 21_600, 28_800, 36_000)))
+        assertEquals(listOf("DU", "DD", "CD", "CL", "CU", "CR"), info.positions.map { it.code })
+        assertEquals("Crown Up (CU, 3H)", info.positions.first { it.code == "CU" }.label)
+        // The palette is core's: the window, and the six data colours.
+        assertEquals("#161618", info.palette.dark.window)
+        assertEquals("#e140a1", info.palette.dark.rate)
+        assertEquals("#b80c7e", info.palette.light.rate)
+        assertTrue(info.icons.rate.startsWith("<path"))
+        assertEquals("1 min", Native.durationText(60.0))
+        assertEquals("12:31", Native.lengthText(751.0))
+    }
+
+    @Test
+    fun theCalibreTableCrosses() {
+        val hits = calibreSearch("ETA 2824-2")
+        assertEquals("ETA 2824-2", hits.rows.first().name)
+        assertTrue("thousands of calibres: ${hits.table}", hits.table > 1000)
+        val detail = assertNotNullValue(calibreDetail("ETA 2824-2"))
+        assertEquals(28_800, detail.bph)
+        assertEquals(50.0, detail.liftDeg!!, 0.0)
+        assertNull(calibreDetail("no such calibre anywhere"))
+        // Nothing typed lists the common calibres.
+        assertTrue(calibreSearch("").rows.all { it.common })
+    }
+
+    /** A card's figure as a number, for a test that holds it to a range: "+5.1", "−20.0", "270°". */
+    private fun figure(text: String?): Double =
+        assertNotNullValue(text).replace('−', '-').removeSuffix("°").toDouble()
+
+    private fun <T> assertNotNullValue(v: T?): T {
+        assertNotNull(v)
+        return v!!
+    }
+
+    @Test
+    fun typedValuesAreCoresToJudge() {
+        assertTrue(checkLift(52.0).ok)
+        val low = checkLift(5.0)
+        assertFalse(low.ok)
+        assertEquals(CoreInfo.instance.liftRangeText, low.why)
+        assertEquals(21_600, checkBph("21600").bph)
+        assertFalse(checkBph("999").ok)
+        assertFalse(checkBph("fast").ok)
+        assertTrue(checkClockPpm(12.5).ok)
+        assertNotNull(checkClockPpm(12.5).words)
+    }
+
+    /** Create, feed a synthetic watch, read the cards, stop: the whole of a take across the boundary. */
+    @Test
+    fun aDemoWatchReadsOnTheCards() {
+        val watch = DemoWatch(bph = 21_600, amplitudeDeg = 250.0, rateSPerDay = -20.0, beatErrorMs = 0.8, seconds = 40.0, speed = 25.0)
+        Session.demo(SessionConfig(averageS = 30.0), watch).use { s ->
+            await("the demo watch's end", 120_000) { s.snapshot(30.0)?.ended == true }
+            val meter = s.meter()!!
+            assertEquals(40.0, meter.seconds, 0.05)
+            assertTrue("a peak below full scale: ${meter.peakDbfs}", meter.peakDbfs < 0 && meter.peakDbfs > -30)
+            s.stop()
+            val snap: Snapshot = s.snapshot(30.0)!!
+            assertEquals("stopped", snap.state)
+            assertEquals("demo", snap.source?.kind)
+            assertNull(snap.cards.unheard)
+            assertEquals("−20.0", snap.cards.rate.figure)
+            assertEquals("s/d", snap.cards.rate.unit)
+            assertEquals("250°", snap.cards.amplitude.figure)
+            assertEquals("0.80", snap.cards.beatError.figure)
+            assertEquals("unlock", snap.cards.beatError.source)
+            assertEquals("21600", snap.cards.beatRate.autoFigure)
+            assertNull(snap.cards.beatRate.set)
+            assertEquals("input clock not corrected", snap.cards.rate.clock?.short)
+            assertEquals("lift angle 52°, the default", snap.cards.lift.words)
+            // The strip's beats cross as flat arrays, Tick and Tock in turn.
+            val beats = snap.strip.beats
+            assertTrue("thirty seconds of beats: ${beats.size}", beats.size in 150..181)
+            assertEquals(1.0 / 6.0, snap.strip.periodS!!, 1e-9)
+            assertTrue(beats.side.toSet() == setOf<Byte>(0, 1))
+            assertEquals(snap.trend.t.size, snap.trend.rate.size)
+            // The reading itself comes as core writes it.
+            val reading = snap.reading!!
+            assertEquals(21_600, reading["bph"].toString().toInt())
+            assertTrue(reading.containsKey("caveats"))
+            // A setting changed after Stop is read again by core: a lift of 44° moves the amplitude.
+            s.retune(null, 44.0, "")
+            val relifted = s.snapshot(30.0)!!
+            assertEquals(44.0, relifted.cards.lift.deg, 0.0)
+            assertTrue(relifted.cards.lift.known)
+            assertFalse(relifted.cards.amplitude.figure == "250°")
+        }
+    }
+
+    /**
+     * The microphone's own path: blocks pushed at a microphone's pace
+     * through core's queue, with a stall of two seconds in the middle.
+     * The stall is a break, the figures come back after it, and the take
+     * is kept with the break listed and no clock log.
+     */
+    @Test
+    fun aMicrophonesBlocksReadAndAStallIsABreak() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val takes = File(context.cacheDir, "test-takes").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val rate = 48_000
+        val sound = Native.demoSound(BridgeJson.encodeToString(DemoWatch.serializer(), DemoWatch()), rate, 10.0)
+        assertTrue("about ten seconds of sound: ${sound.size}", sound.size in rate * 9..rate * 11)
+        val config = SessionConfig(
+            sampleRate = rate,
+            device = "Test Microphone",
+            watch = "Bridge Test",
+            saveDir = takes.absolutePath,
+            software = "BridgeTest",
+        )
+        val frames = rate / 10
+        val block = FloatArray(frames)
+        var at = 0
+        Session.microphone(config).use { s ->
+            val started = System.nanoTime()
+            var sent = 0
+            fun pushFor(seconds: Double, offsetS: Double) {
+                val until = sent + (seconds * 10).toInt()
+                while (sent < until) {
+                    for (i in 0 until frames) block[i] = sound[(at + i) % sound.size]
+                    at = (at + frames) % sound.size
+                    s.push(block, frames)
+                    sent++
+                    // Each block is due a tenth of a second after the last, as a microphone brings them.
+                    val due = started + ((sent / 10.0 + offsetS) * 1e9).toLong()
+                    val wait = (due - System.nanoTime()) / 1_000_000
+                    if (wait > 0) Thread.sleep(wait)
+                }
+            }
+            pushFor(14.0, 0.0)
+            val before = s.snapshot(30.0)!!
+            assertEquals("microphone", before.source?.kind)
+            // A ten-second reading of a +5.0 s/d watch, a few seconds after its first: near it, not to the tenth.
+            assertEquals(5.0, figure(before.cards.rate.figure), 0.5)
+            // The input stalls: two seconds pass with no sound.
+            Thread.sleep(2_000)
+            pushFor(16.0, 2.0)
+            s.stop()
+            val snap = s.snapshot(60.0)!!
+            assertEquals("stopped", snap.state)
+            val said = snap.status.notices.map { it.text }
+            assertTrue("the stall is said: $said", said.any { it.startsWith("The sound stopped for 2.") })
+            // Thirty seconds of sound and two lost.
+            assertEquals(32.0, snap.recordedS, 0.3)
+            assertEquals(5.0, figure(snap.cards.rate.figure), 0.5)
+            assertEquals(270.0, figure(snap.cards.amplitude.figure), 3.0)
+            // The take: core's recorder wrote it, with the break listed and no clock log.
+            val dir = File(assertNotNullValue(snap.status.takeDir))
+            val files = dir.list()!!.toList()
+            assertTrue("its sound as FLAC: $files", files.any { it.endsWith(".flac") })
+            assertTrue(files.contains("session.json"))
+            assertFalse("no clock log: $files", files.contains("clock.csv"))
+            val record = BridgeJson.parseToJsonElement(File(dir, "session.json").readText()).jsonObject
+            assertEquals("\"Bridge Test\"", record["watch"].toString())
+            assertEquals("\"Test Microphone\"", record["device"].toString())
+            // Core lists the stall, and may cut again just after it where the
+            // first late block came later still: between them, two seconds lost.
+            val breaks = record["breaks"]!!.jsonArray
+            assertTrue("the stall is listed: $breaks", breaks.size in 1..2)
+            val lost = breaks.sumOf { it.jsonObject["gap_s"].toString().toDouble() }
+            assertEquals(2.0, lost, 0.4)
+        }
+        takes.deleteRecursively()
+    }
+
+    /** A session let go is never touched again: every call after close answers nothing. */
+    @Test
+    fun aClosedSessionIsLeftAlone() {
+        val s = Session.demo(SessionConfig(), DemoWatch(seconds = 2.0, speed = 10.0))
+        s.close()
+        assertNull(s.snapshot(30.0))
+        assertNull(s.meter())
+        s.push(FloatArray(480), 480)
+        s.setPosition("DD")
+        s.stop()
+        s.close()
+    }
+
+    /** What the bridge refuses comes back as an exception with core's reason, not a crash. */
+    @Test
+    fun aFileThatIsNotThereIsRefusedInWords() {
+        val refused = try {
+            Session.file(SessionConfig(), "/data/local/tmp/no-such-recording.wav").close()
+            null
+        } catch (e: IllegalStateException) {
+            e.message
+        }
+        assertNotNull("a missing file is refused", refused)
+        assertTrue(refused!!.isNotBlank())
+    }
+}

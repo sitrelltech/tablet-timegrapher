@@ -1,0 +1,136 @@
+package org.example.timegrapher.settings
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import org.example.timegrapher.audio.SourceChoice
+import org.example.timegrapher.core.DemoWatch
+
+/** What the watch is listened to through. */
+@Serializable
+enum class InputKind(val label: String) {
+    Microphone("Microphone"),
+    File("Play a File"),
+    Demo("Demo Watch"),
+}
+
+@Serializable
+enum class ThemeChoice(val label: String) {
+    System("Match the Tablet"),
+    Dark("Dark"),
+    Light("Light"),
+}
+
+/** The pane shown under the reading cards. */
+@Serializable
+enum class Pane(val title: String) {
+    PaperStrip("Paper Strip"),
+    Charts("Charts"),
+    PositionsTest("Positions Test"),
+    Signal("Signal"),
+    Takes("Takes"),
+}
+
+/**
+ * Everything the user can set, kept between runs. The values that bear on
+ * a reading (beat rate, lift angle, Average Over, settle) are handed to
+ * core as they are; core has the last word on what it takes.
+ */
+@Serializable
+data class AppSettings(
+    // The watch.
+    val calibre: String = "",
+    /** A beat rate set by hand; null is Auto, or the calibre's. */
+    val bph: Int? = null,
+    /** A lift angle typed in; null takes the calibre's, else core's default. */
+    val liftDeg: Double? = null,
+    val position: String = "DU",
+    /** Offer the four 45° stops beside the six positions. */
+    val tenPositions: Boolean = false,
+    val watchName: String = "",
+
+    // The test period.
+    /** Average Over, seconds; null is core's default. */
+    val averageS: Double? = null,
+    /** How long a test runs, seconds; 0 runs until stopped. */
+    val testLengthS: Int = 0,
+    /** Settle after a change of position, seconds; null is core's default. */
+    val settleS: Double? = null,
+
+    // The input.
+    val input: InputKind = InputKind.Microphone,
+    val deviceKey: String = "",
+    val source: SourceChoice = SourceChoice.Auto,
+    val notchHz: List<Double> = emptyList(),
+    /** Each input's known clock error, ppm, by the input's key. */
+    val clockPpm: Map<String, Double> = emptyMap(),
+    val filePath: String = "",
+    val fileName: String = "",
+    val demo: DemoWatch = DemoWatch(),
+
+    // The display.
+    val theme: ThemeChoice = ThemeChoice.Dark,
+    val keepScreenOn: Boolean = true,
+    val lockLandscape: Boolean = true,
+    val textScale: Float = 1.0f,
+    val pane: Pane = Pane.PaperStrip,
+
+    // The paper strip.
+    val stripHalfWidthMs: Double = 10.0,
+    /** Seconds of beats the strip shows; null is core's default. */
+    val stripSpanS: Double? = null,
+    val stripAcross: Boolean = true,
+    val rateLine: Boolean = true,
+
+    // The charts.
+    val chartRate: Boolean = true,
+    val chartAmplitude: Boolean = true,
+    val chartBeatError: Boolean = true,
+
+    // Takes.
+    val saveTakes: Boolean = true,
+
+    // The Positions Test.
+    val testMeasureS: Int = 30,
+    val testPositions: List<String> = emptyList(),
+)
+
+/** The settings, kept in the app's private preferences as one document. */
+class SettingsStore(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+    }
+    private val state = MutableStateFlow(load())
+
+    val settings: StateFlow<AppSettings> = state.asStateFlow()
+
+    private fun load(): AppSettings {
+        val text = prefs.getString(KEY, null) ?: return AppSettings()
+        return try {
+            json.decodeFromString(AppSettings.serializer(), text)
+        } catch (_: SerializationException) {
+            // Settings from a version that kept them differently: start afresh.
+            AppSettings()
+        } catch (_: IllegalArgumentException) {
+            AppSettings()
+        }
+    }
+
+    fun update(change: (AppSettings) -> AppSettings) {
+        val next = change(state.value)
+        if (next == state.value) return
+        state.value = next
+        prefs.edit().putString(KEY, json.encodeToString(AppSettings.serializer(), next)).apply()
+    }
+
+    private companion object {
+        const val KEY = "settings.json"
+    }
+}

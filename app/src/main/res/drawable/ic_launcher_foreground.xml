@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The app's own icon: a paper strip. Two rows of dots, Tick and Tock,
+  drifting upward as a watch that gains draws them. Not Open Timegrapher's
+  mark (its brand policy asks a build like this one to have its own).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Tick -->
+    <path
+        android:fillColor="#6EB9FE"
+        android:pathData="M33,64m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0M47,59m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0M61,54m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0M75,49m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0" />
+    <!-- Tock -->
+    <path
+        android:fillColor="#CA6B35"
+        android:pathData="M40,54m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0M54,49m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0M68,44m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0" />
+    <!-- The centre line -->
+    <path
+        android:pathData="M30,72L78,72"
+        android:strokeColor="#6E6E73"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.6" />
+</vector>

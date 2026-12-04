@@ -1,0 +1,97 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.plugin.serialization")
+}
+
+android {
+    // A placeholder that names nobody: choose the real ID before the app
+    // goes to anyone else (DECISIONS.md, 5).
+    namespace = "org.example.timegrapher"
+    compileSdk = 36
+    ndkVersion = "27.1.12297006"
+
+    defaultConfig {
+        applicationId = "org.example.timegrapher"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            // A tablet, and the emulator.
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
+}
+
+// The native library: Peter Hudson's timegrapher-core behind the bridge,
+// built for each ABI by cargo-ndk into src/main/jniLibs. Skip it with
+// -PskipCargo when the libraries are already there.
+val cargoNdk by tasks.registering(Exec::class) {
+    group = "build"
+    description = "Builds the Rust bridge (timegrapher-core) for Android with cargo-ndk."
+    val bridge = rootProject.layout.projectDirectory.dir("bridge")
+    val out = layout.projectDirectory.dir("src/main/jniLibs")
+    workingDir = bridge.asFile
+    commandLine(
+        "cargo", "ndk", "-P", "26",
+        "-t", "arm64-v8a", "-t", "x86_64",
+        "-o", out.asFile.absolutePath,
+        "build", "--release",
+    )
+    inputs.dir(bridge.dir("src"))
+    inputs.files(bridge.file("Cargo.toml"), bridge.file("Cargo.lock"), bridge.file("build.rs"))
+    outputs.dir(out)
+    onlyIf { !providers.gradleProperty("skipCargo").isPresent }
+}
+
+tasks.named("preBuild") {
+    dependsOn(cargoNdk)
+}
+
+dependencies {
+    val compose = "1.9.3"
+    implementation("androidx.compose.runtime:runtime:$compose")
+    implementation("androidx.compose.ui:ui:$compose")
+    implementation("androidx.compose.ui:ui-graphics:$compose")
+    implementation("androidx.compose.ui:ui-text:$compose")
+    implementation("androidx.compose.foundation:foundation:$compose")
+    implementation("androidx.compose.animation:animation:$compose")
+    implementation("androidx.activity:activity-compose:1.11.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
+    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test:rules:1.7.0")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4:$compose")
+    debugImplementation("androidx.compose.ui:ui-test-manifest:$compose")
+}

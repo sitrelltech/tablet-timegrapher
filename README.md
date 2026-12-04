@@ -76,6 +76,23 @@ does the same against Pete's command-line tool itself: it writes synthetic
 WAVs with `timegrapher synth`, reads them with `timegrapher analyze`, and
 replays the same files through the bridge on the device.
 
+```
+./gradlew :app:connectedDebugAndroidTest
+```
+
+runs the app's own tests on the device: Kotlin through the real JNI
+functions into core (`app/src/androidTest`), including a microphone's
+blocks pushed at a microphone's pace with a stall in the middle.
+
+## Trying it without a watch
+
+Settings > Microphone > Listen To offers two inputs besides the
+microphone, both through the same path:
+
+- **Demo Watch:** core's synthetic watch, at the rate, amplitude and beat
+  error you set. The cards should read what you set.
+- **Play a File:** a WAV or FLAC recording, played at its own speed.
+
 ## Licence
 
 GPL-3.0-or-later, as `timegrapher-core` is. See [LICENSE](LICENSE) and
