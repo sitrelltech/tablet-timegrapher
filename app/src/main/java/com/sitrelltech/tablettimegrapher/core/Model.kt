@@ -70,6 +70,10 @@ data class BeatErrorCard(
     val unit: String = "ms",
     val source: String? = null,
     @SerialName("source_label") val sourceLabel: String? = null,
+    /** Where the figure is the unlock's, the drop's beside it: the gap between the strip's two rows of dots. */
+    @SerialName("drop_figure") val dropFigure: String? = null,
+    /** What the figure is timed from and its angle, said when the figure is pressed. */
+    val about: List<String> = emptyList(),
     val greyed: Boolean = false,
     val wait: Words? = null,
     val chips: List<Fact> = emptyList(),

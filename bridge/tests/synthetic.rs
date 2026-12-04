@@ -118,6 +118,25 @@ fn the_cards_are_worded_by_core() {
     assert!(!be.starts_with(['-', '+', '\u{2212}']), "a size, no sign: {be}");
     assert_eq!(be.split('.').nth(1).map(str::len), Some(2), "two decimals: {be}");
     assert_eq!(cards["beat_error"]["source"], "unlock");
+    // The drop's beat error beside the unlock's: the gap between the
+    // strip's two rows of dots, which need not be the figure's.
+    let drop = cards["beat_error"]["drop_figure"].as_str().expect("the drop's beside the unlock's");
+    assert_eq!(drop, format!("{:.2}", num(&snap["reading"]["beat_error_ms"]).abs()));
+    let about: Vec<&str> = cards["beat_error"]["about"]
+        .as_array()
+        .expect("what the figure is timed from")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(about[0].starts_with("That's a BE Angle of "), "core's angle first: {about:?}");
+    assert_eq!(
+        about[1],
+        format!(
+            "{} From the drop, a second opinion: {drop} ms.",
+            "From the unlock, the usual reading, as tg shows it: quote this one."
+        ),
+        "the desktop app's words, with nothing between the sentences but a space"
+    );
     assert_eq!(cards["beat_rate"]["auto_figure"], "28800");
     assert!(cards["beat_rate"]["set"].is_null(), "Auto");
     // The default lift is said as core says it.

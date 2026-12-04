@@ -400,6 +400,20 @@ fn said_elsewhere(c: &Caveat) -> bool {
     )
 }
 
+/// The Beat Error card's words on its BE Angle: the angle core works from
+/// the card's figure and its ± and the amplitude's, at `lift_deg`. As the
+/// desktop app's `be_angle_words`.
+fn be_angle_words(r: &LiveReading, lift_deg: f64) -> Option<String> {
+    let be = reading::beat_error_size(r.beat_error_unlock_ms, r.beat_error_ms)?;
+    let pm = r
+        .beat_error_unlock_error_ms
+        .filter(|_| r.beat_error_unlock_ms.is_some());
+    let amp = r.amplitude_deg?;
+    let period = tg::be_angle::beat_period_of(r.bph, r.rate_s_per_day, &r.caveats)?;
+    let angle = tg::be_angle::Angle::at((amp, r.amplitude_error_deg), (be, pm), period)?;
+    Some(tg::be_angle::card_words(&angle, amp, lift_deg))
+}
+
 /// The card a caveat leaves without a figure, so it is said there: sides
 /// too faint to read, on the Amplitude card.
 fn empties(c: &Caveat) -> Option<Scope> {
@@ -1162,6 +1176,33 @@ impl Session {
         let be_pm = be.and(be_se).and_then(|se| figure_text::pm_text(se, base::BEAT_ERROR));
         let source = shown.and_then(|r| r.beat_error_source);
         let sides = measure::beat_error_wait(rate, drop, unlock, !running).map(words);
+        // What the figure is timed from, with the other timing beside it:
+        // the drop's is the gap between the strip's two rows of dots, so
+        // it is given wherever the figure is the unlock's. The words are
+        // the desktop app's on its own Beat Error figure
+        // (`beat_error_card`); the angle's are core's.
+        let be_drop = unlock
+            .and(drop)
+            .map(|d| figure_text::fixed_text(d.abs(), base::BEAT_ERROR));
+        let be_from = be.map(|_| {
+            let mut from = match (unlock, &be_drop) {
+                (Some(_), Some(d)) => format!(
+                    "{} From the drop, a second opinion: {d} ms.",
+                    "From the unlock, the usual reading, as tg shows it: quote this one."
+                ),
+                (None, _) => "From the drop: the unlock couldn't be timed.".to_string(),
+                _ => "From the unlock, the usual reading, as tg shows it.".to_string(),
+            };
+            if let Some(note) = unlock.and_then(|_| measure::unlock_span_note(self.average_s)) {
+                from += &format!(" {note}");
+            }
+            from
+        });
+        let be_about: Vec<String> = shown
+            .and_then(|r| be_angle_words(r, lift))
+            .into_iter()
+            .chain(be_from)
+            .collect();
         let be_wait = unheard
             .clone()
             .or_else(|| (shown.is_some() && short_span && be.is_none()).then(more_beats))
@@ -1195,6 +1236,8 @@ impl Session {
                 "unit": "ms",
                 "source": source,
                 "source_label": be.map(|_| reading::beat_error_source_label(source)),
+                "drop_figure": be_drop,
+                "about": be_about,
                 "greyed": be.is_some() && BeatErrorSource::greyed(source),
                 "wait": be_wait.as_ref().map(pair),
                 "chips": own(Scope::BeatError, be.is_none()),

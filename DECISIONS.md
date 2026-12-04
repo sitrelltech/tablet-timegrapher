@@ -444,3 +444,39 @@ folder should open there; that has not been tried.
 All three are build constants or one package name: `sourceUrl` and
 `copyright` in `app/build.gradle.kts` (empty leaves About's row out), and
 `applicationId` there.
+
+### 33. The beat error from the drop, beside the one from the unlock
+
+The owner, with a Seiko NH35A on a USB microphone (2026-12-04): "if the
+beat error is 1.0 should the tik and ttok lines be further apart?" The
+card read 1.01 ms, and the strip drew the Tick and the Tock dots in one
+row.
+
+Both were core's, timed from different sounds of the beat. The card's
+figure is from the unlock, the first sound: 1.01 ms. The strip places each
+dot at the beat as a whole, nearer the drop, and there the two sides were
+0.015 ms apart. `timegrapher profile` on the take's own sound showed why.
+The impulse and the drop came at the same moment in the tick and in the
+tock, within 0.1 ms; the unlock came 1.05 ms earlier in the tick (10.87 ms
+before the beat, against 9.83 ms), the same at five places over 37
+minutes. Each side's unlock rose cleanly out of the noise floor, so
+neither was misread. The same difference is why the Tick read 273° and the
+Tock 301°.
+
+The desktop app says which figure is which: its help calls the drop's "the
+gap between the two lines of dots on the strip", and its Beat Error figure
+gives it on hover as "a second opinion". This app's help had been reworded
+to say the strip's gap was the card's figure, which is wrong, and its card
+gave no second figure. Now:
+
+- under "From the Unlock" the card writes "From the Drop" and that figure,
+  wherever the big figure is the unlock's;
+- pressing the figure says the desktop app's words (the unlock's is the
+  one to quote, the drop's a second opinion) and core's BE Angle;
+- the help says the strip's gap is the smaller figure.
+
+Not done: the strip still places its dots by the beat, as the desktop's
+does. Placing them by the unlock, so that the two rows stand the big
+figure apart, as on a timegrapher that triggers on the first sound, would
+need each beat's unlock time from core. Which of the two a Weishi shows for
+this watch has not been compared.

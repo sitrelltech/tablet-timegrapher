@@ -352,7 +352,8 @@ fun BeatErrorCard(snapshot: Snapshot?, modifier: Modifier = Modifier, trend: Boo
         help = Help.beatError,
         trailing = { LimitsChip("Beat Error", card?.chips.orEmpty()) },
         figure = {
-            val about = listOfNotNull(card?.sourceLabel?.let { "$it." }) + card?.chips.orEmpty().map { it.long }
+            val from = card?.about.orEmpty().ifEmpty { listOfNotNull(card?.sourceLabel?.let { "$it." }) }
+            val about = from + card?.chips.orEmpty().map { it.long }
             FigureOrWait(
                 card?.figure, card?.pm, card?.unit ?: "ms", card?.wait ?: notListening(snapshot), card?.greyed == true,
                 title = "Beat Error", about = about,
@@ -364,7 +365,11 @@ fun BeatErrorCard(snapshot: Snapshot?, modifier: Modifier = Modifier, trend: Boo
                 val label = card?.sourceLabel
                 if (card?.figure != null && label != null) {
                     val from = label.removePrefix("Beat Error ").replaceFirstChar { it.uppercase() }
-                    Txt(from, Type.small(), maxLines = 2, modifier = Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) {
+                        Txt(from, Type.small(), maxLines = 1)
+                        // The other timing: the gap between the strip's two rows of dots.
+                        card.dropFigure?.let { Txt("From the Drop $it ms", Type.small(), maxLines = 1) }
+                    }
                     Spacer(Modifier.width(8.dp))
                 } else {
                     Spacer(Modifier.weight(1f))

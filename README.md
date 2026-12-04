@@ -93,7 +93,8 @@ is a separate app to Android: this one installs beside it and does not
 replace it. The old copy keeps its own settings and its own takes (under
 `Android/data/org.example.timegrapher/files/takes`). Share or copy out the
 takes you want from it, in its Takes pane or over USB, before you remove
-it.
+it. To update such a copy where it is instead, build for its ID:
+`./gradlew :app:assembleDebug -PapplicationId=org.example.timegrapher`.
 
 A watch is heard best through a contact microphone. A USB one is listed
 under Settings > Microphone once it is plugged in; Signal (the microphone

@@ -30,6 +30,11 @@ fun git(vararg args: String): String? = runCatching {
 val gitCommit = git("rev-parse", "--short=12", "HEAD")?.trim().orEmpty()
 val gitDirty = git("status", "--porcelain")?.isNotBlank() ?: false
 
+// The ID a copy is installed under. -PapplicationId=... builds one that
+// updates a copy installed under another ID where it is, with its takes
+// (README, Putting it on a tablet). The code's own package does not change.
+val appId = providers.gradleProperty("applicationId").getOrElse("com.sitrelltech.tablettimegrapher")
+
 android {
     // The owner's choice (DECISIONS.md, 32). It is the app's identity on a
     // tablet: a copy under another ID is a separate app with its own takes.
@@ -38,7 +43,7 @@ android {
     ndkVersion = "27.1.12297006"
 
     defaultConfig {
-        applicationId = "com.sitrelltech.tablettimegrapher"
+        applicationId = appId
         minSdk = 26
         targetSdk = 36
         versionCode = 1

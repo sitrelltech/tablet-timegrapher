@@ -60,9 +60,14 @@ object Help {
         "How unevenly the tick and the tock are spaced, in milliseconds: zero when the balance's rest " +
             "point sits exactly midway between the pallet stones' lifting.",
         "## What It Shows",
-        "- The figure is timed from the unlock, the first sound of each beat, where that is found. " +
-            "Where it isn't, it is timed from the drop, drawn grey, and the card says so.",
-        "- On the Paper Strip it is the gap between the row of Tick dots and the row of Tock dots.",
+        "- The big figure is timed from the unlock, the first sound of each beat, where that is found: " +
+            "the usual reading, and the one to quote. Where it isn't found, the figure is timed from the " +
+            "drop, drawn grey, and the card says so.",
+        "- The smaller one under it is timed from the beat as a whole, nearer the drop. It is the gap " +
+            "between the row of Tick dots and the row of Tock dots on the Paper Strip, so the two rows " +
+            "can lie together while the big figure is not zero.",
+        "- Press the figure for the beat error as an angle of the balance's swing, which stays the same " +
+            "as the amplitude falls.",
         "## Reading It",
         "- It is shown as a size. Which beat is the tick depends on where the analysis first locks on, " +
             "so which side is longer can flip from one run to the next.",
