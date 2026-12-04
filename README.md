@@ -269,7 +269,7 @@ Microphone.
 
 GPL-3.0-or-later, as `timegrapher-core` is. See [LICENSE](LICENSE) and
 [NOTICE.md](NOTICE.md), which says what the app is built on and where it
-follows Open Timegrapher's own words and code.
+takes from Open Timegrapher's own source.
 
 A copy of the app carries what the licences ask to go with it. Settings >
 About says which commit of this source the copy was built from, and whether

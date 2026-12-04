@@ -10,6 +10,12 @@
 //! view, and the same rule for where a line breaks. The scale's round
 //! ends, its steps, how it holds still while the readings move inside it,
 //! and its numbers are core's `chart_scale`. The app only draws.
+//!
+//! `gap_before`, `joined`, `runs`, `range`, the least spans and the test
+//! below are taken from those files of Open Timegrapher's desktop app at
+//! commit 736b0295b3d8 (GPL-3.0-or-later, by Peter Hudson and its
+//! contributors), changed for this app from 2026-12-04. NOTICE.md lists
+//! what was taken.
 
 use std::cell::Cell;
 

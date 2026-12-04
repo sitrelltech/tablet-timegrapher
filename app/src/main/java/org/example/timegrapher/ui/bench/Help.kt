@@ -6,8 +6,12 @@ import org.example.timegrapher.core.CoreInfo
 import org.example.timegrapher.core.Native
 
 /**
- * What each "?" says. The texts follow Open Timegrapher's own help, cut to
- * what this app shows and reworded where a press stands in for a hover.
+ * What each "?" says. The texts are Open Timegrapher's own help
+ * (`crates/timegrapher-app/src/help.rs` at commit 736b0295b3d8,
+ * GPL-3.0-or-later, by Peter Hudson and its contributors), taken on
+ * 2026-12-04: about a fifth of the lines word for word, most of the rest
+ * cut to what this app shows or reworded where a press stands in for a
+ * hover. The Positions Test's and Takes' are this app's own.
  *
  * Each is a list of lines in the guide's shape: the first answers "what is
  * this?" in a sentence; a line starting `## ` heads a group; `- ` is a

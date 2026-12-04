@@ -385,6 +385,8 @@ fun ToolSeparator() {
 /**
  * A caveat's short words as a chip writes them, in Title Case (guide, 5):
  * every word capitalised but units and the small words inside a phrase.
+ * Open Timegrapher's `chip_words` (`crates/timegrapher-app/src/app.rs` at
+ * commit 736b0295b3d8, GPL-3.0-or-later), in Kotlin since 2026-12-04.
  */
 fun chipWords(short: String): String = short.split(' ').mapIndexed { n, w ->
     val keep = w in setOf("s", "bph", "ms", "is") ||

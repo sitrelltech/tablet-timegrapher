@@ -10,8 +10,12 @@ decided, why, and who decided it.
 `timegrapher-core` is a Cargo git dependency at
 `736b0295b3d80578ed1f7bae638ccc6c24e420c0` (main, 2026-12-04), after the
 live-display fixes #2320, #2323, #2486, #2527 and #2542, which v1.1.0 does
-not have. Move to the 1.2 tag when it is released. Nothing of Pete's app is
-forked or copied. *(The brief.)*
+not have. Move to the 1.2 tag when it is released. The desktop app is not
+forked, and no file of it is in this repository. Parts of the bridge, and
+the help texts, were taken from its source and the command-line tool's
+where the same logic or words were needed outside core: 15, 22, 24 and 31
+below, and NOTICE.md, say which. *(The brief; the last sentence corrects an
+earlier one that said nothing of it was copied.)*
 
 ### 2. Core decides; the app draws
 
@@ -26,7 +30,9 @@ app's cards for the waiting and no-watch words. *(The brief.)*
 
 The UI is Kotlin and Compose, rebuilt to Open Timegrapher's design guide,
 palette (read from core), fonts and bench layout, changed only where touch
-needs it. No egui code is copied. *(The owner chose Compose.)*
+needs it. None of its egui drawing code is copied. Some of the numbers and
+rules it draws by are (NOTICE.md lists them), so that the strip is drawn
+as its strip is. *(The owner chose Compose.)*
 
 ### 4. Its own name and icon
 
@@ -269,13 +275,19 @@ paper still?" With it on, the trace is drawn across a paper that does not
 move and, at its far edge, starts again from the first one over the trace
 before it, as a bench timegrapher's screen does.
 
-It is this app's own and not the desktop app's, so it is off to begin with:
-until it is switched on the strip is the desktop's. Only the placing
-changes. Both papers show the same last Length seconds of core's beats,
-with the same leads, positions, breaks and overlays; nothing is read
-differently. What is left of the page before is drawn fainter, a gap is
-kept clear ahead of the newest beat, and the axis writes at each place the
-time of what is drawn there. The placing is `PaperTime`
+The desktop app has the same thing, Still Paper (its `strip/sweep.rs`),
+off to begin with there as here. This entry first said the option was this
+app's own: that was wrong, and `sweep.rs` had not been read when
+`PaperTime` was written. The two place a time alike: the pen at the take's
+time modulo Length, the lap before ahead of it, 4% of the paper kept clear
+between. This app draws the lap before fainter, which the desktop's code,
+as far as it has been read since, does not; and it does not keep the
+desktop's least gap of 8 points. Nothing has been changed to match it yet.
+
+Only the placing changes. Both papers show the same last Length seconds of
+core's beats, with the same leads, positions, breaks and overlays; nothing
+is read differently. The axis writes at each place the time of what is
+drawn there. The placing is `PaperTime`
 (`app/src/main/java/.../ui/bench/PaperTime.kt`), with its own unit tests.
 
 ### 28. The plain bench
@@ -373,3 +385,37 @@ again, where listening keeps the next second in it that does read.
 Still under the lock, and growing with the take: the table of a take's own
 positions, read once a second while the Positions pane shows. Not looked
 into: why listening costs that tablet most of a processor core.
+
+### 31. What goes with a copy, and what was taken, is said
+
+Before the app goes to anyone else (2026-12-04), the review session read
+the repository against GPL-3.0-or-later and the licences of what it is
+built with, and asked for six things. What was decided in doing them:
+
+- **The libraries' notices are written from the build.** `cargo metadata`
+  names the crates and Gradle the Android libraries, so the list cannot
+  name a library that is not in the app or miss one that is
+  (`app/third-party.gradle.kts`). It takes each crate's own licence files,
+  which carry its copyright lines, rather than one text per licence. A text
+  is given once for everything that carries the same words. The crates the
+  compiler only runs are listed, marked, though they are in no copy: it
+  costs nothing to name them. Every build checks the list against
+  `Cargo.lock` and the Gradle dependencies by their SHA-256, written at
+  the list's head.
+- **Not in the list:** the Rust standard library's own long notice (a line
+  says where it is), and whatever the NDK's toolchain links in besides (its
+  unwinder and compiler runtime). Those were not gone through.
+- **About shows the texts**, so a copy tells its user how to read the
+  licence it comes under, and the commit it was built from, so its source
+  can be found.
+- **What was taken from the desktop app was more than these pages said.**
+  Entries 1 and 3 said nothing of it was copied. Comparing the two trees
+  line by line found about a third of `bridge/src/positions.rs` and two
+  fifths of `bridge/src/overlay.rs` to be its lines, a twelfth of
+  `bridge/src/session.rs`, and a fifth of the help texts word for word.
+  That is what its licence allows a GPL work to do; what it asks is that
+  it be said, with a date. NOTICE.md now lists it, and each file says it at
+  its head. The list was made afterwards by comparison, not from a record
+  kept while writing, and may miss a line.
+- **Each of the app's own source files names its licence** in its first
+  line (`SPDX-License-Identifier`).

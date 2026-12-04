@@ -6,6 +6,14 @@
 //! `Feed`, for how the analyzer, the strip's anchor and the trend are
 //! driven) and the desktop app's reading cards (for which of core's words
 //! stand in a figure's place). Nothing here measures anything.
+//!
+//! Some of it is taken from them, not only after them: `ScopeSpan` (the
+//! desktop app's `Zoom`), `said_elsewhere`, `limits` and `unheard` (its
+//! `app/readouts.rs`), the Tick Tock Profile's dB scale (`profiles.rs`),
+//! and the anchor and the kept trend (the CLI's `record_cmd.rs`), from
+//! Open Timegrapher at commit 736b0295b3d8 (GPL-3.0-or-later, by Peter
+//! Hudson and its contributors), changed for this app from 2026-12-04.
+//! NOTICE.md lists what was taken.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};

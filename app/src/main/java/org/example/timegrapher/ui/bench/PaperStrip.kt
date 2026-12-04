@@ -38,6 +38,11 @@ import kotlin.math.min
 /** On a still paper, how strongly what is left of the page before is drawn: it is about to be drawn over. */
 private const val OLD_PAGE = 0.45f
 
+// The four values below, the time axis's steps and `wrap` are the desktop
+// app's (`crates/timegrapher-app/src/theme.rs` and `strip.rs` at Open
+// Timegrapher's commit 736b0295b3d8, GPL-3.0-or-later), typed in here on
+// 2026-12-04 so the strip is drawn as its strip is.
+
 /** The position track fades over this long after a settle, seconds (design guide, 11). */
 private const val TRACK_FADE_S = 40.0
 

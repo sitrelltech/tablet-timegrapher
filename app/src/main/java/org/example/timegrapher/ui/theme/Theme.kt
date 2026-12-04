@@ -71,7 +71,9 @@ data class Palette(
     /**
      * How strongly the strip's track shows the position, as fractions of
      * [positions]: solid while the watch settles, then fading from the
-     * second to the third. Stronger in light mode (design guide, 7).
+     * second to the third. Stronger in light mode (design guide, 7). The
+     * six values are the desktop app's (`crates/timegrapher-app/src/theme.rs`
+     * at Open Timegrapher's commit 736b0295b3d8), typed in on 2026-12-04.
      */
     val track: List<Float>,
     /** What a sheet dims the window behind it with. */

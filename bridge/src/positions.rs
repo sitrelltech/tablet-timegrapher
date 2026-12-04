@@ -13,6 +13,14 @@
 //! `position_line::test_lines` for the lines drawn beside the table. A
 //! take whose positions were marked by hand on the Position card is read
 //! by core's `session::positions_table`. Nothing here measures anything.
+//!
+//! Much of this file is not only after those files but taken from them:
+//! the test's steps (`Test`), its kept results and their file (`Kept`),
+//! the step panel's words and buttons, and `log_of_at`, from Open
+//! Timegrapher's `crates/timegrapher-app/src/guided.rs`,
+//! `guided/heard.rs` and `steady.rs` at commit 736b0295b3d8 (GPL-3.0-or-later,
+//! by Peter Hudson and its contributors), changed for this app from
+//! 2026-12-04. NOTICE.md lists what was taken.
 
 use std::ops::RangeInclusive;
 
