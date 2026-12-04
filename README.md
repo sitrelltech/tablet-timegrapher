@@ -231,12 +231,14 @@ Microphone.
 
 ## What has not been tried, and what is not built
 
-- **No physical tablet, and no watch on a microphone yet.** The automated
-  checks use core's synthetic watch through the path a microphone takes, on
-  an Android 16 tablet emulator, whose own microphone only proved that
-  capture opens, runs and keeps a take. One real watch's recording has been
-  played through the app with Play a File (above). The first run on a
-  tablet with a watch on a microphone is still to do.
+- **No watch on a microphone yet.** The automated checks use core's
+  synthetic watch through the path a microphone takes, on an Android 16
+  tablet emulator, whose own microphone only proved that capture opens,
+  runs and keeps a take. One real watch's recording has been played
+  through the app with Play a File (above). On a physical tablet (an Amazon
+  Fire, Android 9, 64-bit) the app has been installed and opened: the plain
+  bench drew and core's library loaded. It has not listened to anything
+  there yet. The first run with a watch on a microphone is still to do.
 - Android mutes the microphone of an app that is not on screen, so a take
   only hears the watch while the app is in front. Keep the Screen On is on
   by default for that reason.
