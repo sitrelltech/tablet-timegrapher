@@ -117,6 +117,7 @@ fun ChartsPane(vm: BenchViewModel, settings: AppSettings, snapshot: Snapshot?) {
                 // Say what the points are, and how many.
                 Txt("${vm.core.averages.firstOrNull { it.s == snapshot.averageS }?.text ?: "${snapshot.averageS} s"} readings (${trend.t.size})", Type.small())
             }
+            CardHelp(Pane.Charts.title, Help.charts)
         }
         val trend = snapshot?.trend ?: Trend()
         val end = max(snapshot?.recordedS ?: 0.0, 10.0)

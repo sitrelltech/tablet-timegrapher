@@ -51,6 +51,12 @@ object Native {
     @JvmStatic external fun snapshot(handle: Long, stripSeconds: Double): String
     @JvmStatic external fun readingOver(handle: Long, endSeconds: Double, measureSeconds: Double): String
 
+    /** The Tick Tock Profile: each side's typical sound and the marks core read on it. */
+    @JvmStatic external fun profiles(handle: Long): String
+
+    /** The Scope: the latest [ring] beats' sound on each side, a window round each. */
+    @JvmStatic external fun scope(handle: Long, beforeSeconds: Double, afterSeconds: Double, ring: Int): String
+
     /** [bph] 0 is Auto; [liftDeg] not a number takes the calibre's or the default; [calibre] empty is none. */
     @JvmStatic external fun retune(handle: Long, bph: Int, liftDeg: Double, calibre: String)
     @JvmStatic external fun setAverage(handle: Long, seconds: Double)

@@ -338,6 +338,37 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_snapshot<'l>(
     })
 }
 
+/// The Tick Tock Profile: each side's typical sound and its marks.
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_profiles<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+) -> jstring {
+    doc(&mut env, |_| {
+        let s = unsafe { session(handle) }?;
+        let p = lock(&s.session).profiles();
+        Ok(p)
+    })
+}
+
+/// The Scope: the latest beats' sound, a window round each.
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_scope<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    before_s: jdouble,
+    after_s: jdouble,
+    ring: jint,
+) -> jstring {
+    doc(&mut env, |_| {
+        let s = unsafe { session(handle) }?;
+        let v = lock(&s.session).scope(before_s, after_s, ring.max(1) as usize);
+        Ok(v)
+    })
+}
+
 /// The reading over `measure_s` before `end_s`: one position of a test.
 #[no_mangle]
 pub extern "system" fn Java_org_example_timegrapher_core_Native_readingOver<'l>(

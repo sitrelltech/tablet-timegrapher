@@ -25,6 +25,14 @@ enum class ThemeChoice(val label: String) {
     Light("Light"),
 }
 
+/** The sound pane under the Paper Strip, if any. */
+@Serializable
+enum class Lower(val title: String) {
+    None(""),
+    Profile("Tick Tock Profile"),
+    Scope("Scope"),
+}
+
 /** The pane shown under the reading cards. */
 @Serializable
 enum class Pane(val title: String) {
@@ -78,6 +86,7 @@ data class AppSettings(
     val lockLandscape: Boolean = true,
     val textScale: Float = 1.0f,
     val pane: Pane = Pane.PaperStrip,
+    val lower: Lower = Lower.Profile,
 
     // The paper strip.
     val stripHalfWidthMs: Double = 10.0,

@@ -247,6 +247,39 @@ data class ReadingOver(
     val limits: List<Fact> = emptyList(),
 )
 
+/** One side's typical sound (core's `TickProfile`): levels point by point, and the edges core read on them. */
+@Serializable
+class ProfileSide(
+    val beats: Int = 0,
+    @SerialName("t0_ms") val t0Ms: Double = 0.0,
+    @SerialName("step_ms") val stepMs: Double = 1.0,
+    val median: FloatArray = FloatArray(0),
+    val p10: FloatArray = FloatArray(0),
+    val p90: FloatArray = FloatArray(0),
+    val floor: Float = 0f,
+    @SerialName("unlock_ms") val unlockMs: Double? = null,
+    @SerialName("drop_ms") val dropMs: Double? = null,
+    @SerialName("peak_ms") val peakMs: Double? = null,
+    /** Beats, Unlock, Drop and Unlock to Drop, in core's words. */
+    val facts: List<String> = emptyList(),
+)
+
+@Serializable
+class Profiles(
+    @SerialName("fact_names") val factNames: List<String> = emptyList(),
+    val tick: ProfileSide? = null,
+    val tock: ProfileSide? = null,
+)
+
+/** The latest beats' sound, a window round each: the Tick's and the Tock's, oldest first. */
+@Serializable
+class ScopeTraces(
+    @SerialName("t0_ms") val t0Ms: Double = 0.0,
+    @SerialName("step_ms") val stepMs: Double = 1.0,
+    val tick: List<FloatArray> = emptyList(),
+    val tock: List<FloatArray> = emptyList(),
+)
+
 // What core knows that never changes.
 
 @Serializable

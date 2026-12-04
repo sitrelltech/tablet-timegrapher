@@ -45,6 +45,14 @@ class Session private constructor(handle: Long) : AutoCloseable {
         BridgeJson.decodeFromString(ReadingOver.serializer(), Native.readingOver(h, endSeconds, measureSeconds))
     }
 
+    fun profiles(): Profiles? = use { h ->
+        BridgeJson.decodeFromString(Profiles.serializer(), Native.profiles(h))
+    }
+
+    fun scope(beforeSeconds: Double, afterSeconds: Double, ring: Int): ScopeTraces? = use { h ->
+        BridgeJson.decodeFromString(ScopeTraces.serializer(), Native.scope(h, beforeSeconds, afterSeconds, ring))
+    }
+
     fun retune(bph: Int?, liftDeg: Double?, calibre: String) {
         use { Native.retune(it, bph ?: 0, liftDeg ?: Double.NaN, calibre) }
     }

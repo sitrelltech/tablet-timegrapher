@@ -16,6 +16,13 @@ import kotlinx.coroutines.sync.withLock
 import org.example.timegrapher.audio.InputDevice
 import org.example.timegrapher.audio.MicCapture
 
+/** The Scope's window round each beat's reference point, seconds: one sound, from before its unlock to after its drop. */
+const val SCOPE_BEFORE_S = 0.014
+const val SCOPE_AFTER_S = 0.006
+
+/** How many of the latest beats the Scope draws over each other on each side. */
+const val SCOPE_RING = 8
+
 /** Where a take is in its life. */
 enum class Phase { Idle, Starting, Listening, Stopping, Stopped }
 
@@ -32,7 +39,7 @@ sealed interface Input {
  * reading itself.
  */
 class Engine {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val work = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val gate = Mutex()
 
     private val _snapshot = MutableStateFlow<Snapshot?>(null)
@@ -40,6 +47,15 @@ class Engine {
     private val _phase = MutableStateFlow(Phase.Idle)
     private val _problem = MutableStateFlow<String?>(null)
     private val _opened = MutableStateFlow<MicCapture.Opened?>(null)
+
+    private val _profiles = MutableStateFlow<Profiles?>(null)
+    private val _scope = MutableStateFlow<ScopeTraces?>(null)
+
+    /** The Tick Tock Profile, asked of core only while something shows it. */
+    val profiles: StateFlow<Profiles?> = _profiles.asStateFlow()
+
+    /** The Scope's traces, asked of core only while the Scope shows. */
+    val scope: StateFlow<ScopeTraces?> = _scope.asStateFlow()
 
     val snapshot: StateFlow<Snapshot?> = _snapshot.asStateFlow()
     val meter: StateFlow<Meter> = _meter.asStateFlow()
@@ -57,6 +73,17 @@ class Engine {
     @Volatile private var stripSeconds = 30.0
     @Volatile private var dirty = false
     @Volatile private var lengthS = 0
+    @Volatile private var wantProfiles = false
+    @Volatile private var wantScope = false
+
+    /** Say which of the sound panes are on show, so only those are asked of core. */
+    fun show(profile: Boolean, scope: Boolean) {
+        if (profile != wantProfiles || scope != wantScope) {
+            wantProfiles = profile
+            wantScope = scope
+            dirty = true
+        }
+    }
 
     fun setStripSeconds(seconds: Double) {
         if (seconds != stripSeconds) {
@@ -76,7 +103,7 @@ class Engine {
 
     /** Start a take. [lengthSeconds] 0 runs until [stop]. */
     fun start(input: Input, config: SessionConfig, lengthSeconds: Int) {
-        scope.launch(Dispatchers.IO) {
+        work.launch(Dispatchers.IO) {
             gate.withLock { startLocked(input, config, lengthSeconds) }
         }
     }
@@ -86,6 +113,8 @@ class Engine {
         _phase.value = Phase.Starting
         _problem.value = null
         closeSession()
+        _profiles.value = null
+        _scope.value = null
         lengthS = lengthSeconds
         try {
             when (input) {
@@ -131,7 +160,7 @@ class Engine {
     }
 
     private fun startPolling() {
-        poll = scope.launch {
+        poll = work.launch {
             var seen = -1L
             while (isActive) {
                 val s = session ?: break
@@ -141,6 +170,9 @@ class Engine {
                     seen = m.passes
                     dirty = false
                     try {
+                        // The Scope draws the profile's marks, so it asks for both.
+                        if (wantProfiles || wantScope) _profiles.value = s.profiles()
+                        if (wantScope) _scope.value = s.scope(SCOPE_BEFORE_S, SCOPE_AFTER_S, SCOPE_RING)
                         s.snapshot(stripSeconds)?.let { snap ->
                             _snapshot.value = snap
                             // A file or a timed demo reached its end.
@@ -164,7 +196,7 @@ class Engine {
 
     /** Stop the take: the microphone is let go and core finishes the take's files. */
     fun stop() {
-        scope.launch(Dispatchers.IO) {
+        work.launch(Dispatchers.IO) {
             gate.withLock {
                 if (_phase.value != Phase.Listening) return@withLock
                 _phase.value = Phase.Stopping
@@ -193,7 +225,7 @@ class Engine {
     /** Apply a change to the open take, then draw it. */
     private fun change(block: (Session) -> Unit) {
         val s = session ?: return
-        scope.launch {
+        work.launch {
             try {
                 block(s)
             } catch (e: IllegalStateException) {
@@ -220,11 +252,13 @@ class Engine {
 
     /** Forget the take on the bench: the cards go back to Not Listening. */
     fun clear() {
-        scope.launch(Dispatchers.IO) {
+        work.launch(Dispatchers.IO) {
             gate.withLock {
                 if (_phase.value == Phase.Listening || _phase.value == Phase.Starting) return@withLock
                 closeSession()
                 _snapshot.value = null
+                _profiles.value = null
+                _scope.value = null
                 _meter.value = Meter()
                 _phase.value = Phase.Idle
             }

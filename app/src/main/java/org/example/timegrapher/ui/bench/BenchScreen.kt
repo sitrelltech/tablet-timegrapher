@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,7 @@ import org.example.timegrapher.core.calibreDetail
 import org.example.timegrapher.core.checkBph
 import org.example.timegrapher.core.checkLift
 import org.example.timegrapher.settings.AppSettings
+import org.example.timegrapher.settings.Lower
 import org.example.timegrapher.settings.Pane
 import org.example.timegrapher.ui.settings.CalibreMenu
 import org.example.timegrapher.ui.settings.SettingsSheet
@@ -73,12 +75,23 @@ fun BenchScreen(vm: BenchViewModel, onListen: () -> Unit) {
     val problem by vm.engine.problem.collectAsStateWithLifecycle()
     val opened by vm.engine.opened.collectAsStateWithLifecycle()
     val kept by vm.kept.collectAsStateWithLifecycle()
+    val profiles by vm.engine.profiles.collectAsStateWithLifecycle()
+    val scope by vm.engine.scope.collectAsStateWithLifecycle()
     var over by remember { mutableStateOf<Over?>(null) }
+
+    // The sound panes sit under the Paper Strip; core is asked for them only while they show.
+    val lower = if (settings.pane == Pane.PaperStrip) settings.lower else Lower.None
+    LaunchedEffect(lower) { vm.engine.show(profile = lower == Lower.Profile, scope = lower == Lower.Scope) }
 
     Column(Modifier.fillMaxSize().background(p.window).safeDrawingPadding()) {
         TopRow(
             pane = settings.pane,
+            lower = lower,
             onPane = { pane -> vm.update { it.copy(pane = pane) } },
+            // A sound pane's icon shows it under the strip, or puts it away again.
+            onLower = { which ->
+                vm.update { it.copy(pane = Pane.PaperStrip, lower = if (lower == which) Lower.None else which) }
+            },
             onSettings = { over = Over.Settings },
         )
         Column(
@@ -90,8 +103,20 @@ fun BenchScreen(vm: BenchViewModel, onListen: () -> Unit) {
                 onTypeLift = { over = Over.TypeLift },
                 onTypeRate = { over = Over.TypeRate },
             )
-            Card(Modifier.fillMaxWidth().weight(1f), padding = 0.dp) {
+            Card(Modifier.fillMaxWidth().weight(if (lower == Lower.None) 1f else 1.15f), padding = 0.dp) {
                 PaneBody(vm, settings, snapshot, phase, meter, opened)
+            }
+            if (lower != Lower.None) {
+                Card(Modifier.fillMaxWidth().weight(1f), padding = 0.dp) {
+                    SoundPane(
+                        lower = lower,
+                        onLower = { which -> vm.update { it.copy(lower = which) } },
+                        profiles = profiles,
+                        scope = scope,
+                        snapshot = snapshot,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
         StatusBar(settings, snapshot, phase, problem, opened, kept, onDismissProblem = { vm.engine.clearProblem() })
@@ -124,7 +149,13 @@ fun BenchScreen(vm: BenchViewModel, onListen: () -> Unit) {
 
 /** The top row: the pane icons, each lit while its pane is on show, and the Settings gear at the far right. */
 @Composable
-private fun TopRow(pane: Pane, onPane: (Pane) -> Unit, onSettings: () -> Unit) {
+private fun TopRow(
+    pane: Pane,
+    lower: Lower,
+    onPane: (Pane) -> Unit,
+    onLower: (Lower) -> Unit,
+    onSettings: () -> Unit,
+) {
     val p = LocalPalette.current
     Row(
         Modifier.fillMaxWidth().height(Dimens.topRow).padding(horizontal = Dimens.gap12),
@@ -133,6 +164,10 @@ private fun TopRow(pane: Pane, onPane: (Pane) -> Unit, onSettings: () -> Unit) {
         Txt("Bench", Type.heading(), modifier = Modifier.padding(start = 4.dp, end = 12.dp))
         ToolSeparator()
         IconButton(Icons.paperStrip, Pane.PaperStrip.title, { onPane(Pane.PaperStrip) }, lit = pane == Pane.PaperStrip)
+        IconButton(Icons.profile, Lower.Profile.title, { onLower(Lower.Profile) }, lit = lower == Lower.Profile)
+        IconButton(Icons.scope, Lower.Scope.title, { onLower(Lower.Scope) }, lit = lower == Lower.Scope)
+        ToolSeparator()
+        Txt("Analysis", Type.small(), color = p.textTertiary, modifier = Modifier.padding(horizontal = 6.dp))
         IconButton(Icons.charts, Pane.Charts.title, { onPane(Pane.Charts) }, lit = pane == Pane.Charts)
         IconButton(Icons.microphone, Pane.Signal.title, { onPane(Pane.Signal) }, lit = pane == Pane.Signal)
         ToolSeparator()

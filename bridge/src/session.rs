@@ -1028,6 +1028,92 @@ impl Session {
     }
 }
 
+/// How long before a beat's trace the sound is taken from, for the
+/// high-pass to settle on, seconds: as the desktop's Scope takes it.
+const SCOPE_LEAD_S: f64 = 0.010;
+/// The Scope's high-pass corner, Hz: hum and rumble go, the tick stays.
+const SCOPE_HIGHPASS_HZ: f64 = 1000.0;
+/// Most points a profile's curve is handed over at: more than a tablet's
+/// plot has pixels to draw them with.
+const PROFILE_POINTS: usize = 480;
+
+/// Every `stride`th point of `v`.
+fn thinned(v: &[f32], stride: usize) -> Vec<f32> {
+    v.iter().step_by(stride.max(1)).copied().collect()
+}
+
+impl Session {
+    /// The Tick Tock Profile: each side's typical sound over the latest
+    /// settled beats, with the unlock, drop and peak the engine read on it
+    /// and its facts in core's words. Core's `tick_profiles`, thinned to
+    /// what a screen can draw.
+    pub fn profiles(&self) -> Value {
+        let side = |p: &Option<tg::profile::TickProfile>| -> Value {
+            let Some(p) = p else {
+                return Value::Null;
+            };
+            let stride = p.median.len().div_ceil(PROFILE_POINTS).max(1);
+            json!({
+                "beats": p.beats,
+                "t0_ms": p.t0_ms,
+                "step_ms": p.step_ms * stride as f64,
+                "median": thinned(&p.median, stride),
+                "p10": thinned(&p.p10, stride),
+                "p90": thinned(&p.p90, stride),
+                "floor": p.floor,
+                "unlock_ms": p.unlock_ms,
+                "drop_ms": p.drop_ms,
+                "peak_ms": p.peak_ms,
+                "facts": tg::profile::facts(p),
+            })
+        };
+        let [tick, tock] = self.live.tick_profiles();
+        json!({
+            "fact_names": tg::profile::FACT_NAMES,
+            "tick": side(tick),
+            "tock": side(tock),
+        })
+    }
+
+    /// The Scope: the sound of the latest beats as it came in, high-passed
+    /// by core's filter, the Tick's beats and the Tock's each oldest
+    /// first. `before_s` and `after_s` are the window round each beat's
+    /// reference point; `ring` is how many beats a side draws. As the
+    /// desktop's Scope picks and filters them.
+    pub fn scope(&self, before_s: f64, after_s: f64, ring: usize) -> Value {
+        let fs = f64::from(self.live.sample_rate());
+        let end = self.live.duration_s();
+        let beats = self.live.beats();
+        let lead = (SCOPE_LEAD_S * fs).round() as usize;
+        let row = |even: bool| -> Vec<Vec<f32>> {
+            let mut picked: Vec<&tg::beats::Beat> = beats
+                .iter()
+                .rev()
+                .filter(|b| b.time + after_s <= end)
+                .filter(|b| (b.index.rem_euclid(2) == 0) == even)
+                .take(ring.max(1))
+                .collect();
+            picked.reverse();
+            picked
+                .into_iter()
+                .filter_map(|b| {
+                    let from = b.time - before_s - SCOPE_LEAD_S;
+                    let sound = self.live.sound(from, before_s + SCOPE_LEAD_S + after_s)?;
+                    let mut x = sound.to_vec();
+                    tg::filter::highpass4(&mut x, fs, SCOPE_HIGHPASS_HZ);
+                    (x.len() > lead).then(|| x.split_off(lead))
+                })
+                .collect()
+        };
+        json!({
+            "t0_ms": -before_s * 1000.0,
+            "step_ms": 1000.0 / fs,
+            "tick": row(true),
+            "tock": row(false),
+        })
+    }
+}
+
 /// The sentence under a no-watch reading's title: core's reason, then why
 /// that reason means no watch.
 fn no_watch_hover(r: &LiveReading) -> String {

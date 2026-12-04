@@ -156,6 +156,7 @@ private fun StripToolbar(vm: BenchViewModel, settings: AppSettings) {
             onSelect = { across -> vm.update { it.copy(stripAcross = across) } },
         )
         Spacer(Modifier.weight(1f))
+        CardHelp(Pane.PaperStrip.title, Help.strip)
     }
 }
 

@@ -122,6 +122,8 @@ object Icons {
     // The panes.
     val readings = TgIcon("""<path d="M4 16.8a8 8 0 0 1 16 0"/><path d="M12 16.8l3.8-5.6"/><circle cx="12" cy="16.8" r="1" fill="currentColor" stroke="none"/>""")
     val paperStrip = TgIcon("""<path d="M3.5 5.5h17v13h-17z"/><circle cx="7" cy="14.5" r="1" fill="currentColor" stroke="none"/><circle cx="10.3" cy="13.2" r="1" fill="currentColor" stroke="none"/><circle cx="13.6" cy="11.9" r="1" fill="currentColor" stroke="none"/><circle cx="16.9" cy="10.6" r="1" fill="currentColor" stroke="none"/><circle cx="8.6" cy="11" r="1" fill="currentColor" stroke="none"/><circle cx="11.9" cy="9.7" r="1" fill="currentColor" stroke="none"/><circle cx="15.2" cy="8.4" r="1" fill="currentColor" stroke="none"/>""")
+    val profile = TgIcon("""<path d="M3 17.5h6.6c1.4 0 1.7-10 3.2-10s1.5 6.4 2.7 6.4 1.3 3.6 2.6 3.6H21"/><path d="M12.8 3.5v2"/>""")
+    val scope = TgIcon("""<path d="M3.5 5.5h17v13h-17z"/><path d="M6 12h2.6l1.2-3.4 1.9 7 1.7-5.2 1 1.6H18"/>""")
     val charts = TgIcon("""<path d="M4.5 4.5v15h15"/><path d="M7 15l3.4-4 3 2.4 5-6.4"/>""")
     val positions = TgIcon("""<circle cx="12" cy="12" r="6.2"/><path d="M18.2 12h2.3M12 8.4V12l2.5 1.6"/><path d="M12 3.2v1.4M12 19.4v1.4"/>""")
     val microphone = TgIcon("""<path d="M12 3.5a2.6 2.6 0 0 0-2.6 2.6v5.4a2.6 2.6 0 0 0 5.2 0V6.1A2.6 2.6 0 0 0 12 3.5z"/><path d="M6.5 11.2a5.5 5.5 0 0 0 11 0M12 16.7v3.3M9 20h6"/>""")
