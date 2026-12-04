@@ -649,3 +649,64 @@ the screen to it, which is part of the main thread's share.
 
 Not done: leaving the trend out of the snapshot while no pane shows it,
 which would take some of the 8%.
+
+### 36. A USB microphone hears the USB connection
+
+The status line's signal on the Fire tablet fell from 24 to 30 times the
+noise in the early afternoon to 8 to 13 by 16:48 (2026-12-04), and with it
+core's unlock reading went wrong for seconds at a time (35). The owner
+asked why, and whether Android was treating the sound; they had also
+changed the watch on the stand.
+
+**What it was not.** Every take of the afternoon was copied off the tablet
+and measured (the level of each beat's loudest millisecond and of the
+quietest 30 ms between beats, above 1.5 kHz; the spectrum of the quiet):
+
+- Not the seating, and not the watch. The ticks are as loud in every take,
+  -20.0 to -20.6 dBFS. Every take reads alike by the released command line
+  once the tones below are notched: 284° to 290° with its two sides 28° to
+  30° apart, 1.03 to 1.12 ms from the unlock, under 0.2 ms from the drop.
+  And for six minutes with no watch on the microphone at all (15:57 to
+  16:03) the background stood where it stood with one.
+- Not Android. The recording is from the USB device at its own 48 kHz,
+  16-bit, one channel, through Voice Recognition, with no effect on it
+  (`dumpsys media.audio_flinger`: "0 Effect Chains"), and the tablet's
+  `audio_effects.xml` configures no pre-processing for any source.
+
+**What it was.** The background between beats rose from -46 dBFS at 14:39
+to -40 by 16:40, and all of the rise is in two narrow places: steady tones
+at exact multiples of 1 kHz (8, 9 and 10 kHz; the 9 kHz one from -51 to
+-41 dBFS), which is the rhythm of a USB connection's own frames, and a
+band at 13.5 kHz that came and went (-52 to -37 dBFS). The rest of the
+spectrum did not move. It is electrical, carried in by the USB sound
+device, not sound in the room. While it rose the tablet's battery fell
+from 92% to 31% (the microphone is in its one port, so it cannot charge)
+and at 16:08 its screen dimmed itself a step; which of those, if either,
+makes it louder was not tested. At its worst the unlock's sound, which
+stands 11 dB over the quiet early in the afternoon, stood 4 to 5 dB over.
+
+**What takes it out** is core's own notch (`EnvelopeConfig::notch_hz`, the
+command line's `--notch`), which this app has had as Settings > Microphone
+> Notch Out. With 8000, 9000, 10000 and 13500 Hz notched, the same takes
+read again by the command line, each second's unlock beat error over 4 s:
+
+| Take | Within 0.3 ms of its middle, as recorded | Notched |
+|---|---|---|
+| 14:39, early afternoon | 100% | 100% |
+| 16:38 | 20% | 88% |
+| 16:48 | 7% | 98% |
+| 17:22 | 44% | 92% |
+
+and the 16:48 take as a whole reads 1.12 ± 0.01 ms where it read
+1.81 ± 0.20. On its first eight minutes 9000 Hz alone does nothing, and
+9000, 10000 and 13400 already give 97%. The early afternoon's take is not
+changed by them (1.01 ± 0.01 ms as recorded, 1.03 ± 0.01 notched). The
+four were typed into the tablet's Notch Out that evening:
+the status line's signal went from about 15 to 23.5 on the same watch, and
+the analysis thread from 27% of a processor core to 31%.
+
+What this leaves: the tones are this tablet's and this USB device's, found
+by hand from recordings. Another device will have others, and nothing in
+the app finds them yet. A take does not record which tones were notched
+while it was listened to; opened again, it is read with whatever Notch Out
+holds then.

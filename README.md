@@ -270,6 +270,13 @@ Microphone.
   core's analysis, which this app does not change. A take left listening
   for 4 h 23 min there showed what a slow tablet does to anything read
   under the session's lock (DECISIONS.md, 30).
+- **A USB microphone can carry the USB connection's own whine.** On that
+  Fire, steady tones at 8, 9 and 10 kHz and a band at 13.5 kHz grew
+  through an afternoon until core found a beat's unlock in the wrong place
+  for seconds at a time; the ticks were as loud as before. Typing those
+  tones into Settings > Microphone > Notch Out (core's own notch) put the
+  readings right (DECISIONS.md, 36). The tones were found by hand from
+  recordings: the app does not find them itself yet.
 - **Android 9 only: two hidden platform classes are asked for.** There
   Compose is refused the display lists it keeps its layers in and draws
   every change twice; `Android9Layers` asks the runtime to let this app
