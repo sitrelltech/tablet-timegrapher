@@ -88,8 +88,8 @@ data class AppSettings(
     val pane: Pane = Pane.PaperStrip,
     val lower: Lower = Lower.Profile,
     /**
-     * The plain bench: the three readings large and the Paper Strip, the
-     * settings to one side. Off, the bench has every pane, as the desktop's.
+     * The plain bench: Listen, Calibre and the three readings, large, over a
+     * full-width Paper Strip. Off, the bench has every pane, as the desktop's.
      */
     val plainBench: Boolean = true,
 

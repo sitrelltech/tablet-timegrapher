@@ -10,7 +10,7 @@ Every figure is measured by Peter Hudson's `timegrapher-core`, used
 unchanged as a library. This app only listens, asks core, and draws. It is
 not an Open Timegrapher release: see [NOTICE.md](NOTICE.md).
 
-![The plain bench the app starts with: the readings large, the Paper Strip, the settings to one side](docs/screens/plain-bench.png)
+![The plain bench the app starts with: the readings large, over a Paper Strip the full width of the screen](docs/screens/plain-bench.png)
 
 ![The bench with all its panes: the cards, the Paper Strip and the Tick Tock Profile](docs/screens/bench.png)
 
@@ -93,11 +93,12 @@ icon in the top row) shows its level and what Android opened.
 
 ## What it has
 
-- **The plain bench**, which the app starts with: Rate, Amplitude and Beat
-  Error large, the Paper Strip under them, and Listen, Position and Calibre
-  down one side, for regulating a watch at a workbench. **All Panes** in
-  its top row brings everything below; **Plain Bench** there, or in
-  Settings > Display, goes back.
+- **The plain bench**, which the app starts with, for regulating a watch
+  at a workbench: Listen, Calibre and Rate, Amplitude and Beat Error in one
+  row, the readings large, over a Paper Strip the full width of the screen.
+  It has no Position card: the position a take starts in is in Settings >
+  Watch. **All Panes** in its top row brings everything below; **Plain
+  Bench** there, or in Settings > Display, goes back.
 - **The bench:** Position, Calibre (core's table, with lift angle and beat
   rate; beat rate Auto unless set), Listen (with Save and Average Over),
   Rate, Amplitude (with Tick and Tock) and Beat Error, each with its ± and

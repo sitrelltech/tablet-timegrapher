@@ -511,7 +511,7 @@ private fun DisplaySection(vm: BenchViewModel, settings: AppSettings) {
     SettingsGroup("Bench") {
         SettingsRow(
             "Plain Bench",
-            "The three readings large and the Paper Strip, with the settings to one side: for regulating a " +
+            "The three readings large, over a Paper Strip the full width of the screen: for regulating a " +
                 "watch at a workbench. Off, the bench has every pane, as Open Timegrapher's.",
             first = true,
         ) {

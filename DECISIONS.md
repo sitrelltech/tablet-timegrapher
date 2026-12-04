@@ -287,10 +287,14 @@ readings large and the strip, with the analysis panes tucked away, the
 owner said yes.
 
 So the app starts with the plain bench (Settings > Display > Plain Bench,
-on). It shows Rate, Amplitude and Beat Error enlarged, the Paper Strip
-under them with only Centre in its row, and the Listen, Position and
-Calibre cards down one side. All Panes in the top row gives the bench as
-the desktop app lays it out, with every pane. Nothing was removed.
+on). It shows Listen, Calibre and Rate, Amplitude and Beat Error in one
+row, the readings enlarged, over the Paper Strip the full width of the
+screen with only Centre in its row. It has no Position card. A first
+arrangement had the three settings cards down one side; seeing it, the
+owner asked for the position picker to go, the strip to be full width and
+the cards along the top a little smaller. The position a take starts in is
+still in Settings > Watch. All Panes in the top row gives the bench as the
+desktop app lays it out, with every pane. Nothing was removed.
 
 It is this app's own layout, by the owner's choice, where the rule
 elsewhere is to look as the desktop app does: the cards, colours, words

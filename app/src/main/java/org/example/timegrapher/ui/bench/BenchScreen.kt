@@ -7,15 +7,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,8 +59,8 @@ internal fun degrees(v: Double): String =
 /** The lift angles offered beside a typed one, as the desktop app offers them. */
 private val LiftPresets = listOf(44.0, 49.0, 50.0, 52.0, 53.0, 55.0)
 
-/** The most the plain bench's readings are enlarged by: what a third of a tablet's width has room for. */
-private const val PLAIN_READINGS = 1.8f
+/** The most the plain bench's readings are enlarged by, where the width has room for more. */
+private const val PLAIN_READINGS = 1.5f
 
 /** What can lie over the bench, one at a time. */
 private enum class Over { Settings, TypeLift, TypeRate, StopTest }
@@ -77,8 +74,9 @@ private enum class Menu { Calibre, Lift, Rate, Average }
  * sized for a finger.
  *
  * The plain bench, which the app starts with, is for a workbench where a
- * watch is being regulated: the three readings large, the Paper Strip, and
- * the settings to one side. Every pane is one press away.
+ * watch is being regulated: Listen, Calibre and the three readings, large,
+ * in one row, over the Paper Strip the full width of the screen. It has no
+ * Position card. Every pane is one press away.
  */
 @Composable
 fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
@@ -277,8 +275,8 @@ internal fun listenWords(phase: Phase, snapshot: Snapshot?): String = when (phas
 
 /**
  * The six readings cards: Position, Calibre, Listen, Rate, Amplitude, Beat
- * Error. With [plain], the whole plain bench: the three settings cards down
- * one side, the three readings enlarged, and under them what [plain] draws.
+ * Error. With [plain], the whole plain bench: Listen, Calibre and the three
+ * readings enlarged in one row, and under them what [plain] draws.
  */
 @Composable
 private fun ReadingsCards(
@@ -409,29 +407,38 @@ private fun ReadingsCards(
     if (plain != null) {
         val gap = Arrangement.spacedBy(Dimens.gap12)
         val scale = LocalTextScale.current
-        Row(Modifier.fillMaxSize(), horizontalArrangement = gap) {
-            // The settings, to one side: seldom touched while a watch is being regulated.
-            Column(
-                Modifier.width(264.dp * scale).fillMaxHeight().verticalScroll(rememberScrollState()),
-                verticalArrangement = gap,
-            ) {
-                listen(Modifier.fillMaxWidth())
-                position(Modifier.fillMaxWidth())
-                calibre(Modifier.fillMaxWidth())
-            }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-                // The readings as large as a third of the width has room for.
-                val by = ((maxWidth - Dimens.gap12 * 2) / 3 / (178.dp * scale)).coerceIn(1f, PLAIN_READINGS)
-                Column(Modifier.fillMaxSize(), verticalArrangement = gap) {
-                    Enlarged(by) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gap12 / by)) {
-                            RateCard(snapshot, Modifier.weight(1f))
-                            AmplitudeCard(snapshot, Modifier.weight(1f))
-                            BeatErrorCard(snapshot, Modifier.weight(1f))
-                        }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wide = maxWidth
+            val readings: @Composable (Float) -> Unit = { by ->
+                Enlarged(by) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gap12 / by)) {
+                        RateCard(snapshot, Modifier.weight(1f))
+                        AmplitudeCard(snapshot, Modifier.weight(1f))
+                        BeatErrorCard(snapshot, Modifier.weight(1f))
                     }
-                    plain(Modifier.fillMaxWidth().weight(1f))
                 }
+            }
+            Column(Modifier.fillMaxSize(), verticalArrangement = gap) {
+                if (wide >= 1180.dp * scale) {
+                    // One row: Listen and Calibre at their own size, and the readings as large
+                    // as the rest of the width has room for, all of one height.
+                    val beside = (204.dp + 264.dp) * scale
+                    val by = ((wide - beside - Dimens.gap12 * 4) / 3 / (178.dp * scale)).coerceIn(1f, PLAIN_READINGS)
+                    Row(horizontalArrangement = gap) {
+                        listen(Modifier.width(204.dp * scale).height(ReadingsCardHeight * by))
+                        calibre(Modifier.width(264.dp * scale).height(ReadingsCardHeight * by))
+                        Box(Modifier.weight(1f)) { readings(by) }
+                    }
+                } else {
+                    // A narrower tablet: the settings above, the readings below.
+                    Row(horizontalArrangement = gap) {
+                        listen(Modifier.weight(1f))
+                        calibre(Modifier.weight(1.2f))
+                    }
+                    readings(((wide - Dimens.gap12 * 2) / 3 / (178.dp * scale)).coerceIn(1f, PLAIN_READINGS))
+                }
+                // The Paper Strip, the full width of the bench.
+                plain(Modifier.fillMaxWidth().weight(1f))
             }
         }
         return
