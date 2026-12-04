@@ -45,6 +45,9 @@ object Native {
     /** Open a kept take again: its sound replayed with the settings and positions its session.json records. */
     @JvmStatic external fun openTake(settings: String, dir: String, speed: Double): Long
 
+    /** The full-wind Positions Tests kept in [dir] that a test run now, 24 hours after winding, can be set against. */
+    @JvmStatic external fun fullWinds(dir: String): String
+
     /** The takes kept in [dir], newest first, each as its session.json records it. */
     @JvmStatic external fun takes(dir: String): String
 

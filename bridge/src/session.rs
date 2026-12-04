@@ -68,6 +68,9 @@ pub struct Config {
     /// A Positions Test to run from the take's start: how long each
     /// position is measured, seconds. None is a take with no test.
     pub test_measure_s: Option<f64>,
+    /// For a Positions Test run 24 hours after winding: the take folder
+    /// that holds the full-wind test's results it is set against.
+    pub test_after: Option<String>,
 }
 
 impl Default for Config {
@@ -88,6 +91,7 @@ impl Default for Config {
             save_dir: None,
             software: String::new(),
             test_measure_s: None,
+            test_after: None,
         }
     }
 }
@@ -319,8 +323,18 @@ impl Session {
         };
         // A Positions Test begins in the first position of its order, and
         // settles and measures by its own times, fixed while it runs.
+        // The 24 hour half is set against a full-wind test's kept results.
+        let full = match cfg.test_after.as_deref().filter(|_| cfg.test_measure_s.is_some()) {
+            Some(dir) => Some(positions::Kept::in_take(Path::new(dir)).ok_or_else(|| {
+                "The full-wind test's results could not be read from its take.".to_string()
+            })?),
+            None => None,
+        };
         let test = cfg.test_measure_s.map(|measure_s| {
             let mut test = positions::Test::new(given_settle, measure_s);
+            if let Some(full) = full {
+                test = test.after(full);
+            }
             // It begins with the take, at its first sample.
             test.tick(0.0);
             test
@@ -1341,7 +1355,9 @@ impl Session {
         match action {
             // Noted in the take like a position picked by hand, so its
             // session.json follows the test.
-            "next" if phase == TestPhase::Turn => {
+            // After the last position there is no next: the test ends by
+            // itself once that one is read.
+            "next" if phase == TestPhase::Turn && test.next_position().is_some() => {
                 if let Some(p) = test.advance(now) {
                     self.move_to(p);
                 }
@@ -1433,21 +1449,42 @@ impl Session {
         doc
     }
 
-    /// The table as text, written by core: "text", "tsv" or "csv".
+    /// The watch and how it was read, for a report's head and a test's
+    /// kept results.
+    fn about(&self, read_at: Option<u32>) -> positions::About {
+        positions::About {
+            watch: self.info.watch.clone(),
+            calibre: self.info.calibre.clone(),
+            bph: self.live.config().analysis.bph.or(read_at),
+            lift_deg: self.resolved.lift_deg(),
+            settle_s: Some(self.settle_s),
+            measure_s: self.test.as_ref().map(|t| t.measure_s),
+        }
+    }
+
+    /// The table as text, written by core: "text", "tsv" or "csv". In the
+    /// 24 hour half, with the full-wind test it is set against.
     pub fn positions_report(&mut self, format: &str) -> String {
         let (_, readings, order) = self.position_readings();
         if readings.is_empty() {
             return String::new();
         }
-        let about = positions::About {
-            watch: self.info.watch.clone(),
-            calibre: self.info.calibre.clone(),
-            bph: self.live.config().analysis.bph.or(readings.first().map(|r| r.bph)),
-            lift_deg: self.resolved.lift_deg(),
-            settle_s: Some(self.settle_s),
-            measure_s: self.test.as_ref().map(|t| t.measure_s),
-        };
-        positions::report(&readings, &order, &about, format)
+        let about = self.about(readings.first().map(|r| r.bph));
+        let earlier = self.test.as_ref().and_then(|t| Some((t.earlier()?, t.lifts())));
+        let earlier = earlier
+            .as_ref()
+            .map(|((figures, hours), lifts)| (figures.as_slice(), *hours, *lifts));
+        positions::report(&readings, &order, &about, earlier, format)
+    }
+
+    /// The finished test's results as the file kept beside its take
+    /// holds them (the desktop app's `positions-test.json`): a full-wind
+    /// test's, for a test 24 hours after to be set against. None with no
+    /// test, or one that measured nothing.
+    pub fn kept_test_json(&self) -> Option<String> {
+        let test = self.test.as_ref()?;
+        let read_at = test.readings_so_far().first().map(|r| r.bph);
+        Some(test.kept(&self.about(read_at))?.to_json())
     }
 }
 

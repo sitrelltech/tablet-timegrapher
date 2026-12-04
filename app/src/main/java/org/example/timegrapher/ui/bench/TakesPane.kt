@@ -136,6 +136,7 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
                         val facts = listOfNotNull(
                             take.lengthText.takeIf { it.isNotEmpty() },
                             take.positions.joinToString(", ").takeIf { it.isNotEmpty() },
+                            take.test,
                             take.figures,
                             when (take.breaks) {
                                 0 -> null

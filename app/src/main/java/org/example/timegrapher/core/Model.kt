@@ -347,6 +347,8 @@ data class LaneDoc(
     val text: String? = null,
     val figure: String? = null,
     val hover: String = "",
+    /** The full-wind test's figure at this position, in a 24 hour half. */
+    @SerialName("full_wind") val fullWind: Double? = null,
 )
 
 @Serializable
@@ -370,6 +372,27 @@ data class PositionLineDoc(
     val axis: List<Double>? = null,
     /** Each lane's ± bar, low and high, where core gives one. */
     val bars: List<List<Double>?> = emptyList(),
+    /** In a 24 hour half: what the solid and the hollow dots are. */
+    val key: List<String>? = null,
+)
+
+@Serializable
+data class ColumnDoc(val name: String, val unit: String = "", val hint: String = "", val strong: Boolean = false)
+
+@Serializable
+data class ComparisonRow(val label: String, val cells: List<String> = emptyList())
+
+/** The full-wind test and the 24 hour half side by side (core's `session::comparison`). */
+@Serializable
+data class ComparisonDoc(
+    val heading: String = "",
+    val columns: List<ColumnDoc> = emptyList(),
+    val rows: List<ComparisonRow> = emptyList(),
+    /** Im and Ie, in core's names. */
+    val line: String = "",
+    @SerialName("line_hint") val lineHint: String = "",
+    /** Why the amplitude change is not given, where it isn't. */
+    val note: String? = null,
 )
 
 /** The Positions Test pane as core gave it: a test's step panel and table, or a take's own table. */
@@ -397,6 +420,11 @@ data class PositionsDoc(
     @SerialName("can_report") val canReport: Boolean = false,
     @SerialName("settle_text") val settleText: String? = null,
     @SerialName("measure_text") val measureText: String? = null,
+    /** Under a table's heading: an earlier test's time, watch and calibre. */
+    val line: String? = null,
+    /** In a 24 hour half: the full-wind test's own table. */
+    val earlier: PositionsDoc? = null,
+    val comparison: ComparisonDoc? = null,
 )
 
 @Serializable
@@ -421,6 +449,8 @@ data class TakeDoc(
     val breaks: Int = 0,
     /** The readings kept at its end, in core's words. */
     val figures: String? = null,
+    /** A Positions Test's results kept beside it, as its list names them. */
+    val test: String? = null,
     val files: List<TakeFile> = emptyList(),
     val bytes: Long = 0,
     val sound: List<String> = emptyList(),
@@ -428,6 +458,24 @@ data class TakeDoc(
 
 @Serializable
 data class TakesDoc(val dir: String = "", val takes: List<TakeDoc> = emptyList())
+
+/** A kept full-wind Positions Test a 24 Hours After test can be set against. */
+@Serializable
+data class FullWindChoice(
+    /** Its take's folder. */
+    val dir: String,
+    /** As the list names it: when it began and what it measured. */
+    val text: String = "",
+    val line: String = "",
+    @SerialName("hours_ago") val hoursAgo: Double = 0.0,
+    val positions: Int = 0,
+)
+
+@Serializable
+data class FullWinds(val tests: List<FullWindChoice> = emptyList(), val none: String = "")
+
+fun fullWindsIn(dir: String): FullWinds =
+    BridgeJson.decodeFromString(FullWinds.serializer(), Native.fullWinds(dir))
 
 fun takesIn(dir: String): List<TakeDoc> =
     BridgeJson.decodeFromString(TakesDoc.serializer(), Native.takes(dir)).takes
@@ -691,6 +739,8 @@ data class SessionConfig(
     val software: String = "",
     /** A Positions Test to run from the take's start: how long each position is measured, seconds. */
     @SerialName("test_measure_s") val testMeasureS: Double? = null,
+    /** For a test run 24 hours after winding: the take folder holding the full-wind test's results. */
+    @SerialName("test_after") val testAfter: String? = null,
 )
 
 /** Core's synthetic watch, for the demo input (bridge/src/sources.rs, `Demo`). */

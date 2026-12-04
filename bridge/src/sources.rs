@@ -419,6 +419,11 @@ impl Shared {
                     // against, so the take stays on the input's own clock
                     // with core's "input clock not corrected" caveat.
                     let _ = std::fs::remove_file(dir.join(tg::take::CLOCK_LOG));
+                    // A Positions Test's results stay beside its take, in
+                    // the file the desktop app keeps them in.
+                    if let Some(results) = lock(&self.session).kept_test_json() {
+                        let _ = std::fs::write(dir.join(crate::positions::RESULTS_FILE), results);
+                    }
                     dir
                 });
             lock(&self.session).finished(saved);

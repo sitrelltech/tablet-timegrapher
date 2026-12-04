@@ -42,8 +42,10 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.example.timegrapher.BenchViewModel
 import org.example.timegrapher.core.Checked
+import org.example.timegrapher.core.ComparisonDoc
 import org.example.timegrapher.core.Native
 import org.example.timegrapher.core.Phase
 import org.example.timegrapher.core.PositionLineDoc
@@ -65,6 +67,7 @@ import org.example.timegrapher.ui.widgets.MenuField
 import org.example.timegrapher.ui.widgets.MenuItem
 import org.example.timegrapher.ui.widgets.Popover
 import org.example.timegrapher.ui.widgets.PopupMenu
+import org.example.timegrapher.ui.widgets.Segmented
 import org.example.timegrapher.ui.widgets.ToolRow
 import org.example.timegrapher.ui.widgets.ToolSeparator
 import org.example.timegrapher.ui.widgets.Txt
@@ -98,6 +101,9 @@ fun PositionsPane(
     var menu by remember { mutableStateOf<String?>(null) }
     var typing by remember { mutableStateOf<String?>(null) }
     var said by remember { mutableStateOf<String?>(null) }
+    val after by vm.testAfter.collectAsStateWithLifecycle()
+    val fullWinds by vm.fullWinds.collectAsStateWithLifecycle()
+    val compareWith by vm.compareWith.collectAsStateWithLifecycle()
     val under = below(Dimens.control + 4.dp)
     val context = LocalContext.current
 
@@ -124,10 +130,19 @@ fun PositionsPane(
                 Box {
                     WordButton(
                         "Start Test",
-                        { if (busy) said = "start" else onStartTest() },
+                        {
+                            when {
+                                busy -> said = "start"
+                                vm.startTestRefused() != null -> said = "refused"
+                                else -> onStartTest()
+                            }
+                        },
                         icon = Icons.play,
                         enabled = phase != Phase.Starting && phase != Phase.Stopping,
                     )
+                    if (said == "refused") {
+                        Popover("24 Hours After", listOf(vm.startTestRefused().orEmpty()), { said = null }, under)
+                    }
                     if (said == "start") {
                         Popover(
                             "Start Test",
@@ -173,6 +188,48 @@ fun PositionsPane(
             CardHelp(Pane.PositionsTest.title, Help.positions(doc?.info.orEmpty()))
         }
 
+        if (!running) {
+            // When the test is run: just after a full wind, or 24 hours after it, set against that test.
+            ToolRow(Modifier.fillMaxWidth().height(Dimens.topRow).padding(horizontal = Dimens.gap12)) {
+                Txt("Wind", Type.small(), modifier = Modifier.padding(start = 4.dp))
+                Segmented(
+                    options = listOf(false to "Full Wind", true to "24 Hours After"),
+                    selected = after,
+                    onSelect = vm::setTestAfter,
+                )
+                if (after) {
+                    ToolSeparator()
+                    Txt("Compare With", Type.small())
+                    Box {
+                        MenuField(
+                            compareWith?.text ?: "No Test Kept",
+                            { if (fullWinds.tests.isNotEmpty()) menu = "compare" else said = "refused" },
+                            Modifier.width(380.dp),
+                        )
+                        if (menu == "compare") {
+                            PopupMenu(
+                                items = fullWinds.tests.map { MenuItem(it.dir, it.text, it.line.takeIf { l -> l != it.text.substringBefore(" ·") }) },
+                                current = compareWith?.dir,
+                                onPick = { dir -> vm.setCompareWith(fullWinds.tests.firstOrNull { it.dir == dir }) },
+                                onDismiss = { menu = null },
+                                offset = under,
+                                minWidth = 380.dp,
+                            )
+                        }
+                    }
+                    Txt(
+                        if (compareWith != null) {
+                            "The watch neither wound nor worn since."
+                        } else {
+                            fullWinds.none
+                        },
+                        Type.small(),
+                        color = p.textSecondary,
+                    )
+                }
+            }
+        }
+
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -184,6 +241,9 @@ fun PositionsPane(
                     if (phase == Phase.Listening || snapshot != null) {
                         "This take has one position. Start Test leads the watch through the six, or mark each " +
                             "position on the Position card as you turn the watch: the table fills in from the second."
+                    } else if (after) {
+                        "Put the watch dial up without winding it, then press Start Test. The same six positions " +
+                            "are measured again and set against the full-wind test picked above."
                     } else {
                         choices.newTestHint
                     },
@@ -207,6 +267,20 @@ fun PositionsPane(
                     }
                 }
             }
+            // In a 24 hour half: the full-wind test's own table, then the two side by side.
+            doc.earlier?.let { earlier ->
+                Column(Modifier.horizontalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        earlier.heading?.let { Txt(it, Type.bodyStrong(), modifier = Modifier.padding(top = 6.dp)) }
+                        earlier.line?.let { Txt(it, Type.small(), color = p.textSecondary, modifier = Modifier.padding(top = 6.dp)) }
+                    }
+                    earlier.dimKey?.let { Txt(it, Type.small(), color = p.textSecondary) }
+                    Table(earlier)
+                    for (fact in earlier.facts) Txt(fact, Type.body())
+                    for (note in earlier.notes) Txt(note, Type.body())
+                }
+            }
+            doc.comparison?.let { Comparison(it) }
             doc.footer?.let { Txt(it, Type.small(), color = p.textTertiary) }
         }
     }
@@ -231,6 +305,42 @@ fun PositionsPane(
             onSave = { checked -> checked.value?.let { if (settle) vm.setSettle(it) else vm.setTestMeasure(it) } },
             onDismiss = { typing = null },
         )
+    }
+}
+
+/** The full-wind test and the 24 hour half side by side: each position's figures in both, and the change. */
+@Composable
+private fun Comparison(c: ComparisonDoc) {
+    val p = LocalPalette.current
+    val wide = 150.dp
+    Column(Modifier.horizontalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Txt(c.heading, Type.bodyStrong(), modifier = Modifier.padding(top = 6.dp))
+        Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Txt(
+                "Position",
+                Type.small().copy(fontWeight = FontWeight.SemiBold),
+                color = p.textSecondary,
+                modifier = Modifier.width(LabelWidth).padding(start = 8.dp),
+            )
+            for (column in c.columns) Head(column.name, column.unit, wide)
+        }
+        c.rows.forEachIndexed { i, row ->
+            Row(
+                Modifier
+                    .width(LabelWidth + wide * c.columns.size)
+                    .height(RowHeight)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (i % 2 == 0) p.control.copy(alpha = 0.55f) else Color.Transparent),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Txt(row.label, Type.body(), modifier = Modifier.width(LabelWidth).padding(start = 8.dp), maxLines = 1, softWrap = false)
+                row.cells.forEachIndexed { k, cell ->
+                    Cell(cell, wide, strong = c.columns.getOrNull(k)?.strong == true)
+                }
+            }
+        }
+        Txt(c.line, Type.body())
+        c.note?.let { Txt(it, Type.body(), color = p.textSecondary) }
     }
 }
 
@@ -455,12 +565,15 @@ private fun PositionLine(line: PositionLineDoc, modifier: Modifier = Modifier) {
     val split = lanes.indexOfFirst { it.group == "vertical" }.let { if (it <= 0) -1 else it }
     val laneH = 24.dp
     val gapH = 8.dp
-    val height = 44.dp + laneH * lanes.size + (if (split > 0) gapH else 0.dp) + 22.dp
+    // A 24 hour half's key takes a line of its own under the title.
+    val keyed = line.key != null
+    val head = if (keyed) 62.dp else 44.dp
+    val height = head + laneH * lanes.size + (if (split > 0) gapH else 0.dp) + 22.dp
     val color = seriesColor(p, line.series)
     Canvas(modifier.height(height)) {
         val left = 34.dp.toPx()
         val right = size.width - 8.dp.toPx()
-        val top = 44.dp.toPx()
+        val top = head.toPx()
         val (lo, hi, step) = Triple(axis[0], axis[1], axis[2])
         fun x(v: Double) = left + ((v - lo) / (hi - lo)).toFloat() * (right - left)
         fun y(i: Int) = top + laneH.toPx() * (i + 0.5f) + (if (split in 1..i) gapH.toPx() else 0f)
@@ -533,6 +646,25 @@ private fun PositionLine(line: PositionLineDoc, modifier: Modifier = Modifier) {
             }
             drawCircle(p.card, 5.5.dp.toPx(), Offset(x(v), cy))
             drawCircle(color, 4.dp.toPx(), Offset(x(v), cy))
+        }
+        // In a 24 hour half the full-wind test's figures are hollow dots in the same lanes.
+        lanes.forEachIndexed { i, lane ->
+            val full = lane.fullWind ?: return@forEachIndexed
+            if (full < lo || full > hi) return@forEachIndexed
+            drawCircle(p.card, 4.dp.toPx(), Offset(x(full), y(i)))
+            drawCircle(color, 4.dp.toPx(), Offset(x(full), y(i)), style = Stroke(1.5.dp.toPx()))
+        }
+        line.key?.takeIf { it.size >= 2 }?.let { key ->
+            // What the solid and the hollow dots are, under the title.
+            var kx = left
+            val ky = title.size.height + 2.dp.toPx()
+            key.forEachIndexed { k, name ->
+                val text = measurer.measure(name, small.copy(color = p.textSecondary))
+                val dot = Offset(kx + 4.dp.toPx(), ky + text.size.height / 2)
+                if (k == 0) drawCircle(color, 3.5.dp.toPx(), dot) else drawCircle(color, 3.5.dp.toPx(), dot, style = Stroke(1.5.dp.toPx()))
+                drawText(text, topLeft = Offset(kx + 11.dp.toPx(), ky))
+                kx += text.size.width + 22.dp.toPx()
+            }
         }
         // A rule between the horizontal positions and the vertical ones.
         if (split > 0) {

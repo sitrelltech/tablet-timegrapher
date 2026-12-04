@@ -18,6 +18,9 @@ import org.example.timegrapher.audio.InputDevice
 import org.example.timegrapher.audio.Inputs
 import org.example.timegrapher.core.CoreInfo
 import org.example.timegrapher.core.Engine
+import org.example.timegrapher.core.FullWindChoice
+import org.example.timegrapher.core.FullWinds
+import org.example.timegrapher.core.fullWindsIn
 import org.example.timegrapher.core.Input
 import org.example.timegrapher.core.Phase
 import org.example.timegrapher.core.SessionConfig
@@ -270,6 +273,56 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     /** Start a Positions Test: a new take, the watch dial up, led through the six positions. */
     fun startTest() = listen(test = true)
 
+    private val _testAfter = MutableStateFlow(false)
+
+    /** Whether the next Positions Test is the 24 Hours After half, set against a full-wind test. */
+    val testAfter: StateFlow<Boolean> = _testAfter.asStateFlow()
+
+    private val _fullWinds = MutableStateFlow(FullWinds())
+
+    /** The kept full-wind tests the next test can be set against: those begun 12 to 36 hours ago. */
+    val fullWinds: StateFlow<FullWinds> = _fullWinds.asStateFlow()
+
+    private val _compareWith = MutableStateFlow<FullWindChoice?>(null)
+
+    /** The full-wind test picked for the 24 Hours After half. */
+    val compareWith: StateFlow<FullWindChoice?> = _compareWith.asStateFlow()
+
+    fun setTestAfter(after: Boolean) {
+        _testAfter.value = after
+        if (after) refreshFullWinds()
+    }
+
+    fun setCompareWith(choice: FullWindChoice?) {
+        _compareWith.value = choice
+    }
+
+    /** Read the Takes folder for full-wind tests again; the newest is picked unless one already is. */
+    fun refreshFullWinds() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val found = try {
+                fullWindsIn(takesDir.absolutePath)
+            } catch (e: IllegalStateException) {
+                engine.report(e.message ?: "The kept tests could not be listed.")
+                FullWinds()
+            } catch (e: IllegalArgumentException) {
+                engine.report("The kept tests could not be listed: ${e.message ?: "no reason given"}.")
+                FullWinds()
+            }
+            _fullWinds.value = found
+            val picked = _compareWith.value
+            _compareWith.value = found.tests.firstOrNull { it.dir == picked?.dir } ?: found.tests.firstOrNull()
+        }
+    }
+
+    /** Why Start Test can't start the 24 Hours After half, when it can't; null when it can. */
+    fun startTestRefused(): String? = when {
+        !_testAfter.value -> null
+        _compareWith.value == null -> _fullWinds.value.none.ifEmpty { "No full-wind test is kept to set this one against." } +
+            " Run a full-wind test with the microphone and keep its take, then come back 24 hours later."
+        else -> null
+    }
+
     fun testAction(action: String) = engine.testAction(action)
 
     fun setTestMeasure(seconds: Double) = update { it.copy(testMeasureS = seconds) }
@@ -298,6 +351,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             saveDir = if (recording) scratchDir.absolutePath else null,
             software = software,
             testMeasureS = if (test) testMeasureS else null,
+            testAfter = if (test && _testAfter.value) _compareWith.value?.dir else null,
         )
         val input = when (s.input) {
             InputKind.Microphone -> {

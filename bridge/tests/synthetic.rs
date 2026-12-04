@@ -898,3 +898,63 @@ fn the_strip_overlays_are_the_trend_on_round_scales() {
     assert_eq!(overlays[0]["unit_line"], "(s/d)");
     assert_eq!(overlays[2]["name"], "Beat Error from the Unlock");
 }
+
+/// A Positions Test on a take that is kept leaves its results beside the
+/// take, in the file the desktop app keeps them in, and the Takes list
+/// says the take holds one.
+#[test]
+fn a_kept_tests_results_stay_beside_its_take() {
+    use tgbridge::positions;
+    let dir = std::env::temp_dir().join(format!("tgbridge-test-take-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let cfg = Config {
+        save_dir: Some(dir.to_string_lossy().into_owned()),
+        watch: "Bench Watch".into(),
+        settle_s: 5.0,
+        test_measure_s: Some(20.0),
+        ..Default::default()
+    };
+    let demo = Demo {
+        rate_s_per_day: 3.0,
+        speed: 20.0,
+        ..Default::default()
+    };
+    let shared = Shared::demo(&cfg, &demo).expect("the demo watch starts");
+    let started = std::time::Instant::now();
+    loop {
+        assert!(started.elapsed().as_secs() < 120, "the test never ended");
+        let mut s = lock(&shared.session);
+        if s.ended() {
+            break;
+        }
+        // Each next position as soon as the last is measured.
+        // Pressed after the last too: there it is not taken, and the test
+        // ends by itself.
+        if s.snapshot(30.0)["test"]["phase"] == "turn" {
+            s.test_action("next");
+        }
+        drop(s);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    shared.stop();
+    let snap = lock(&shared.session).snapshot(30.0);
+    assert_eq!(snap["test"]["whole"], true);
+    let take = std::path::PathBuf::from(snap["status"]["take_dir"].as_str().expect("a take folder"));
+    let kept = positions::Kept::in_take(&take).expect("its results beside it");
+    assert_eq!(kept.positions.len(), 6);
+    assert_eq!(kept.watch, "Bench Watch");
+    assert_eq!(kept.positions[0].position, "DU");
+    assert!(kept.listened, "read from the beats heard");
+    for row in &kept.positions {
+        assert!((row.rate_s_per_day.expect("a rate") - 3.0).abs() < 1.0, "{row:?}");
+    }
+    let listed = catalog::takes(&dir.to_string_lossy());
+    assert_eq!(listed["takes"][0]["test"], "Positions Test");
+    assert_eq!(listed["takes"][0]["positions"], serde_json::json!(["DU", "DD", "CD", "CL", "CU", "CR"]));
+    // Begun a moment ago, it is no full-wind test for a 24 hour half yet.
+    let offered = catalog::full_winds(&dir.to_string_lossy());
+    assert_eq!(offered["tests"].as_array().map(Vec::len), Some(0));
+    assert_eq!(offered["none"], "No full-wind test kept from 12 to 36 hours ago.");
+    let _ = std::fs::remove_dir_all(&dir);
+}

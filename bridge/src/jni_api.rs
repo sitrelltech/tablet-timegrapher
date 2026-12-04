@@ -478,6 +478,19 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_takes<'l>(
     })
 }
 
+/// The full-wind Positions Tests a test run now can be set against.
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_fullWinds<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    dir: JString<'l>,
+) -> jstring {
+    doc(&mut env, |env| {
+        let dir = text(env, &dir);
+        Ok(catalog::full_winds(&dir))
+    })
+}
+
 /// Open a kept take again: its sound replayed with the settings and
 /// positions its session.json records.
 #[no_mangle]

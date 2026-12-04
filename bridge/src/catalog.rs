@@ -300,6 +300,11 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
         "lift_deg": s["lift_deg"],
         "breaks": s["breaks"].as_array().map_or(0, Vec::len),
         "figures": figures.flatten(),
+        // A Positions Test's results kept beside it, as its list names them.
+        "test": crate::positions::Kept::in_take(dir).map(|k| match k.wind_h {
+            Some(h) => format!("Positions Test, {h:.1} h after full wind"),
+            None => "Positions Test".to_string(),
+        }),
         "files": files.iter().map(|f| json!({ "name": f.0, "bytes": f.1 })).collect::<Vec<_>>(),
         "bytes": files.iter().map(|f| f.1).sum::<u64>(),
         "sound": sound.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>(),
@@ -314,6 +319,35 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
         moves,
         sound,
         doc,
+    })
+}
+
+/// The full-wind Positions Tests kept in the takes folder `dir` that a
+/// test run now, 24 hours after winding, can be set against (those begun
+/// 12 to 36 hours ago), newest first, each as the list to pick from
+/// names it.
+pub fn full_winds(dir: &str) -> Value {
+    let now = crate::positions::unix_now();
+    let found: Vec<Value> = crate::positions::full_winds_in(std::path::Path::new(dir), now)
+        .into_iter()
+        .map(|(take, kept)| {
+            json!({
+                "dir": take.to_string_lossy(),
+                "text": kept.choice_text(),
+                "line": kept.line(),
+                "began_utc": kept.began_utc,
+                "hours_ago": tg::full_wind::hours_since(kept.began_unix, now),
+                "positions": kept.positions.len(),
+            })
+        })
+        .collect();
+    json!({
+        "tests": found,
+        "none": format!(
+            "No full-wind test kept from {:.0} to {:.0} hours ago.",
+            crate::positions::FULL_WIND_HOURS.start(),
+            crate::positions::FULL_WIND_HOURS.end()
+        ),
     })
 }
 

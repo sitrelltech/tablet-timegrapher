@@ -81,10 +81,15 @@ fn run_test(wait_s: f64) -> (Session, Vec<f32>) {
         position: "CR".into(),
         ..Default::default()
     };
-    let mut s = Session::new(&cfg, false).expect("a session starts");
+    run_test_of(&cfg, &WATCH, wait_s)
+}
+
+/// [`run_test`] with the session's settings and the watch in each position.
+fn run_test_of(cfg: &Config, watch_in: &[(f64, f64, f64); 6], wait_s: f64) -> (Session, Vec<f32>) {
+    let mut s = Session::new(cfg, false).expect("a session starts");
     let mut fed = Vec::new();
     let second = RATE as usize;
-    for (i, figures) in WATCH.iter().enumerate() {
+    for (i, figures) in watch_in.iter().enumerate() {
         let sound = watch(SETTLE_S + MEASURE_S + wait_s + 20.0, *figures);
         let mut at = 0;
         // This position until it is measured.
@@ -93,7 +98,7 @@ fn run_test(wait_s: f64) -> (Session, Vec<f32>) {
             feed(&mut s, &sound[at..at + second], &mut fed);
             at += second;
         }
-        if i + 1 == WATCH.len() {
+        if i + 1 == watch_in.len() {
             // The last: the test ends by itself once it is read.
             while !s.ended() {
                 assert!(at + second <= sound.len(), "the test never ended");
@@ -393,4 +398,150 @@ fn a_take_with_positions_marked_reads_as_cores_positions_table() {
     assert!(table.rows.iter().any(|r| r.position == Position::H6 && r.measurement.is_none()));
     let report = s.positions_report("text");
     assert!(report.contains("Crown Up (CU, 3H)"), "{report}");
+}
+
+/// The same watch a day on: slower in every position, and swinging less.
+const A_DAY_ON: [(f64, f64, f64); 6] = [
+    (2.0, 262.0, 0.30),
+    (4.0, 258.0, 0.35),
+    (-10.0, 231.0, 0.45),
+    (7.0, 236.0, 0.20),
+    (-18.0, 228.0, 0.50),
+    (-5.0, 240.0, 0.25),
+];
+
+/// A test run 24 hours after winding is set against the full-wind test's
+/// kept results: its own table, the full-wind table beside it, and the
+/// two side by side by core's `session::comparison`.
+#[test]
+fn a_test_24_hours_after_is_set_against_the_full_wind_test() {
+    // The full-wind test, and its results as the file beside its take
+    // keeps them: here begun 24.2 hours ago.
+    let (mut full, _) = run_test(1.0);
+    let _ = full.stop();
+    let mut kept = positions::Kept::from_json(&full.kept_test_json().expect("results to keep"))
+        .expect("the results read back");
+    assert_eq!(kept.format, "timegrapher.positions-test/1");
+    assert_eq!(kept.positions.len(), 6);
+    assert!(kept.wind_h.is_none() && kept.against.is_none(), "a full-wind test");
+    assert_eq!(kept.measure_s, Some(MEASURE_S));
+    let now = positions::unix_now();
+    kept.began_unix = now - 24.2 * 3600.0;
+    kept.began_utc = "2026-12-03T05:30:00.000Z".into();
+    let takes = std::env::temp_dir().join(format!("tgbridge-wind-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&takes);
+    let take = takes.join("2026-12-03T05-30-00_DU");
+    std::fs::create_dir_all(&take).unwrap();
+    std::fs::write(take.join(positions::RESULTS_FILE), kept.to_json()).unwrap();
+    // A test from an hour ago is too recent to be the full-wind one.
+    let recent = takes.join("2026-12-04T04-30-00_DU");
+    std::fs::create_dir_all(&recent).unwrap();
+    let mut too_new = kept.clone();
+    too_new.began_unix = now - 3600.0;
+    std::fs::write(recent.join(positions::RESULTS_FILE), too_new.to_json()).unwrap();
+
+    // The list to pick from: the one begun 12 to 36 hours ago.
+    let offered = tgbridge::catalog::full_winds(&takes.to_string_lossy());
+    let tests = offered["tests"].as_array().expect("tests");
+    assert_eq!(tests.len(), 1, "{offered}");
+    assert_eq!(tests[0]["text"], "2026-12-03 05:30 UTC \u{b7} 6 positions");
+    assert_eq!(text(&tests[0]["dir"]), take.to_string_lossy());
+
+    // The 24 hour half, set against it.
+    let cfg = Config {
+        sample_rate: RATE,
+        settle_s: SETTLE_S,
+        test_measure_s: Some(MEASURE_S),
+        test_after: Some(take.to_string_lossy().into_owned()),
+        ..Default::default()
+    };
+    let (mut s, _) = run_test_of(&cfg, &A_DAY_ON, 1.0);
+    let running_title = "Dial Up (DU, 1 of 6, 24.2 h After Full Wind)";
+    let fresh = Session::new(&cfg, false).unwrap().positions_doc();
+    assert_eq!(fresh["banner"]["title"], running_title);
+    let _ = s.stop();
+    let doc = s.positions_doc();
+    assert_eq!(doc["heading"], "This Test, 24.2 h After Full Wind");
+    assert_eq!(doc["read"], 6);
+
+    // The full-wind test's own table, its rows as kept.
+    let earlier = &doc["earlier"];
+    assert_eq!(earlier["heading"], "Full Wind");
+    assert_eq!(earlier["line"], "2026-12-03 05:30 UTC");
+    let earlier_rows = earlier["rows"].as_array().expect("the full-wind rows");
+    assert_eq!(earlier_rows.len(), 6);
+    assert_eq!(earlier_rows[2]["label"], "Crown Down (CD, 9H)");
+    assert_eq!(num(&earlier_rows[2]["values"]["rate"]), kept.positions[2].rate_s_per_day.unwrap());
+
+    // Side by side: core's comparison of the two sets of figures.
+    let later: Vec<reading::SourcedFigures> = doc["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(ORDER)
+        .map(|(row, p)| {
+            let v = &row["values"];
+            (
+                p,
+                v["rate"].as_f64(),
+                v["amplitude"].as_f64(),
+                v["beat_error"].as_f64(),
+                Some(reading::BeatErrorSource::Unlock),
+                reading::FigureSes::NONE,
+            )
+        })
+        .collect();
+    let core = reading::comparison(&kept.figures(), 24.2, &later, [Some(52.0), Some(52.0)])
+        .expect("core compares them");
+    let comparison = &doc["comparison"];
+    assert_eq!(comparison["heading"], "Full Wind and 24.2 h After");
+    let names: Vec<&str> = comparison["columns"].as_array().unwrap().iter().filter_map(|c| c["name"].as_str()).collect();
+    assert_eq!(
+        names,
+        ["Rate at Full", "Rate at 24.2 h", "Rate Change", "Amplitude at Full", "Amplitude at 24.2 h", "Amplitude Change"]
+    );
+    let rows = comparison["rows"].as_array().expect("rows");
+    assert_eq!(rows.len(), core.rows.len());
+    println!("position | rate at full, after, change | amplitude at full, after, change");
+    for (row, (p, v)) in rows.iter().zip(&core.rows) {
+        assert_eq!(row["label"], p.display_label());
+        let cells: Vec<&str> = row["cells"].as_array().unwrap().iter().map(text).collect();
+        println!("{} | {} {} {} | {} {} {}", p.common(), cells[0], cells[1], cells[2], cells[3], cells[4], cells[5]);
+        for (i, want) in v.iter().enumerate() {
+            let got = row["values"][i].as_f64();
+            assert_eq!(got.is_some(), want.is_some());
+            if let (Some(g), Some(w)) = (got, want) {
+                assert!((g - w).abs() < 1e-9, "{}: {g} against core's {w}", p.common());
+            }
+        }
+        // The watch a day on is slower and swings less in every position.
+        assert!(v[2].unwrap() < -3.0 && v[5].unwrap() < -15.0, "{}: {v:?}", p.common());
+    }
+    let line = text(&comparison["line"]);
+    assert!(line.starts_with(reading::IM_NAME) && line.contains(reading::IE_NAME), "{line}");
+    assert!((num(&comparison["im"]) - core.im.unwrap()).abs() < 1e-9);
+    assert!(comparison["note"].is_null(), "both read at the same lift");
+
+    // The lines draw both tests: each lane has the full-wind figure too.
+    let lanes = doc["lines"][0]["lanes"].as_array().expect("lanes");
+    assert!(lanes.iter().all(|l| l["full_wind"].is_number() && l["value"].is_number()), "{lanes:?}");
+    assert_eq!(doc["lines"][0]["key"], serde_json::json!(["This test", "Full wind test"]));
+
+    // Its own kept results carry the hours and the test it was set against.
+    let half = positions::Kept::from_json(&s.kept_test_json().unwrap()).unwrap();
+    assert_eq!(half.wind_h, Some(24.2));
+    assert_eq!(half.against.as_deref().map(|f| f.began_unix), Some(kept.began_unix));
+    // And the report has both tests, in core's words.
+    let report = s.positions_report("text");
+    assert!(report.contains(reading::IM_NAME) && report.contains("24.2 h"), "{report}");
+    println!("{report}");
+
+    // A folder with no results in it is refused in words.
+    let bad = Config {
+        test_after: Some(takes.join("nothing-here").to_string_lossy().into_owned()),
+        ..cfg.clone()
+    };
+    let why = Session::new(&bad, false).err().expect("refused");
+    assert!(why.contains("full-wind test's results"), "{why}");
+    let _ = std::fs::remove_dir_all(&takes);
 }

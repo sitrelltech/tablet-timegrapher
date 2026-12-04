@@ -14,6 +14,7 @@
 
 use std::ops::RangeInclusive;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use timegrapher_core as tg;
 
@@ -21,6 +22,7 @@ use tg::clock::ClockFit;
 use tg::figure_text::{self, base_digits as base};
 use tg::live::LiveAnalyzer;
 use tg::position_line::{self, PositionLine};
+use tg::reading_text::WindHours;
 use tg::session::{
     self as reading, BeatErrorSource, FigureSes, Measurement, Position, PositionRow, Reading,
     SourcedFigures, StateIndices,
@@ -129,6 +131,159 @@ fn cuts(log: &BeatLog) -> Vec<tg::breaks::Break> {
     tg::breaks::with_jumps(Vec::new(), &log.jumps)
 }
 
+/// The file a finished test's results are kept in beside its take: the
+/// desktop app's, so each program reads the other's.
+pub use tg::library::POSITIONS_TEST_FILE as RESULTS_FILE;
+/// The file's `format`.
+pub const RESULTS_FORMAT: &str = "timegrapher.positions-test/1";
+/// How long before a 24 Hours After test its full-wind test began, hours.
+pub const FULL_WIND_HOURS: RangeInclusive<f64> = 12.0..=36.0;
+
+/// A finished test's results as saved: a test just after winding, for the
+/// 24 hour half, or a 24 hour half with the full-wind results it was set
+/// against. The desktop app's `FullWind`, key for key.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Kept {
+    pub format: String,
+    /// When the test began: `2026-10-08T21:04:05.123Z`, and Unix seconds.
+    pub began_utc: String,
+    pub began_unix: f64,
+    pub watch: String,
+    pub calibre: String,
+    #[serde(default)]
+    pub bph: Option<u32>,
+    #[serde(default)]
+    pub lift_angle_deg: Option<f64>,
+    #[serde(default)]
+    pub settle_s: Option<f64>,
+    #[serde(default)]
+    pub measure_s: Option<f64>,
+    /// Each position, in the order measured.
+    pub positions: Vec<KeptRow>,
+    /// For the 24 hour half: hours since the full-wind test began, to a
+    /// tenth, and that test's results.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wind_h: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub against: Option<Box<Kept>>,
+    /// The figures are the listening's, not the take's sound read again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub listened: bool,
+}
+
+/// One position's figures as saved.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KeptRow {
+    /// The position's code: DU, DD, CD, CL, CU, CR.
+    pub position: String,
+    pub rate_s_per_day: Option<f64>,
+    pub amplitude_deg: Option<f64>,
+    /// A size, from the unlock where found, ms.
+    pub beat_error_ms: Option<f64>,
+    #[serde(default)]
+    pub beat_error_source: Option<BeatErrorSource>,
+}
+
+impl Kept {
+    /// Read a saved test's results, or say why not.
+    pub fn from_json(text: &str) -> Result<Kept, String> {
+        let k: Kept =
+            serde_json::from_str(text).map_err(|e| format!("not a saved Positions Test ({e})"))?;
+        if k.format != RESULTS_FORMAT {
+            return Err(format!("a format this app doesn't read ({})", k.format));
+        }
+        if k.positions.is_empty() {
+            return Err("no positions in it".into());
+        }
+        Ok(k)
+    }
+
+    pub fn to_json(&self) -> String {
+        serde_json::to_string_pretty(self).unwrap_or_default() + "\n"
+    }
+
+    /// The results kept in the take folder `dir`, if it holds any.
+    pub fn in_take(dir: &std::path::Path) -> Option<Kept> {
+        let text = std::fs::read_to_string(dir.join(RESULTS_FILE)).ok()?;
+        Kept::from_json(&text).ok()
+    }
+
+    /// Its figures, as core reads them.
+    pub fn figures(&self) -> Vec<SourcedFigures> {
+        self.positions
+            .iter()
+            .filter_map(|k| {
+                Some((
+                    Position::parse(&k.position)?,
+                    k.rate_s_per_day,
+                    k.amplitude_deg,
+                    k.beat_error_ms,
+                    k.beat_error_source,
+                    FigureSes::NONE,
+                ))
+            })
+            .collect()
+    }
+
+    /// When it began, as the pane names it: "2026-10-08 21:04 UTC".
+    pub fn began_text(&self) -> String {
+        match (self.began_utc.get(..10), self.began_utc.get(11..16)) {
+            (Some(d), Some(t)) => format!("{d} {t} UTC"),
+            _ => self.began_utc.clone(),
+        }
+    }
+
+    /// As a list to pick from names it: when it began and what it
+    /// measured, "2026-10-27 18:58 UTC · 6 positions", or "… · Dial Up
+    /// only" for a test stopped after one.
+    pub fn choice_text(&self) -> String {
+        let measured = match self.positions.as_slice() {
+            [one] => format!(
+                "{} only",
+                Position::parse(&one.position).map_or(one.position.as_str(), |p| p.name())
+            ),
+            all => format!("{} positions", all.len()),
+        };
+        format!("{} · {measured}", self.began_text())
+    }
+
+    /// Its time, watch and calibre, on one line.
+    pub fn line(&self) -> String {
+        let mut parts = vec![self.began_text()];
+        for s in [&self.watch, &self.calibre] {
+            if !s.trim().is_empty() {
+                parts.push(s.trim().to_string());
+            }
+        }
+        parts.join(" · ")
+    }
+}
+
+/// Unix seconds now.
+pub fn unix_now() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64())
+}
+
+/// The full-wind tests kept in the takes folder `takes` that began
+/// [`FULL_WIND_HOURS`] before `now_unix`, newest first, each with its
+/// take's folder: those a 24 Hours After test can be set against. A 24
+/// hour half's own results are never among them.
+pub fn full_winds_in(takes: &std::path::Path, now_unix: f64) -> Vec<(std::path::PathBuf, Kept)> {
+    let Ok(dir) = std::fs::read_dir(takes) else {
+        return Vec::new();
+    };
+    let mut out: Vec<(std::path::PathBuf, Kept)> = dir
+        .flatten()
+        .filter_map(|e| Some((e.path(), Kept::in_take(&e.path())?)))
+        .filter(|(_, k)| k.wind_h.is_none())
+        .filter(|(_, k)| FULL_WIND_HOURS.contains(&((now_unix - k.began_unix) / 3600.0)))
+        .collect();
+    out.sort_by(|a, b| b.1.began_unix.total_cmp(&a.1.began_unix));
+    out
+}
+
 /// A guided Positions Test under way or finished.
 pub struct Test {
     order: Vec<Position>,
@@ -156,6 +311,11 @@ pub struct Test {
     read_after_switch: Option<f64>,
     /// Whether all six were measured, or the test was stopped part way.
     pub whole: bool,
+    /// When the test was started, Unix seconds.
+    pub began_unix: f64,
+    /// For the 24 hour half: the full-wind test it follows, and the hours
+    /// since that one began, to a tenth (the readings' `wind_h`).
+    pub full: Option<(Kept, f64)>,
 }
 
 impl Test {
@@ -183,7 +343,69 @@ impl Test {
             paused: None,
             read_after_switch: None,
             whole: false,
+            began_unix: unix_now(),
+            full: None,
         }
+    }
+
+    /// The same six positions again, after the full-wind test `full`,
+    /// with the watch neither wound nor worn since.
+    pub fn after(mut self, full: Kept) -> Self {
+        let h = tg::full_wind::hours_since(full.began_unix, self.began_unix);
+        self.full = Some((full, h.max(0.1)));
+        self
+    }
+
+    /// Hours since the watch was fully wound: none for a full-wind test.
+    pub fn wind_h(&self) -> Option<f64> {
+        self.full.as_ref().map(|f| f.1)
+    }
+
+    /// The lifts of the full-wind test and of this one, None where not
+    /// recorded: do amplitudes compare.
+    pub fn lifts(&self) -> [Option<f64>; 2] {
+        [
+            self.full.as_ref().and_then(|(f, _)| f.lift_angle_deg),
+            self.lift_deg,
+        ]
+    }
+
+    /// The finished test's results, to keep beside its take. None for a
+    /// test still running, or one that measured nothing.
+    pub fn kept(&self, about: &About) -> Option<Kept> {
+        let readings = self.readings.as_ref().filter(|r| !r.is_empty())?;
+        Some(Kept {
+            format: RESULTS_FORMAT.into(),
+            began_utc: tg::recorder::utc(
+                std::time::UNIX_EPOCH + std::time::Duration::from_secs_f64(self.began_unix),
+            ),
+            began_unix: self.began_unix,
+            watch: about.watch.trim().to_string(),
+            calibre: about.calibre.clone(),
+            bph: about.bph,
+            lift_angle_deg: Some(about.lift_deg),
+            settle_s: Some(self.settle_s),
+            measure_s: Some(self.measure_s),
+            positions: readings
+                .iter()
+                .map(|r| KeptRow {
+                    position: r.position.common().to_string(),
+                    rate_s_per_day: r.measurement.rate_s_per_day,
+                    amplitude_deg: r.measurement.amplitude_deg,
+                    beat_error_ms: r.measurement.beat_error(),
+                    beat_error_source: r.measurement.beat_error_source,
+                })
+                .collect(),
+            wind_h: self.wind_h(),
+            against: self.full.as_ref().map(|f| Box::new(f.0.clone())),
+            // Read from the beats heard, not from the saved sound again.
+            listened: true,
+        })
+    }
+
+    /// The full-wind test's figures and the hours since, for a report.
+    pub fn earlier(&self) -> Option<(Vec<SourcedFigures>, f64)> {
+        self.full.as_ref().map(|(f, h)| (f.figures(), *h))
     }
 
     pub fn order(&self) -> &[Position] {
@@ -472,20 +694,21 @@ impl Test {
         // On Auto, a lock off every standard rate gives no rate in s/d.
         measurement.judge_lock(self.bph_set, log);
         let p = *self.order.get(i)?;
-        Some(reading_of(p, to - from, log.bph, self.bph_set, measurement))
+        let mut r = reading_of(p, to - from, log.bph, self.bph_set, measurement);
+        r.wind_h = self.wind_h();
+        Some(r)
     }
 
-    /// The step's title: "Crown Down (CD, 3 of 6)".
+    /// The step's title: "Crown Down (CD, 3 of 6)", in the 24 hour half
+    /// "Dial Up (DU, 1 of 6, 24.1 h After Full Wind)".
     fn step_title(&self, step: usize) -> String {
         let i = step.min(self.order.len() - 1);
         let p = self.order[i];
-        format!(
-            "{} ({}, {} of {})",
-            p.name(),
-            p.common(),
-            i + 1,
-            self.order.len()
-        )
+        let (name, code, n, of) = (p.name(), p.common(), i + 1, self.order.len());
+        match self.wind_h() {
+            Some(h) => format!("{name} ({code}, {n} of {of}, {h:.1} h After Full Wind)"),
+            None => format!("{name} ({code}, {n} of {of})"),
+        }
     }
 
     /// The step panel's title, what is happening, and how far through its
@@ -685,7 +908,39 @@ impl Test {
             && self.spans.is_empty();
         let mut doc = table_doc(readings, &self.order, status, live);
         doc["kind"] = json!("test");
-        doc["heading"] = json!("This Test");
+        doc["heading"] = json!(match self.wind_h() {
+            Some(h) => format!("This Test, {} h After Full Wind", figure_text::fixed_text(h, 1)),
+            None => "This Test".to_string(),
+        });
+        if let Some((full, hours)) = &self.full {
+            let figures = text_report::figures(readings);
+            // The lines show both tests, as core lays them out.
+            let all = position_line::test_lines(
+                Some(*hours),
+                &figures,
+                &[],
+                Some(&full.figures()),
+                self.lifts(),
+            );
+            doc["lines"] = json!([all.rate, all.amplitude, all.beat_error]
+                .iter()
+                .filter(|l| l.axis.is_some())
+                .map(line_doc)
+                .collect::<Vec<_>>());
+            // The full-wind test's own table, its rows in this test's order.
+            let mut earlier = full.figures();
+            earlier.sort_by_key(|f| {
+                self.order.iter().position(|&p| p == f.0).unwrap_or(self.order.len())
+            });
+            let mut table = kept_table_doc(&earlier, &self.order);
+            table["heading"] = json!("Full Wind");
+            table["heading_hint"] = json!(
+                "The results loaded from the test just after winding, to set this test against"
+            );
+            table["line"] = json!(full.line());
+            doc["earlier"] = table;
+            doc["comparison"] = json!(comparison_doc(full, *hours, &figures, self.lifts()));
+        }
         doc["heading_hint"] = json!(
             "Each position's figures as soon as it is measured, read the same way as \
              the command line reads them"
@@ -909,6 +1164,99 @@ fn table_doc(
     doc
 }
 
+/// The table of an earlier test's saved figures: its rows, Average,
+/// Largest Difference and the lines under them, with no ± (a saved test
+/// keeps none).
+fn kept_table_doc(figures: &[SourcedFigures], order: &[Position]) -> Value {
+    let ix = reading::sourced_indices_over(None, figures, order);
+    let averaged = reading::has_mean(figures.iter().map(|f| f.1));
+    let rows: Vec<Value> = figures
+        .iter()
+        .map(|&(p, rate, amp, be, source, _)| {
+            json!({
+                "code": p.common(),
+                "label": label(p),
+                "state": "read",
+                "rate": signed(rate, base::RATE),
+                "from_average": signed(
+                    rate.zip(ix.x).filter(|_| averaged).map(|(x, x0)| x - x0),
+                    base::RATE,
+                ),
+                "amplitude": plain(amp, base::AMPLITUDE),
+                "beat_error": plain(be, base::BEAT_ERROR),
+                "beat_error_dimmed": BeatErrorSource::greyed(source),
+                "beat_error_hover": reading::beat_error_source_label(source),
+                "values": values(rate, amp, be),
+            })
+        })
+        .collect();
+    let any_dimmed = figures.iter().any(|f| BeatErrorSource::greyed(f.4));
+    let mut doc = json!({
+        "rows": rows,
+        "read": figures.len(),
+        "notes": ix.beat_error_note(label).into_iter().collect::<Vec<_>>(),
+        "has_duration": false,
+    });
+    summary_into(&mut doc, &ix, averaged, any_dimmed, figures.len());
+    doc
+}
+
+/// The two tests side by side, by core's `session::comparison`: each
+/// position's rate and amplitude at full wind and after, and the change,
+/// then Im and Ie in core's names. None until a position is in both.
+fn comparison_doc(
+    full: &Kept,
+    hours: f64,
+    later: &[SourcedFigures],
+    lifts: [Option<f64>; 2],
+) -> Option<Value> {
+    let c = reading::comparison(&full.figures(), hours, later, lifts)?;
+    let h = format!("{:.1} h", c.hours);
+    let rows: Vec<Value> = c
+        .rows
+        .iter()
+        .map(|(p, v)| {
+            json!({
+                "label": label(*p),
+                "cells": [
+                    signed(v[0], base::RATE),
+                    signed(v[1], base::RATE),
+                    signed(v[2], base::RATE),
+                    plain(v[3], base::AMPLITUDE),
+                    plain(v[4], base::AMPLITUDE),
+                    signed(v[5], base::AMPLITUDE),
+                ],
+                "values": v,
+            })
+        })
+        .collect();
+    Some(json!({
+        "hours": c.hours,
+        "heading": format!("Full Wind and {h} After"),
+        "columns": [
+            { "name": "Rate at Full", "unit": "s/d", "hint": "Rate at full wind (s/d)" },
+            { "name": format!("Rate at {h}"), "unit": "s/d", "hint": format!("Rate {h} after full wind (s/d)") },
+            { "name": "Rate Change", "unit": "s/d", "hint": "The later rate less the full-wind one (s/d)", "strong": true },
+            { "name": "Amplitude at Full", "unit": "°", "hint": "Amplitude at full wind (degrees)" },
+            { "name": format!("Amplitude at {h}"), "unit": "°", "hint": format!("Amplitude {h} after full wind (degrees)") },
+            { "name": "Amplitude Change", "unit": "°", "hint": "The later amplitude less the full-wind one (degrees)", "strong": true },
+        ],
+        "rows": rows,
+        "line": format!(
+            "{}: {} s/d. {}: {} s/d.",
+            reading::IM_NAME,
+            signed(c.im, base::RATE),
+            reading::IE_NAME,
+            plain(c.ie, base::RATE)
+        ),
+        "line_hint": "Im: the largest change over the positions without crown right (12H), as NIHS 93-10 \
+takes it. Ie: the size of the mean rate's change over the positions measured both times.",
+        "note": c.amplitude_note(WindHours::measured(c.hours)),
+        "im": c.im,
+        "ie": c.ie,
+    }))
+}
+
 /// The settled stretches of a take as its positions were marked: each
 /// move's stretch without the settling it began with. The opening
 /// stretch, which no move settles, is left out where it is the watch
@@ -1063,8 +1411,20 @@ pub struct About {
 /// The table as text for Copy and Share, written by core: its text report
 /// ("text"), or its table with tabs ("tsv") or commas ("csv") between the
 /// cells, as the desktop app's Copy and its CSV.
-pub fn report(readings: &[Reading], order: &[Position], about: &About, format: &str) -> String {
+pub fn report(
+    readings: &[Reading],
+    order: &[Position],
+    about: &About,
+    earlier: Option<(&[SourcedFigures], f64, [Option<f64>; 2])>,
+    format: &str,
+) -> String {
     let some = |s: &str| Some(s.trim().to_string()).filter(|s| !s.is_empty());
+    // In the 24 hour half, the full-wind test it is set against.
+    let earlier = earlier.map(|(figures, hours, lifts)| text_report::Earlier {
+        figures,
+        hours: WindHours::measured(hours),
+        lifts,
+    });
     match format {
         "csv" | "tsv" => {
             let head = csv_report::Head {
@@ -1082,7 +1442,7 @@ pub fn report(readings: &[Reading], order: &[Position], about: &About, format: &
                 &head,
                 &text_report::figures(readings),
                 readings,
-                None,
+                earlier,
                 order,
                 sep,
             )
@@ -1097,7 +1457,7 @@ pub fn report(readings: &[Reading], order: &[Position], about: &About, format: &
                 settle_s: about.settle_s,
                 measure_s: about.measure_s,
             };
-            text_report::positions_in(&header, readings, None, order)
+            text_report::positions_in(&header, readings, earlier, order)
         }
     }
 }
