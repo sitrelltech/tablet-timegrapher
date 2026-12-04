@@ -235,6 +235,25 @@ pub struct Session {
     /// again each second once it has 10 s.
     test_live: Option<[Option<f64>; 3]>,
     test_live_next: f64,
+    /// A take's own positions table as last read, and what it was read
+    /// of: reading it takes the whole take's beats, so it is read again
+    /// once a second at most while listening, as the desktop app reads
+    /// it, and at once when something it depends on changes.
+    take_table: Option<(TakeTableOf, Value, Vec<reading::Reading>)>,
+}
+
+/// What a take's positions table was read of: a table of the same is the
+/// same table.
+#[derive(Debug, Clone, PartialEq)]
+struct TakeTableOf {
+    second: i64,
+    stopped: bool,
+    moves: usize,
+    beats: usize,
+    settle_s: u64,
+    bph: Option<u32>,
+    lift_deg: u64,
+    clock_ppm: Option<u64>,
 }
 
 fn words(w: Wait) -> (String, String) {
@@ -381,6 +400,7 @@ impl Session {
             test,
             test_live: None,
             test_live_next: 0.0,
+            take_table: None,
         })
     }
 
@@ -1281,7 +1301,7 @@ impl Session {
 
     /// The take's positions as readings, for a report: the test's, else
     /// the take's own, with the order of the table they are of.
-    fn position_readings(&self) -> (Value, Vec<reading::Reading>, Vec<Position>) {
+    fn position_readings(&mut self) -> (Value, Vec<reading::Reading>, Vec<Position>) {
         let now = self.live.duration_s();
         if let Some(test) = &self.test {
             return (
@@ -1291,8 +1311,25 @@ impl Session {
             );
         }
         // A take with one position marked has no table of positions.
-        let moved = self.moves.len() > 1;
-        let (Some(log), true) = (self.test_log(), moved) else {
+        if self.moves.len() < 2 {
+            return (positions::empty_doc(), Vec::new(), Vec::new());
+        }
+        let of = TakeTableOf {
+            second: now.floor() as i64,
+            stopped: self.state == State::Stopped,
+            moves: self.moves.len(),
+            beats: if self.state == State::Stopped { self.live.beats().len() } else { 0 },
+            settle_s: self.settle_s.to_bits(),
+            bph: self.live.config().analysis.bph,
+            lift_deg: self.resolved.lift_deg().to_bits(),
+            clock_ppm: self.clock_ppm.map(f64::to_bits),
+        };
+        if let Some((was, doc, readings)) = &self.take_table {
+            if *was == of {
+                return (doc.clone(), readings.clone(), positions::CARD_ORDER.to_vec());
+            }
+        }
+        let Some(log) = self.test_log() else {
             return (positions::empty_doc(), Vec::new(), Vec::new());
         };
         let clock = self.reading_clock(log.duration_s);
@@ -1305,12 +1342,13 @@ impl Session {
             &stretches,
             self.settle_s,
         );
+        self.take_table = Some((of, doc.clone(), readings.clone()));
         (doc, readings, positions::CARD_ORDER.to_vec())
     }
 
     /// The Positions Test pane: the test on the bench with its step panel
     /// and table, else the table of the take's own positions.
-    pub fn positions_doc(&self) -> Value {
+    pub fn positions_doc(&mut self) -> Value {
         let (mut doc, readings, _) = self.position_readings();
         doc["can_report"] = json!(!readings.is_empty());
         doc["settle_s"] = json!(self.settle_s);
@@ -1324,7 +1362,7 @@ impl Session {
     }
 
     /// The table as text, written by core: "text", "tsv" or "csv".
-    pub fn positions_report(&self, format: &str) -> String {
+    pub fn positions_report(&mut self, format: &str) -> String {
         let (_, readings, order) = self.position_readings();
         if readings.is_empty() {
             return String::new();

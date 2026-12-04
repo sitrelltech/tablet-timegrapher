@@ -169,6 +169,25 @@ rates are on the input's own clock, with core's "input clock not corrected"
 caveat. A correction in ppm can be typed for each input under Settings >
 Microphone.
 
+## What has not been tried, and what is not built
+
+- **No physical tablet and no real watch yet.** Every check so far used
+  core's synthetic watch through the path a microphone takes, on an Android
+  16 tablet emulator, whose own microphone only proved that capture opens,
+  runs and keeps a take. The first run on a tablet with a watch on a
+  microphone is still to do.
+- Android mutes the microphone of an app that is not on screen, so a take
+  only hears the watch while the app is in front. Keep the Screen On is on
+  by default for that reason.
+- Stop finishes a take; there is no pause and resume.
+- From the desktop app, not built: the library of watches, masks, opening a
+  take as one read of the file, the Positions Test's 24 Hours After half
+  and Compare With, Dynamic Poise, the Complication and Power Reserve
+  tests, the Steadiness panes, and the sound card clock measurement.
+- Nothing is reported to any other program. The readings leave the bridge
+  as one JSON snapshot (`bridge/src/session.rs`), which is where that would
+  be added.
+
 ## Licence
 
 GPL-3.0-or-later, as `timegrapher-core` is. See [LICENSE](LICENSE) and
