@@ -45,8 +45,9 @@ class Session private constructor(handle: Long) : AutoCloseable {
         BridgeJson.decodeFromString(ReadingOver.serializer(), Native.readingOver(h, endSeconds, measureSeconds))
     }
 
-    fun profiles(): Profiles? = use { h ->
-        BridgeJson.decodeFromString(Profiles.serializer(), Native.profiles(h))
+    /** The Tick Tock Profile, its levels as they are or, with [decibels], in dB below the loudest point. */
+    fun profiles(decibels: Boolean = false): Profiles? = use { h ->
+        BridgeJson.decodeFromString(Profiles.serializer(), Native.profiles(h, decibels))
     }
 
     fun scope(beforeSeconds: Double, afterSeconds: Double, ring: Int): ScopeTraces? = use { h ->

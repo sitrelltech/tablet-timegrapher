@@ -458,6 +458,10 @@ data class ReadingOver(
     val limits: List<Fact> = emptyList(),
 )
 
+/** A mark on a profile at a time: an edge the engine read, or where a sound rises. */
+@Serializable
+data class NamedMs(val name: String, val ms: Double)
+
 /** One side's typical sound (core's `TickProfile`): levels point by point, and the edges core read on them. */
 @Serializable
 class ProfileSide(
@@ -471,6 +475,10 @@ class ProfileSide(
     @SerialName("unlock_ms") val unlockMs: Double? = null,
     @SerialName("drop_ms") val dropMs: Double? = null,
     @SerialName("peak_ms") val peakMs: Double? = null,
+    /** Unlock, Drop and Peak, those core found. */
+    val edges: List<NamedMs> = emptyList(),
+    /** Where the Unlock, Impulse and Drop sounds rise, those core tells apart. */
+    val sounds: List<NamedMs> = emptyList(),
     /** Beats, Unlock, Drop and Unlock to Drop, in core's words. */
     val facts: List<String> = emptyList(),
 )
@@ -478,6 +486,14 @@ class ProfileSide(
 @Serializable
 class Profiles(
     @SerialName("fact_names") val factNames: List<String> = emptyList(),
+    /** "linear" or "decibels": how the levels below are scaled. */
+    val scale: String = "linear",
+    @SerialName("y_lo") val yLo: Double = 0.0,
+    @SerialName("y_hi") val yHi: Double = 0.0,
+    /** The level's marks, at round steps, as they are written. */
+    val marks: List<AxisTick> = emptyList(),
+    /** How far the Tick and the Tock are moved to share one clock, ms. */
+    @SerialName("shared_clock_ms") val sharedClockMs: List<Double> = emptyList(),
     val tick: ProfileSide? = null,
     val tock: ProfileSide? = null,
 )

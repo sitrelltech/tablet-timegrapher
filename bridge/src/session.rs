@@ -1460,39 +1460,115 @@ const SCOPE_HIGHPASS_HZ: f64 = 1000.0;
 /// plot has pixels to draw them with.
 const PROFILE_POINTS: usize = 480;
 
-/// Every `stride`th point of `v`.
-fn thinned(v: &[f32], stride: usize) -> Vec<f32> {
-    v.iter().step_by(stride.max(1)).copied().collect()
-}
+/// The lowest level the profile draws on its decibel scale, as the
+/// desktop app's.
+const PROFILE_FLOOR_DB: f64 = -50.0;
 
 impl Session {
     /// The Tick Tock Profile: each side's typical sound over the latest
-    /// settled beats, with the unlock, drop and peak the engine read on it
-    /// and its facts in core's words. Core's `tick_profiles`, thinned to
-    /// what a screen can draw.
-    pub fn profiles(&self) -> Value {
+    /// settled beats, with the unlock, drop and peak the engine read on
+    /// it, where its three sounds rise, and its facts in core's words.
+    /// Core's `tick_profiles`, thinned to what a screen can draw.
+    ///
+    /// The levels come scaled for drawing as the desktop app's pane
+    /// scales them: as they are, or with `decibels` in dB below the
+    /// loudest point of either side, so a quiet sound such as the unlock
+    /// shows as clearly as the drop. Both sides share one scale, so their
+    /// loudness compares.
+    pub fn profiles(&self, decibels: bool) -> Value {
+        let [tick, tock] = self.live.tick_profiles();
+        let top = [tick, tock]
+            .into_iter()
+            .flatten()
+            .flat_map(|p| p.p90.iter().copied())
+            .fold(0.0_f32, f32::max);
+        let level = |x: f32| -> f64 {
+            if decibels {
+                (20.0 * (f64::from(x.max(1e-12)) / f64::from(top.max(1e-12))).log10())
+                    .max(PROFILE_FLOOR_DB)
+            } else {
+                f64::from(x)
+            }
+        };
+        let levels = |v: &[f32], stride: usize| -> Vec<f64> {
+            v.iter().step_by(stride.max(1)).map(|&x| level(x)).collect()
+        };
+        let (y_lo, y_hi) = if decibels {
+            (PROFILE_FLOOR_DB, 3.0)
+        } else {
+            (0.0, (f64::from(top) * 1.08).max(1e-6))
+        };
+        // The level's marks, at core's round steps.
+        let step = if decibels {
+            10.0
+        } else {
+            tg::chart_scale::step_for(y_hi - y_lo)
+        };
+        let first = (y_lo / step).ceil() as i64;
+        let last = (y_hi / step + 1e-9).floor() as i64;
+        let marks: Vec<Value> = (first..=last)
+            .map(|k| k as f64 * step)
+            .filter(|v| decibels || *v > 0.0)
+            .map(|v| {
+                let text = if decibels {
+                    figure_text::true_minus(&format!("{:.0} dB", v + 0.0))
+                } else {
+                    // As many decimals as the step needs, so close marks
+                    // never read alike.
+                    let places = (-step.log10() - 1e-9).ceil().clamp(0.0, 6.0) as usize;
+                    format!("{:.*}", places, v + 0.0)
+                };
+                json!({ "v": v, "text": text })
+            })
+            .collect();
         let side = |p: &Option<tg::profile::TickProfile>| -> Value {
             let Some(p) = p else {
                 return Value::Null;
             };
             let stride = p.median.len().div_ceil(PROFILE_POINTS).max(1);
+            let named = |marks: [(&str, Option<f64>); 3]| -> Vec<Value> {
+                marks
+                    .into_iter()
+                    .filter_map(|(name, ms)| Some(json!({ "name": name, "ms": ms? })))
+                    .collect()
+            };
             json!({
                 "beats": p.beats,
                 "t0_ms": p.t0_ms,
                 "step_ms": p.step_ms * stride as f64,
-                "median": thinned(&p.median, stride),
-                "p10": thinned(&p.p10, stride),
-                "p90": thinned(&p.p90, stride),
-                "floor": p.floor,
+                "median": levels(&p.median, stride),
+                "p10": levels(&p.p10, stride),
+                "p90": levels(&p.p90, stride),
+                "floor": level(p.floor),
                 "unlock_ms": p.unlock_ms,
                 "drop_ms": p.drop_ms,
                 "peak_ms": p.peak_ms,
+                // The edges amplitude and beat error are read from.
+                "edges": named([("Unlock", p.unlock_ms), ("Drop", p.drop_ms), ("Peak", p.peak_ms)]),
+                // Where the three sounds rise, halfway up their own rise.
+                "sounds": named([
+                    ("Unlock Sound", p.sound1_ms),
+                    ("Impulse Sound", p.sound2_ms),
+                    ("Drop Sound", p.sound3_ms),
+                ]),
                 "facts": tg::profile::facts(p),
             })
         };
-        let [tick, tock] = self.live.tick_profiles();
+        // On one clock, each side sits half the beat error from where a
+        // watch in beat would drop, so the drops stand a beat error apart.
+        let drop_beat_error = self
+            .last
+            .as_ref()
+            .and_then(|r| r.beat_error_ms)
+            .filter(|be| be.is_finite());
+        let shared = drop_beat_error.map_or([0.0, 0.0], |be| [be / 2.0, -be / 2.0]);
         json!({
             "fact_names": tg::profile::FACT_NAMES,
+            "scale": if decibels { "decibels" } else { "linear" },
+            "y_lo": y_lo,
+            "y_hi": y_hi,
+            "marks": marks,
+            "shared_clock_ms": shared,
             "tick": side(tick),
             "tock": side(tock),
         })

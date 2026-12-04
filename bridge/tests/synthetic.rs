@@ -543,7 +543,7 @@ fn the_profile_and_the_scope_are_cores() {
     let (s, _) = heard(&Config::default(), &audio);
     let fs = f64::from(audio.sample_rate);
 
-    let p = s.profiles();
+    let p = s.profiles(false);
     let names = p["fact_names"].as_array().expect("fact names");
     assert_eq!(names.len(), tg::profile::FACT_NAMES.len());
     for side in ["tick", "tock"] {
@@ -572,6 +572,82 @@ fn the_profile_and_the_scope_are_cores() {
     let tick = tick.as_ref().expect("core gives a Tick profile");
     assert!((num(&p["tick"]["unlock_ms"]) - tick.unlock_ms.expect("an unlock")).abs() < 0.05);
     assert!((num(&p["tick"]["drop_ms"]) - tick.drop_ms.expect("a drop")).abs() < 0.05);
+
+    // Where the three sounds rise: core's own times, named in order.
+    let sounds = p["tick"]["sounds"].as_array().expect("sounds");
+    let core_sounds: Vec<(&str, f64)> = [
+        ("Unlock Sound", tick.sound1_ms),
+        ("Impulse Sound", tick.sound2_ms),
+        ("Drop Sound", tick.sound3_ms),
+    ]
+    .into_iter()
+    .filter_map(|(name, ms)| Some((name, ms?)))
+    .collect();
+    assert!(core_sounds.len() >= 2, "core tells the sounds apart: {core_sounds:?}");
+    assert_eq!(sounds.len(), core_sounds.len());
+    for (mark, (name, ms)) in sounds.iter().zip(&core_sounds) {
+        assert_eq!(mark["name"], *name);
+        assert!((num(&mark["ms"]) - ms).abs() < 0.05, "{name}: {} against {ms}", mark["ms"]);
+    }
+    let times: Vec<f64> = sounds.iter().map(|m| num(&m["ms"])).collect();
+    assert!(times.windows(2).all(|w| w[0] < w[1]), "in the order they sound: {times:?}");
+    let edges: Vec<&str> = p["tick"]["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["name"].as_str())
+        .collect();
+    assert_eq!(edges, ["Unlock", "Drop", "Peak"]);
+
+    // The level's scale: as it is, from nothing to a little over the
+    // loudest point of either side, with marks at round steps.
+    assert_eq!(p["scale"], "linear");
+    let loudest = ["tick", "tock"]
+        .iter()
+        .flat_map(|side| p[*side]["p90"].as_array().unwrap().iter().map(num))
+        .fold(0.0_f64, f64::max);
+    assert_eq!(num(&p["y_lo"]), 0.0);
+    assert!((num(&p["y_hi"]) - loudest * 1.08).abs() < 1e-6);
+    let marks = p["marks"].as_array().expect("marks");
+    assert!(!marks.is_empty());
+    assert!(marks.iter().all(|m| num(&m["v"]) > 0.0 && num(&m["v"]) <= num(&p["y_hi"])));
+
+    // In decibels below that loudest point, floored at -50 dB.
+    let db = s.profiles(true);
+    assert_eq!(db["scale"], "decibels");
+    assert_eq!((num(&db["y_lo"]), num(&db["y_hi"])), (-50.0, 3.0));
+    let texts: Vec<&str> = db["marks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|m| m["text"].as_str())
+        .collect();
+    assert_eq!(
+        texts,
+        ["\u{2212}50 dB", "\u{2212}40 dB", "\u{2212}30 dB", "\u{2212}20 dB", "\u{2212}10 dB", "0 dB"]
+    );
+    let top_db = ["tick", "tock"]
+        .iter()
+        .flat_map(|side| db[*side]["p90"].as_array().unwrap().iter().map(num))
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert!(top_db.abs() < 1e-9, "the loudest point is 0 dB: {top_db}");
+    for side in ["tick", "tock"] {
+        let linear: Vec<f64> = p[side]["median"].as_array().unwrap().iter().map(num).collect();
+        let scaled: Vec<f64> = db[side]["median"].as_array().unwrap().iter().map(num).collect();
+        assert_eq!(linear.len(), scaled.len());
+        for (x, d) in linear.iter().zip(&scaled) {
+            let want = (20.0 * (x.max(1e-12) / loudest).log10()).max(-50.0);
+            assert!((d - want).abs() < 1e-3, "{x} is {want} dB, not {d}");
+        }
+        let floor = (20.0 * (num(&p[side]["floor"]) / loudest).log10()).max(-50.0);
+        assert!((num(&db[side]["floor"]) - floor).abs() < 1e-3);
+        // The marks are in time, whatever the level's scale.
+        assert_eq!(db[side]["sounds"], p[side]["sounds"]);
+        assert_eq!(db[side]["unlock_ms"], p[side]["unlock_ms"]);
+    }
+    // On one clock the two sides stand the drop's beat error apart.
+    let shared = p["shared_clock_ms"].as_array().expect("the shared clock");
+    assert!((num(&shared[0]) + num(&shared[1])).abs() < 1e-12);
 
     let (before, after, ring) = (0.014, 0.006, 8);
     let scope = s.scope(before, after, ring);

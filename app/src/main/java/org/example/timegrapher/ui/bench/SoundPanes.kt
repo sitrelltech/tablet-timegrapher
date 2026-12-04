@@ -1,6 +1,7 @@
 package org.example.timegrapher.ui.bench
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -34,11 +36,15 @@ import org.example.timegrapher.core.ProfileSide
 import org.example.timegrapher.core.Profiles
 import org.example.timegrapher.core.ScopeTraces
 import org.example.timegrapher.core.Snapshot
+import org.example.timegrapher.settings.AppSettings
 import org.example.timegrapher.settings.Lower
 import org.example.timegrapher.ui.theme.LocalPalette
 import org.example.timegrapher.ui.theme.Palette
 import org.example.timegrapher.ui.theme.Type
+import org.example.timegrapher.ui.widgets.IconButton
+import org.example.timegrapher.ui.widgets.Icons
 import org.example.timegrapher.ui.widgets.Segmented
+import org.example.timegrapher.ui.widgets.ToolSeparator
 import org.example.timegrapher.ui.widgets.Txt
 import java.util.Locale
 import kotlin.math.abs
@@ -67,11 +73,15 @@ fun SoundPane(
     scope: ScopeTraces?,
     snapshot: Snapshot?,
     modifier: Modifier = Modifier,
+    settings: AppSettings = AppSettings(),
+    onSettings: ((AppSettings) -> AppSettings) -> Unit = {},
 ) {
+    val p = LocalPalette.current
     Column(modifier) {
         Row(
             Modifier.fillMaxWidth().height(48.dp).padding(start = 12.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Segmented(
                 options = listOf(Lower.Profile to Lower.Profile.title, Lower.Scope to Lower.Scope.title),
@@ -79,6 +89,31 @@ fun SoundPane(
                 onSelect = onLower,
                 height = 36.dp,
             )
+            if (lower == Lower.Profile) {
+                // The pane's own switches, as the desktop's toolbar has them.
+                ToolSeparator()
+                Segmented(
+                    options = listOf(false to "Linear", true to "dB"),
+                    selected = settings.profileDecibels,
+                    onSelect = { db -> onSettings { it.copy(profileDecibels = db) } },
+                    height = 36.dp,
+                )
+                IconButton(
+                    Icons.edges, "Edges: the Unlock, Drop and Peak that amplitude and beat error are read from",
+                    { onSettings { it.copy(profileEdges = !it.profileEdges) } },
+                    lit = settings.profileEdges,
+                )
+                IconButton(
+                    Icons.sounds, "Sounds: where the Unlock, Impulse and Drop sounds rise",
+                    { onSettings { it.copy(profileSounds = !it.profileSounds) } },
+                    lit = settings.profileSounds,
+                )
+                IconButton(
+                    Icons.sharedClock, "One Clock: Tick and Tock a beat error apart, rather than each from its own drop",
+                    { onSettings { it.copy(profileSharedClock = !it.profileSharedClock) } },
+                    lit = settings.profileSharedClock,
+                )
+            }
             Spacer(Modifier.weight(1f))
             if (lower == Lower.Scope) {
                 // The scale is not shared: say so.
@@ -102,20 +137,30 @@ fun SoundPane(
         } else if (lower == Lower.Scope) {
             ScopePlot(scope!!, profiles, Modifier.fillMaxSize().padding(start = 4.dp, end = 12.dp, bottom = 6.dp))
         } else {
-            ProfilePlot(profiles!!, Modifier.fillMaxSize().padding(start = 4.dp, end = 12.dp, bottom = 6.dp))
+            ProfilePlot(
+                profiles!!,
+                edges = settings.profileEdges,
+                sounds = settings.profileSounds,
+                sharedClock = settings.profileSharedClock,
+                modifier = Modifier.fillMaxSize().padding(start = 4.dp, end = 12.dp, bottom = 6.dp),
+            )
         }
     }
 }
 
-/** A row's place in a pane that stacks the Tick above the Tock over one time axis. */
-private class Rows(scope: DrawScope, lane: Float) {
+/**
+ * A row's place in a pane that stacks the Tick above the Tock over one
+ * time axis: a lane above each row for the names of its edges, and a
+ * [foot] under each for the names of its sounds.
+ */
+private class Rows(scope: DrawScope, lane: Float, val foot: Float = 0f) {
     private val d = scope.density
     val gutter = 58f * d
     val axis = 20f * d
     private val gap = 6f * d
-    private val h = (scope.size.height - axis - gap - 2 * lane) / 2
+    private val h = (scope.size.height - axis - gap - 2 * lane - 2 * foot) / 2
     val tick = Rect(gutter, lane, scope.size.width, lane + h)
-    val tock = Rect(gutter, tick.bottom + gap + lane, scope.size.width, tick.bottom + gap + lane + h)
+    val tock = Rect(gutter, tick.bottom + foot + gap + lane, scope.size.width, tick.bottom + foot + gap + lane + h)
     val ok = h > 24f * d
 }
 
@@ -186,42 +231,57 @@ private fun DrawScope.edge(
 
 /**
  * The Tick Tock Profile: the typical sound of a tick and of a tock, the
- * band where most beats fall, and the edges amplitude and beat error are
- * read from. The curves, the band, the edges and the facts are core's.
+ * band where most beats fall, the edges amplitude and beat error are read
+ * from, and where the three sounds rise. The curves, the band, the marks,
+ * the level's scale and the facts are core's, as the bridge hands them.
  */
 @Composable
-private fun ProfilePlot(profiles: Profiles, modifier: Modifier = Modifier) {
+private fun ProfilePlot(
+    profiles: Profiles,
+    edges: Boolean,
+    sounds: Boolean,
+    sharedClock: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val p = LocalPalette.current
     val measurer = rememberTextMeasurer()
     val small = Type.small()
     Canvas(modifier) {
         val lane = 18.dp.toPx()
-        val rows = Rows(this, lane)
+        // The sounds' names go in a lane under each row.
+        val named = sounds && listOfNotNull(profiles.tick, profiles.tock).any { it.sounds.isNotEmpty() }
+        val rows = Rows(this, lane, if (named) 17.dp.toPx() else 0f)
         if (!rows.ok) return@Canvas
         // One scale for both sides, so the Tick and the Tock can be compared.
-        val top = listOfNotNull(profiles.tick, profiles.tock)
-            .maxOfOrNull { s -> s.p90.maxOrNull() ?: 0f }
-            ?.takeIf { it > 0f } ?: 1f
-        val scale = top * 1.08f
-        for ((side, row, color, name) in listOf(
+        val lo = profiles.yLo.toFloat()
+        val hi = profiles.yHi.toFloat().takeIf { it > lo } ?: (lo + 1f)
+        val sides = listOf(
             Quad(profiles.tick, rows.tick, p.tick, "Tick"),
             Quad(profiles.tock, rows.tock, p.tock, "Tock"),
-        )) {
+        )
+        sides.forEachIndexed { k, (side, row, color, name) ->
             timeGrid(row, PROFILE_FROM_MS, PROFILE_TO_MS, 2.0, p)
             // The side's name sits in the lane above its row, clear of the level's marks.
             val label = measurer.measure(name, small.copy(color = p.ink(color), fontWeight = FontWeight.SemiBold))
             drawText(label, topLeft = Offset(4.dp.toPx(), row.top - lane + 1.dp.toPx()))
-            // The level's own marks, at the top and half way.
-            for (level in listOf(scale * 0.5f, scale)) {
-                val y = row.bottom - level / scale * row.height
-                val text = measurer.measure(String.format(Locale.ROOT, "%.2f", level), small.copy(color = p.textSecondary))
-                if (level < scale) drawLine(p.grid, Offset(row.left, y), Offset(row.right, y), 1.dp.toPx())
-                val top = (y - text.size.height / 2).coerceIn(row.top, row.bottom - text.size.height)
-                drawText(text, topLeft = Offset(row.left - text.size.width - 6.dp.toPx(), top))
+            fun y(v: Float) = row.bottom - ((v - lo) / (hi - lo)).coerceIn(0f, 1f) * row.height
+            // The level's own marks, at core's round steps: those that stand apart.
+            var clear = Float.POSITIVE_INFINITY
+            for (mark in profiles.marks) {
+                val at = y(mark.v.toFloat())
+                if (at <= row.top + 1f || at >= row.bottom - 1f) continue
+                drawLine(p.grid, Offset(row.left, at), Offset(row.right, at), 1.dp.toPx())
+                val text = measurer.measure(mark.text, small.copy(color = p.textSecondary))
+                val top = (at - text.size.height / 2).coerceIn(row.top, row.bottom - text.size.height)
+                if (top + text.size.height <= clear - 2.dp.toPx()) {
+                    drawText(text, topLeft = Offset(row.left - text.size.width - 6.dp.toPx(), top))
+                    clear = top
+                }
             }
-            if (side == null) continue
-            fun x(ms: Double) = row.left + ((ms - PROFILE_FROM_MS) / (PROFILE_TO_MS - PROFILE_FROM_MS)).toFloat() * row.width
-            fun y(v: Float) = row.bottom - (v / scale).coerceIn(0f, 1f) * row.height
+            if (side == null) return@forEachIndexed
+            // On one clock each side sits half the beat error from where a watch in beat would drop.
+            val shift = if (sharedClock) profiles.sharedClockMs.getOrElse(k) { 0.0 } else 0.0
+            fun x(ms: Double) = row.left + ((ms + shift - PROFILE_FROM_MS) / (PROFILE_TO_MS - PROFILE_FROM_MS)).toFloat() * row.width
             fun at(i: Int) = x(side.t0Ms + i * side.stepMs)
             clipRect(row.left, row.top, row.right, row.bottom) {
                 // The band most beats fall in, under the trace.
@@ -245,30 +305,68 @@ private fun ProfilePlot(profiles: Profiles, modifier: Modifier = Modifier) {
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
                 )
             }
-            // The level of the curve at a time, for the bar where an edge meets it.
+            // The level of the curve at a time, where a mark meets it.
             fun level(ms: Double): Float? {
-                val i = ((ms - side.t0Ms) / side.stepMs).toInt()
+                val i = Math.round((ms - side.t0Ms) / side.stepMs).toInt()
                 return side.median.getOrNull(i)?.let(::y)
             }
-            val taken = mutableListOf<ClosedFloatingPointRange<Float>>()
-            for ((edgeName, ms) in listOf("Unlock" to side.unlockMs, "Drop" to side.dropMs, "Peak" to side.peakMs)) {
-                if (ms != null) edge(edgeName, x(ms), row, lane, level(ms), p, measurer, small, taken)
+            if (edges) {
+                val taken = mutableListOf<ClosedFloatingPointRange<Float>>()
+                for (mark in side.edges) edge(mark.name, x(mark.ms), row, lane, level(mark.ms), p, measurer, small, taken)
             }
-            // The side's facts, in core's words, on a plate of the plot's colour.
-            val fact = profiles.factNames.indexOf("Unlock to Drop").takeIf { it >= 0 }
-            val value = fact?.let { side.facts.getOrNull(it) }
-            if (fact != null && value != null) {
-                val nameText = measurer.measure(profiles.factNames[fact], small.copy(color = p.textSecondary))
-                val valueText = measurer.measure(value, small.copy(color = p.text))
-                val w = nameText.size.width + valueText.size.width + 26.dp.toPx()
-                val h = nameText.size.height + 6.dp.toPx()
+            if (sounds) {
+                // Each sound: a ring on the curve where it rises, a dotted leader down to its name.
+                val r = (row.height / 8f).coerceIn(2.5.dp.toPx(), 5.dp.toPx())
+                val dots = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 2.dp.toPx()))
+                var free = row.left
+                for (mark in side.sounds) {
+                    val cx = x(mark.ms)
+                    val cy = level(mark.ms) ?: continue
+                    if (cx < row.left || cx > row.right) continue
+                    val text = measurer.measure(
+                        mark.name,
+                        small.copy(color = p.textSecondary, fontStyle = FontStyle.Italic),
+                    )
+                    // A name that would touch the one before it moves along.
+                    val left = max(free, (cx - text.size.width / 2).coerceIn(row.left, row.right - text.size.width))
+                    free = left + text.size.width + 10.dp.toPx()
+                    val centre = left + text.size.width / 2
+                    val under = row.bottom + 3.dp.toPx()
+                    val leader = Path().apply {
+                        moveTo(cx, cy + r)
+                        lineTo(cx, row.bottom + 1.dp.toPx())
+                        lineTo(centre, under)
+                    }
+                    drawPath(leader, p.textSecondary, style = Stroke(1.dp.toPx(), pathEffect = dots))
+                    drawCircle(p.textSecondary, r, Offset(cx, cy), style = Stroke(1.5.dp.toPx()))
+                    drawText(text, topLeft = Offset(left, under - 1.dp.toPx()))
+                }
+            }
+            // The side's facts, in core's words, on a plate of the plot's colour: all four
+            // where the row has room for them, else Unlock to Drop alone.
+            val names = profiles.factNames
+            val lineH = measurer.measure("0", small).size.height
+            val all = row.height >= lineH * 4 + 14.dp.toPx()
+            val shown = names.indices.filter { i -> i < side.facts.size && (all || names[i] == "Unlock to Drop") }
+            if (shown.isNotEmpty()) {
+                val nameTexts = shown.map { measurer.measure(names[it], small.copy(color = p.textSecondary)) }
+                val valueTexts = shown.map { measurer.measure(side.facts[it], small.copy(color = p.text)) }
+                val nameW = nameTexts.maxOf { it.size.width }
+                val valueW = valueTexts.maxOf { it.size.width }
+                val w = nameW + valueW + 28.dp.toPx()
+                val h = lineH * shown.size + 6.dp.toPx()
                 val origin = Offset(row.left + 8.dp.toPx(), row.top + 6.dp.toPx())
-                drawRoundRect(p.card.copy(alpha = 0.8f), origin, Size(w, h), CornerRadius(4.dp.toPx()))
-                drawText(nameText, topLeft = Offset(origin.x + 6.dp.toPx(), origin.y + 3.dp.toPx()))
-                drawText(valueText, topLeft = Offset(origin.x + nameText.size.width + 20.dp.toPx(), origin.y + 3.dp.toPx()))
+                drawRoundRect(p.card.copy(alpha = 0.85f), origin, Size(w, h), CornerRadius(4.dp.toPx()))
+                shown.indices.forEach { r ->
+                    val top = origin.y + 3.dp.toPx() + r * lineH
+                    drawText(nameTexts[r], topLeft = Offset(origin.x + 6.dp.toPx(), top))
+                    // The values end on one edge, as a column of figures does.
+                    drawText(valueTexts[r], topLeft = Offset(origin.x + w - 6.dp.toPx() - valueTexts[r].size.width, top))
+                }
             }
         }
-        timeLabels(rows.tock, PROFILE_FROM_MS, PROFILE_TO_MS, 2.0, p, measurer, small)
+        val under = Rect(rows.tock.left, rows.tock.top, rows.tock.right, rows.tock.bottom + rows.foot)
+        timeLabels(under, PROFILE_FROM_MS, PROFILE_TO_MS, 2.0, p, measurer, small)
     }
 }
 

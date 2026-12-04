@@ -120,6 +120,11 @@ object Icons {
     val centre = TgIcon("""<path d="M4 12h16"/><path d="M12 4v4.5M12 15.5V20"/><path d="M9.4 6.2L12 8.8l2.6-2.6M9.4 17.8L12 15.2l2.6 2.6"/>""")
     val rateLine = TgIcon("""<path d="M4.5 17.5L19.5 6.5"/><circle cx="7" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="12" cy="15.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="16" cy="12.5" r="1.1" fill="currentColor" stroke="none"/>""")
 
+    // The Tick Tock Profile's marks.
+    val edges = TgIcon("""<path d="M8.5 4.5h7M12 4.5v15M9.2 13.2h5.6"/>""")
+    val sounds = TgIcon("""<circle cx="12" cy="8.6" r="3.8"/><path d="M12 12.6v7.4" stroke-dasharray="1.4 2.4"/>""")
+    val sharedClock = TgIcon("""<circle cx="12" cy="12" r="7.2"/><path d="M12 7.6V12l3 1.8"/>""")
+
     // The panes.
     val readings = TgIcon("""<path d="M4 16.8a8 8 0 0 1 16 0"/><path d="M12 16.8l3.8-5.6"/><circle cx="12" cy="16.8" r="1" fill="currentColor" stroke="none"/>""")
     val paperStrip = TgIcon("""<path d="M3.5 5.5h17v13h-17z"/><circle cx="7" cy="14.5" r="1" fill="currentColor" stroke="none"/><circle cx="10.3" cy="13.2" r="1" fill="currentColor" stroke="none"/><circle cx="13.6" cy="11.9" r="1" fill="currentColor" stroke="none"/><circle cx="16.9" cy="10.6" r="1" fill="currentColor" stroke="none"/><circle cx="8.6" cy="11" r="1" fill="currentColor" stroke="none"/><circle cx="11.9" cy="9.7" r="1" fill="currentColor" stroke="none"/><circle cx="15.2" cy="8.4" r="1" fill="currentColor" stroke="none"/>""")

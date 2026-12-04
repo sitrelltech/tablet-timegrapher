@@ -95,7 +95,9 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
 
     // The sound panes sit under the Paper Strip; core is asked for them only while they show.
     val lower = if (settings.pane == Pane.PaperStrip) settings.lower else Lower.None
-    LaunchedEffect(lower) { vm.engine.show(profile = lower == Lower.Profile, scope = lower == Lower.Scope) }
+    LaunchedEffect(lower, settings.profileDecibels) {
+        vm.engine.show(profile = lower == Lower.Profile, scope = lower == Lower.Scope, decibels = settings.profileDecibels)
+    }
 
     Column(Modifier.fillMaxSize().background(p.window).safeDrawingPadding()) {
         TopRow(
@@ -128,6 +130,8 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
                         profiles = profiles,
                         scope = scope,
                         snapshot = snapshot,
+                        settings = settings,
+                        onSettings = vm::update,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

@@ -82,6 +82,7 @@ class Engine {
     @Volatile private var lengthS = 0
     @Volatile private var wantProfiles = false
     @Volatile private var wantScope = false
+    @Volatile private var profileDecibels = false
     @Volatile private var wantPositions = false
 
     /** Say whether the Positions Test pane is on show. */
@@ -93,10 +94,11 @@ class Engine {
     }
 
     /** Say which of the sound panes are on show, so only those are asked of core. */
-    fun show(profile: Boolean, scope: Boolean) {
-        if (profile != wantProfiles || scope != wantScope) {
+    fun show(profile: Boolean, scope: Boolean, decibels: Boolean = false) {
+        if (profile != wantProfiles || scope != wantScope || decibels != profileDecibels) {
             wantProfiles = profile
             wantScope = scope
+            profileDecibels = decibels
             dirty = true
         }
     }
@@ -192,7 +194,7 @@ class Engine {
                     dirty = false
                     try {
                         // The Scope draws the profile's marks, so it asks for both.
-                        if (wantProfiles || wantScope) _profiles.value = s.profiles()
+                        if (wantProfiles || wantScope) _profiles.value = s.profiles(profileDecibels && wantProfiles)
                         if (wantScope) _scope.value = s.scope(SCOPE_BEFORE_S, SCOPE_AFTER_S, SCOPE_RING)
                         s.snapshot(stripSeconds)?.let { snap ->
                             // A take's own table is read only while its pane shows; a test's as it runs.

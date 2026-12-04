@@ -344,10 +344,11 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_profiles<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     handle: jlong,
+    decibels: jni::sys::jboolean,
 ) -> jstring {
     doc(&mut env, |_| {
         let s = unsafe { session(handle) }?;
-        let p = lock(&s.session).profiles();
+        let p = lock(&s.session).profiles(decibels != 0);
         Ok(p)
     })
 }

@@ -58,7 +58,7 @@ object Native {
     @JvmStatic external fun readingOver(handle: Long, endSeconds: Double, measureSeconds: Double): String
 
     /** The Tick Tock Profile: each side's typical sound and the marks core read on it. */
-    @JvmStatic external fun profiles(handle: Long): String
+    @JvmStatic external fun profiles(handle: Long, decibels: Boolean): String
 
     /** The Scope: the latest [ring] beats' sound on each side, a window round each. */
     @JvmStatic external fun scope(handle: Long, beforeSeconds: Double, afterSeconds: Double, ring: Int): String

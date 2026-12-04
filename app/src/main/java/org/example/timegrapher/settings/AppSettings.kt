@@ -99,6 +99,16 @@ data class AppSettings(
     val overlayAmplitude: Boolean = true,
     val overlayBeatError: Boolean = false,
 
+    // The Tick Tock Profile, as the desktop app's pane starts.
+    /** The level in dB below the loudest point, so a quiet sound shows as clearly as the drop. */
+    val profileDecibels: Boolean = false,
+    /** Mark the Unlock, Drop and Peak edges. */
+    val profileEdges: Boolean = true,
+    /** Mark where the three sounds rise. */
+    val profileSounds: Boolean = true,
+    /** Both sides on one clock, a beat error apart, rather than each from its own drop. */
+    val profileSharedClock: Boolean = true,
+
     // The charts.
     val chartRate: Boolean = true,
     val chartAmplitude: Boolean = true,
