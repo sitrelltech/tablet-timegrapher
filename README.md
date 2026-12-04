@@ -14,7 +14,11 @@ not an Open Timegrapher release: see [NOTICE.md](NOTICE.md).
 
 ![A Positions Test finished: the table and the position lines](docs/screens/positions-test.png)
 
-Both are the app on an emulator, hearing core's synthetic watch.
+![A test 24 hours after, set against the full-wind test](docs/screens/positions-24-hours.png)
+
+All three are the app on an emulator, hearing core's synthetic watch. In
+the third, the full-wind half is a results file written for the check and
+dated a day back: nothing here was a day old.
 
 ## How it is put together
 
