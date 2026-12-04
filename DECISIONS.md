@@ -307,3 +307,17 @@ settings.
 
 Not tried: the plain bench at Text Size Large and Larger, or on a tablet
 narrower than the emulator's.
+
+### 29. No trend lines unless asked for
+
+The owner, on seeing the plain bench (2026-12-04): "i dont think we need
+trend lines in the paper or beneath the readings." So the Rate Line, the
+readings drawn over the strip, and the small line under each reading are
+all off to begin with.
+
+Each is still a switch. Settings > Paper Strip has Rate Line and Draw Over
+the Strip; Settings > Display has Trend Under Each Reading; the strip's
+toolbar under All Panes keeps its own. The desktop app starts with the
+amplitude drawn over the strip, the rate line and the small lines on; this
+app, by the owner's choice, starts without them. A tablet that already had
+the app keeps what it had set.

@@ -517,6 +517,12 @@ private fun DisplaySection(vm: BenchViewModel, settings: AppSettings) {
         ) {
             Switch(settings.plainBench, { v -> vm.update { it.copy(plainBench = v) } })
         }
+        SettingsRow(
+            "Trend Under Each Reading",
+            "A small line under the rate, the amplitude and the beat error, showing how each has moved.",
+        ) {
+            Switch(settings.readingTrends, { v -> vm.update { it.copy(readingTrends = v) } })
+        }
     }
     SettingsGroup("Appearance") {
         SettingsRowUnder("Theme", "Dark suits a bench lamp; Light suits daylight.", first = true) {

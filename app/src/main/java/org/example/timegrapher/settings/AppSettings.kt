@@ -100,11 +100,18 @@ data class AppSettings(
     val stripAcross: Boolean = true,
     /** Keep the paper still: the trace is drawn across it and starts again from the first edge. */
     val stripStill: Boolean = false,
-    val rateLine: Boolean = true,
+    /**
+     * The line a watch at the rate shown would draw through the beats. Off
+     * to begin with, as every line over the paper is: a bench's paper has
+     * only the beats on it unless more is asked for.
+     */
+    val rateLine: Boolean = false,
     /** Draw Over the Strip: each reading as a line on its own scale. */
     val overlayRate: Boolean = false,
-    val overlayAmplitude: Boolean = true,
+    val overlayAmplitude: Boolean = false,
     val overlayBeatError: Boolean = false,
+    /** The small line under each reading that shows how it has moved. Off to begin with. */
+    val readingTrends: Boolean = false,
 
     // The Tick Tock Profile, as the desktop app's pane starts.
     /** The level in dB below the loudest point, so a quiet sound shows as clearly as the drop. */

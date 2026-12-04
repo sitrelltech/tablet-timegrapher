@@ -276,7 +276,7 @@ internal fun Sparkline(
 }
 
 @Composable
-fun RateCard(snapshot: Snapshot?, modifier: Modifier = Modifier) {
+fun RateCard(snapshot: Snapshot?, modifier: Modifier = Modifier, trend: Boolean = true) {
     val p = LocalPalette.current
     val card = snapshot?.cards?.rate
     ReadingsCard(
@@ -294,7 +294,7 @@ fun RateCard(snapshot: Snapshot?, modifier: Modifier = Modifier) {
         },
         controls = {
             // The last minute of the figure, across the card.
-            snapshot?.spark?.let { s ->
+            snapshot?.spark?.takeIf { trend }?.let { s ->
                 Sparkline(s.t, s.rate, s.spanS, p.rate, 2.0, Modifier.fillMaxSize())
             }
         },
@@ -302,7 +302,7 @@ fun RateCard(snapshot: Snapshot?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun AmplitudeCard(snapshot: Snapshot?, modifier: Modifier = Modifier) {
+fun AmplitudeCard(snapshot: Snapshot?, modifier: Modifier = Modifier, trend: Boolean = true) {
     val p = LocalPalette.current
     val card = snapshot?.cards?.amplitude
     ReadingsCard(
@@ -332,7 +332,7 @@ fun AmplitudeCard(snapshot: Snapshot?, modifier: Modifier = Modifier) {
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
-                snapshot?.spark?.let { s ->
+                snapshot?.spark?.takeIf { trend }?.let { s ->
                     Sparkline(s.t, s.amplitude, s.spanS, p.amplitude, 4.0, Modifier.width(SparkWidth).fillMaxHeight())
                 }
             }
@@ -341,7 +341,7 @@ fun AmplitudeCard(snapshot: Snapshot?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun BeatErrorCard(snapshot: Snapshot?, modifier: Modifier = Modifier) {
+fun BeatErrorCard(snapshot: Snapshot?, modifier: Modifier = Modifier, trend: Boolean = true) {
     val p = LocalPalette.current
     val card = snapshot?.cards?.beatError
     ReadingsCard(
@@ -367,7 +367,7 @@ fun BeatErrorCard(snapshot: Snapshot?, modifier: Modifier = Modifier) {
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
-                snapshot?.spark?.let { s ->
+                snapshot?.spark?.takeIf { trend }?.let { s ->
                     Sparkline(s.t, s.beatError, s.spanS, p.beatError, 0.1, Modifier.width(SparkWidth).fillMaxHeight())
                 }
             }

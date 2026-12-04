@@ -97,15 +97,17 @@ icon in the top row) shows its level and what Android opened.
   at a workbench: Listen, Calibre and Rate, Amplitude and Beat Error in one
   row, the readings large, over a Paper Strip the full width of the screen.
   It has no Position card: the position a take starts in is in Settings >
-  Watch. **All Panes** in its top row brings everything below; **Plain
-  Bench** there, or in Settings > Display, goes back.
+  Watch. Its paper has only the beats on it and its readings no trend
+  lines, unless Settings asks for them. **All Panes** in its top row brings
+  everything below; **Plain Bench** there, or in Settings > Display, goes
+  back.
 - **The bench:** Position, Calibre (core's table, with lift angle and beat
   rate; beat rate Auto unless set), Listen (with Save and Average Over),
   Rate, Amplitude (with Tick and Tock) and Beat Error, each with its ± and
   core's own caveats as chips.
-- **Paper Strip**, across or down, with the positions and their settling,
-  and Rate, Amplitude and Beat Error drawn over it as lines, each on its
-  own scale. The paper runs under the newest beat, or with Keep the Paper
+- **Paper Strip**, across or down, with the positions and their settling.
+  Rate, Amplitude and Beat Error can be drawn over it as lines, each on its
+  own scale, and so can the Rate Line: all off to begin with. The paper runs under the newest beat, or with Keep the Paper
   Still (Settings > Paper Strip) stays where it is while the trace is drawn
   across it and starts again from the first edge, as on a bench
   timegrapher:

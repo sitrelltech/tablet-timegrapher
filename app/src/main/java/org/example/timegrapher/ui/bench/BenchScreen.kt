@@ -291,6 +291,8 @@ private fun ReadingsCards(
     plain: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val core = vm.core
+    // The small line under each reading, where Settings asks for it.
+    val trend = settings.readingTrends
     var menu by remember { mutableStateOf<Menu?>(null) }
     val close = { menu = null }
     val under = below(Dimens.control + 4.dp)
@@ -412,9 +414,9 @@ private fun ReadingsCards(
             val readings: @Composable (Float) -> Unit = { by ->
                 Enlarged(by) {
                     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gap12 / by)) {
-                        RateCard(snapshot, Modifier.weight(1f))
-                        AmplitudeCard(snapshot, Modifier.weight(1f))
-                        BeatErrorCard(snapshot, Modifier.weight(1f))
+                        RateCard(snapshot, Modifier.weight(1f), trend)
+                        AmplitudeCard(snapshot, Modifier.weight(1f), trend)
+                        BeatErrorCard(snapshot, Modifier.weight(1f), trend)
                     }
                 }
             }
@@ -453,9 +455,9 @@ private fun ReadingsCards(
                 position(Modifier.width(198.dp * scale))
                 calibre(Modifier.width(264.dp * scale))
                 listen(Modifier.width(204.dp * scale))
-                RateCard(snapshot, Modifier.weight(1f))
-                AmplitudeCard(snapshot, Modifier.weight(1f))
-                BeatErrorCard(snapshot, Modifier.weight(1f))
+                RateCard(snapshot, Modifier.weight(1f), trend)
+                AmplitudeCard(snapshot, Modifier.weight(1f), trend)
+                BeatErrorCard(snapshot, Modifier.weight(1f), trend)
             }
         } else {
             // A narrower tablet: the settings above, the readings below.
@@ -466,9 +468,9 @@ private fun ReadingsCards(
                     listen(Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = gap) {
-                    RateCard(snapshot, Modifier.weight(1f))
-                    AmplitudeCard(snapshot, Modifier.weight(1f))
-                    BeatErrorCard(snapshot, Modifier.weight(1f))
+                    RateCard(snapshot, Modifier.weight(1f), trend)
+                    AmplitudeCard(snapshot, Modifier.weight(1f), trend)
+                    BeatErrorCard(snapshot, Modifier.weight(1f), trend)
                 }
             }
         }
