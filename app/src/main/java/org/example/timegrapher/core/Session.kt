@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package org.example.timegrapher.core
 
 import java.util.concurrent.locks.ReentrantReadWriteLock

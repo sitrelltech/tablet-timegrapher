@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The Positions Test: the watch is led through the six positions, left
 //! to settle in each and measured, and a table fills in as it goes.
 //!

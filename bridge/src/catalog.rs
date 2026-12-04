@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! What core knows that stays put while the app runs: its palette, its
 //! positions, its averaging times and beat rates, its input limits, its
 //! icons and its calibre table. The app draws its menus from these, so no

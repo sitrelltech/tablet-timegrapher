@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -5,6 +7,28 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
+
+// Where this app's source is published, for About's Source row and for
+// whoever is handed a copy. Empty leaves the row out.
+val sourceUrl = ""
+
+// Who holds the copyright in the app's own code, as About and NOTICE.md
+// say it. Empty leaves the row out.
+val copyright = ""
+
+// The commit this copy is built from, and whether the tree held changes
+// not committed: with the source's address, how a copy's exact source is
+// found (GPL-3.0, section 6). Empty where there is no git to ask.
+fun git(vararg args: String): String? = runCatching {
+    providers.exec {
+        commandLine("git", *args)
+        workingDir = rootDir
+        isIgnoreExitValue = true
+    }.let { run -> run.standardOutput.asText.get().takeIf { run.result.get().exitValue == 0 } }
+}.getOrNull()
+
+val gitCommit = git("rev-parse", "--short=12", "HEAD")?.trim().orEmpty()
+val gitDirty = git("status", "--porcelain")?.isNotBlank() ?: false
 
 android {
     // A placeholder that names nobody: choose the real ID before the app
@@ -19,6 +43,10 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
+        buildConfigField("boolean", "GIT_DIRTY", "$gitDirty")
+        buildConfigField("String", "SOURCE_URL", "\"$sourceUrl\"")
+        buildConfigField("String", "COPYRIGHT", "\"$copyright\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             // A tablet, and the emulator.
@@ -83,6 +111,11 @@ val cargoNdk by tasks.registering(Exec::class) {
 tasks.named("preBuild") {
     dependsOn(cargoNdk)
 }
+
+// The third-party notices in the APK, and the check that they are not
+// behind the libraries the app is built with.
+extra["cargo"] = cargo
+apply(from = "third-party.gradle.kts")
 
 dependencies {
     val compose = "1.9.3"

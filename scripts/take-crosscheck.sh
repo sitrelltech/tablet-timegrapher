@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Read a take the bridge kept with the released command line.
 #
 # The bridge's test `a_kept_take_is_listed_and_opens_again_as_it_was_heard`

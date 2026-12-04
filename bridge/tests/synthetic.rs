@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The bridge against core's synthetic watch: sound with known figures in,
 //! the snapshot the app draws out.
 //!

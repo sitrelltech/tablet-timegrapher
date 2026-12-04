@@ -22,7 +22,7 @@ The bridge follows core's own live surfaces: the CLI's `record --live`
 (`Feed`) for driving the analyzer, the strip and the trend, and the desktop
 app's cards for the waiting and no-watch words. *(The brief.)*
 
-### 3. Jetpack Compose, in Pete's look
+### 3. Jetpack Compose, in Open Timegrapher's look
 
 The UI is Kotlin and Compose, rebuilt to Open Timegrapher's design guide,
 palette (read from core), fonts and bench layout, changed only where touch
@@ -33,7 +33,8 @@ needs it. No egui code is copied. *(The owner chose Compose.)*
 Open Timegrapher's brand policy asks that a modified build or fork not be
 called "Open Timegrapher" or carry its logo. The app is "Tablet
 Timegrapher" for now, with its own launcher icon, and says "Based on Open
-Timegrapher" with Pete's credit in About. The name is one string to change.
+Timegrapher" in About, with the credit to Peter Hudson and its
+contributors. The name is one string to change.
 *(Agreed with the review session; the owner can rename it.)*
 
 ### 5. Application ID `org.example.timegrapher`

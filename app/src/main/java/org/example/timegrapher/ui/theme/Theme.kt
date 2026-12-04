@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package org.example.timegrapher.ui.theme
 
 import androidx.compose.runtime.Composable

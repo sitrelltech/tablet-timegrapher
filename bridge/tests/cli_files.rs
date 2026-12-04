@@ -1,5 +1,8 @@
-//! Sound files that Pete's own CLI wrote and read, replayed through the
-//! bridge by core's file replay: the app's "play a file" input.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Sound files that Open Timegrapher's own command-line tool wrote and read,
+//! replayed through the bridge by core's file replay: the app's "play a
+//! file" input.
 //!
 //! `scripts/cli-crosscheck.sh` writes the files with `timegrapher synth`,
 //! reads each with `timegrapher analyze --json`, and puts both where this

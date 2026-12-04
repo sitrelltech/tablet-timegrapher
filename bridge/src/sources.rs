@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! A session and what feeds it.
 //!
 //! Three inputs, one path. A microphone's blocks come from Kotlin through

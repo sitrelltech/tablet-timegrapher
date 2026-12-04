@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Cross-check the bridge against Peter Hudson's own command-line tool.
 #
 #   scripts/cli-crosscheck.sh "/path/to/timegrapher"

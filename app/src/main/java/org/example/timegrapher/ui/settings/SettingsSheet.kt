@@ -1,5 +1,11 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package org.example.timegrapher.ui.settings
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -8,6 +14,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -15,12 +22,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,9 +39,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.example.timegrapher.BenchViewModel
 import org.example.timegrapher.BuildConfig
 import org.example.timegrapher.audio.Inputs
@@ -63,6 +76,7 @@ import org.example.timegrapher.ui.widgets.Switch
 import org.example.timegrapher.ui.widgets.TgIcon
 import org.example.timegrapher.ui.widgets.Txt
 import org.example.timegrapher.ui.widgets.WordButton
+import java.io.IOException
 import java.util.Locale
 
 private enum class Section(val title: String, val icon: TgIcon) {
@@ -625,11 +639,76 @@ private fun TakesSection(vm: BenchViewModel, settings: AppSettings) {
     }
 }
 
+/** A text the app carries, to be read in it: a licence, or the notices of the libraries built in. */
+private enum class Carried(val title: String, val asset: String) {
+    Gpl("GNU General Public License, Version 3", "licenses/GPL-3.0.txt"),
+    InterLicence("SIL Open Font License 1.1", "licenses/Inter-OFL.txt"),
+    ThirdParty("Open-Source Licences", "licenses/THIRD-PARTY.txt"),
+}
+
+/**
+ * One of the app's texts on a sheet of its own. They are written for a
+ * fixed-width page, so they are set in one, and paragraph by paragraph, so
+ * the longest (the libraries' licences, some 4,700 lines) is laid out only
+ * as far as it is read.
+ */
+@Composable
+private fun CarriedText(which: Carried, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val paragraphs by produceState<List<String>>(emptyList(), which) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                context.assets.open(which.asset).bufferedReader().use { it.readText() }
+                    .replace("\r\n", "\n")
+                    .split(Regex("\n{2,}"))
+                    .filter { it.isNotBlank() }
+            } catch (e: IOException) {
+                listOf("This text could not be read from the app: ${e.message ?: "no reason given"}.")
+            }
+        }
+    }
+    val style = Type.small().copy(fontFamily = FontFamily.Monospace, color = LocalPalette.current.text)
+    Sheet(which.title, onDismiss, maxWidth = 820.dp) {
+        LazyColumn(
+            Modifier.fillMaxWidth().height(560.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(paragraphs) { Txt(it, style) }
+        }
+    }
+}
+
+/** The commit this copy was built from, as About says it. */
+private fun builtFrom(): String = when {
+    BuildConfig.GIT_COMMIT.isBlank() -> "built from source with no commit recorded"
+    BuildConfig.GIT_DIRTY -> "built from commit ${BuildConfig.GIT_COMMIT} with changes not committed"
+    else -> "built from commit ${BuildConfig.GIT_COMMIT}"
+}
+
+/** Open a web address in whatever the tablet opens one with. With nothing that does, the row still says the address. */
+private fun openInBrowser(context: Context, address: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: ActivityNotFoundException) {
+    }
+}
+
 @Composable
 private fun AboutSection(vm: BenchViewModel) {
     val core = vm.core.core
+    val context = LocalContext.current
+    var reading by remember { mutableStateOf<Carried?>(null) }
     SettingsGroup("This App") {
-        SettingsRow("Tablet Timegrapher", "Version ${BuildConfig.VERSION_NAME}", first = true) {}
+        SettingsRow("Tablet Timegrapher", "Version ${BuildConfig.VERSION_NAME}, ${builtFrom()}", first = true) {}
+        if (BuildConfig.COPYRIGHT.isNotBlank()) {
+            SettingsRow("Copyright", "${BuildConfig.COPYRIGHT}, for the app's own code. The core it is built on is credited below.") {}
+        }
+        if (BuildConfig.SOURCE_URL.isNotBlank()) {
+            SettingsRow("Source", "${BuildConfig.SOURCE_URL}\nThe commit above is the source this copy was built from.") {
+                WordButton("Open", { openInBrowser(context, BuildConfig.SOURCE_URL) })
+            }
+        }
         SettingsRow(
             "Based on Open Timegrapher",
             "Every measurement is made by timegrapher-core, the core of Open Timegrapher by Peter Hudson and " +
@@ -640,13 +719,19 @@ private fun AboutSection(vm: BenchViewModel) {
     SettingsGroup("Licences") {
         SettingsRow(
             "GNU General Public License, Version 3 or Later",
-            "This app is free software, with no warranty. If you pass it on, its source goes with it.",
+            "This app is free software, with no warranty. You may pass it on under this licence, and its source " +
+                "goes with it.",
             first = true,
-        ) {}
+        ) { WordButton("Read", { reading = Carried.Gpl }) }
         SettingsRow(
             "Inter",
-            "By Rasmus Andersson and the Inter Project Authors, under the SIL Open Font License 1.1, in the " +
-                "copies Open Timegrapher ships.",
-        ) {}
+            "The app's typeface, by Rasmus Andersson and the Inter Project Authors, under the SIL Open Font " +
+                "License 1.1, in the copies Open Timegrapher ships.",
+        ) { WordButton("Read", { reading = Carried.InterLicence }) }
+        SettingsRow(
+            "Open-Source Licences",
+            "The libraries built into this app, each with the licence it comes under.",
+        ) { WordButton("Read", { reading = Carried.ThirdParty }) }
     }
+    reading?.let { CarriedText(it) { reading = null } }
 }

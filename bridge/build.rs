@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Reads the pinned timegrapher-core's version and commit out of Cargo.lock,
 //! so the app's About screen and each take's `software` line name the core
 //! that was actually built in, with nothing typed twice.

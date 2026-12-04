@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The Positions Test and a take's own positions table, against core's
 //! reading of the same sound as a file.
 //!

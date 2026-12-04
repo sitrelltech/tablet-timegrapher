@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Build the bridge's tests for Android and run them on the connected
 # device or emulator (see DECISIONS.md, 7, for why not on a Windows host).
 #

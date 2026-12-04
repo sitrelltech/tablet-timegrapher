@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The trend read again after a change to what its readings rest on
 //! (Average Over, the beat rate, the lift angle, the calibre, the input's
 //! clock): never under the session's lock, where a long take's read held

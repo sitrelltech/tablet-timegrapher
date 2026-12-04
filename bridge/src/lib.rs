@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The Android app's bridge to Peter Hudson's timegrapher-core.
 //!
 //! Core decides; this crate and the Kotlin above it only draw. Every

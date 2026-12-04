@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! One listening session: sound in, core's readings out as JSON.
 //!
 //! This follows core's own live surfaces: the CLI's `record --live` (its

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! The functions Kotlin calls: `org.example.timegrapher.core.Native`.
 //!
 //! Documents cross as JSON text, sound as arrays, and a session as an

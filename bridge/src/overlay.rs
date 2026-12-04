@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 //! Readings drawn over the Paper Strip as lines against the same time,
 //! each on its own scale: Rate, Amplitude, and Beat Error from the unlock
 //! and from the drop.

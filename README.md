@@ -33,7 +33,7 @@ here was a day old.
 |---|---|
 | `bridge/` | A small Rust library, `tgbridge`, that links `timegrapher-core` (pinned to one commit in `bridge/Cargo.toml`) and offers it to Kotlin over JNI. Sound goes in; a JSON snapshot of core's readings, words and strip comes out. |
 | `app/` | The Android app: Kotlin and Jetpack Compose. Captures the microphone, draws the snapshot. |
-| `scripts/` | The bridge's tests and the cross-checks against Pete's command-line tool. |
+| `scripts/` | The bridge's tests and the cross-checks against Open Timegrapher's command-line tool. |
 
 The rule the code keeps to: **core decides; the app draws.** Nothing
 outside `timegrapher-core` works out a reading, a window, a threshold or a
@@ -146,9 +146,10 @@ what `timegrapher analyze` prints.
 scripts/cli-crosscheck.sh "/path/to/timegrapher"
 ```
 
-does the same against Pete's command-line tool itself: it writes synthetic
-WAVs with `timegrapher synth`, reads them with `timegrapher analyze`, and
-replays the same files through the bridge on the device.
+does the same against Open Timegrapher's command-line tool itself: it
+writes synthetic WAVs with `timegrapher synth`, reads them with
+`timegrapher analyze`, and replays the same files through the bridge on the
+device.
 
 ```
 ./gradlew :app:connectedDebugAndroidTest
@@ -175,9 +176,9 @@ scripts/test-bridge.sh a_kept_take
 scripts/take-crosscheck.sh "/path/to/timegrapher"
 ```
 
-has Pete's command-line tool read a take the bridge kept: the first leaves
-one on the device, the second pulls it and runs `timegrapher analyze` on
-its sound.
+has Open Timegrapher's command-line tool read a take the bridge kept: the
+first leaves one on the device, the second pulls it and runs
+`timegrapher analyze` on its sound.
 
 What the tests hold the readings to:
 
@@ -193,8 +194,8 @@ What the tests hold the readings to:
 | A real watch's recording, second by second | the trend `timegrapher analyze --trend` writes for the same file | on average 0.05 s/d and 0.8° apart; see below |
 
 The last row is not like the others, and was run once by hand (the
-recording, 80 s from Pete's corpus, is not in this repository). The app
-shows core's live read, as the desktop app does while it listens; the
+recording, 80 s from Open Timegrapher's corpus, is not in this repository).
+The app shows core's live read, as the desktop app does while it listens; the
 command line reads the whole file afterwards. On a synthetic watch the two
 agree to the last digit. On this real one they are two reads of a noisy
 sound: over the 67 seconds both read, the mean rate was 0.05 s/d apart and
@@ -267,4 +268,22 @@ Microphone.
 ## Licence
 
 GPL-3.0-or-later, as `timegrapher-core` is. See [LICENSE](LICENSE) and
-[NOTICE.md](NOTICE.md).
+[NOTICE.md](NOTICE.md), which says what the app is built on and where it
+follows Open Timegrapher's own words and code.
+
+A copy of the app carries what the licences ask to go with it. Settings >
+About says which commit of this source the copy was built from, and whether
+the tree held changes not committed; and it opens the GPL, the typeface's
+licence, and the list of every library built in, each with its licence's
+own words. That list, `app/src/main/assets/licenses/THIRD-PARTY.txt`, is
+written from the build's own dependency lists:
+
+```
+./gradlew :app:thirdPartyNotices
+```
+
+Run it when `bridge/Cargo.lock` or the Gradle dependencies change, read
+what changed, and commit it. Every build stops if the list is behind them.
+
+If you pass a copy on, its source goes with it: this repository at the
+commit About names.
