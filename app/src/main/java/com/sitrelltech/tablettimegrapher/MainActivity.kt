@@ -26,6 +26,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sitrelltech.tablettimegrapher.core.Phase
 import com.sitrelltech.tablettimegrapher.settings.ThemeChoice
+import com.sitrelltech.tablettimegrapher.ui.Android9Layers
 import com.sitrelltech.tablettimegrapher.ui.bench.BenchScreen
 import com.sitrelltech.tablettimegrapher.ui.theme.TimegrapherTheme
 
@@ -33,6 +34,8 @@ class MainActivity : ComponentActivity() {
     private val vm: BenchViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Before anything is composed: Compose settles how it keeps its layers with the first one.
+        Android9Layers.allow()
         super.onCreate(savedInstanceState)
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
