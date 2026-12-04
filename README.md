@@ -83,13 +83,21 @@ icon in the top row) shows its level and what Android opened.
   rate; beat rate Auto unless set), Listen (with Save and Average Over),
   Rate, Amplitude (with Tick and Tock) and Beat Error, each with its ± and
   core's own caveats as chips.
-- **Paper Strip**, across or down, with the positions and their settling;
-  **Tick Tock Profile** and **Scope** under it.
+- **Paper Strip**, across or down, with the positions and their settling,
+  and Rate, Amplitude and Beat Error drawn over it as lines, each on its
+  own scale.
+- **Tick Tock Profile** under the strip: each side's typical sound with
+  its Unlock, Drop and Peak, where its three sounds rise, linear or in dB,
+  and both sides on one clock.
+- **Scope** under the strip: the latest beats' sound over 5 to 400 ms or
+  one beat, 1 to 16 beats drawn over each other.
 - **Charts** of rate, amplitude and beat error over the take.
 - **Signal:** the input's level and what was opened.
 - **Positions Test:** the watch led through the six positions, with the
-  table, the position lines, Copy and Share. A take whose positions were
-  marked on the Position card gets the same table.
+  table, the position lines, Copy and Share. Run again 24 hours after
+  winding, it is set against the full-wind test: both tables, and the two
+  side by side with the change in each position. A take whose positions
+  were marked on the Position card gets the same table.
 - **Takes:** the takes kept, to open again, share, copy or delete.
 - **Settings:** watch, test period, microphone, display, paper strip, takes
   and About.
@@ -142,6 +150,9 @@ What the tests hold the readings to:
 | Six synthetic WAVs | `timegrapher analyze` 1.1.0 itself | 0.001 s/d, 0.13°, 0.001 ms |
 | Each position of a Positions Test | core's file-side read of the same stretch | 0.02 s/d, 0.15°, 0.01 ms |
 | A take opened again | the take as it was heard | the same to 0.001 s/d |
+| A 24 hour half beside its full-wind test | core's `session::comparison` of the same figures | the same |
+| The strip's overlays | the trend's own readings, on core's round scales | the same |
+| The profile's sounds and dB scale | core's `tick_profiles` of the same sound | 0.05 ms; the dB as computed |
 
 ## Trying it without a watch
 
@@ -158,8 +169,9 @@ Neither is kept as a take: only what the microphone hears is.
 
 A take is the folder core's recorder leaves, as the desktop app and
 `timegrapher record` leave one: the sound as FLAC and a `session.json` with
-the watch, the calibre, the positions and the readings at the end. They are
-kept on the tablet under
+the watch, the calibre, the positions and the readings at the end. A
+Positions Test adds `positions-test.json`, in the desktop app's own format.
+They are kept on the tablet under
 `Android/data/org.example.timegrapher/files/takes`, which a computer sees
 over USB. `timegrapher analyze audio-001.flac` reads a take's sound.
 
@@ -180,10 +192,13 @@ Microphone.
   only hears the watch while the app is in front. Keep the Screen On is on
   by default for that reason.
 - Stop finishes a take; there is no pause and resume.
-- From the desktop app, not built: the library of watches, masks, opening a
-  take as one read of the file, the Positions Test's 24 Hours After half
-  and Compare With, Dynamic Poise, the Complication and Power Reserve
-  tests, the Steadiness panes, and the sound card clock measurement.
+- From the desktop app, not built: the library of watches, masks and the
+  Position Brush on the strip, looking back along the strip, opening a
+  take as one read of the file, Dynamic Poise, the Complication and Power
+  Reserve tests, the Steadiness panes, and the sound card clock
+  measurement.
+- Only a microphone take is kept, so only a test heard through the
+  microphone leaves results for a 24 Hours After test to be set against.
 - Nothing is reported to any other program. The readings leave the bridge
   as one JSON snapshot (`bridge/src/session.rs`), which is where that would
   be added.

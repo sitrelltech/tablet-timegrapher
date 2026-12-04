@@ -148,8 +148,8 @@ Differences from the desktop:
   Here the positions are read again at Stop from the beats heard, after
   core's `settle()`. The bridge's test compares each position with core's
   file-side read of the same take: within 0.02 s/d, 0.15° and 0.01 ms.
-- Not built: the 24 Hours After half and Compare With, Dynamic Poise, the
-  Complication Test, and the Power Reserve Test.
+- Not built: Dynamic Poise, the Complication Test, and the Power Reserve
+  Test. (The 24 Hours After half came later: see 25.)
 
 ### 16. A report says what made it
 
@@ -206,3 +206,56 @@ Gradle 9.4.1 (the wrapper's); Compose 1.9.3 without Material, since the
 look is Open Timegrapher's and not Material's; compile and target SDK 36,
 minimum SDK 26 (Android 8.0), where float audio capture and `java.time` are
 there.
+
+### 22. Readings drawn over the strip
+
+Draw Over the Strip follows the desktop's strip overlays: Rate, Amplitude
+and Beat Error as lines over the beats, each with an axis in its own
+colour, Amplitude on to begin with. Which readings, their least spans, the
+room around them and where a line breaks are the desktop's
+(`bridge/src/overlay.rs`); the round scale that holds still and its numbers
+are core's `chart_scale`.
+
+With it, the trend is kept as the desktop keeps its own: the reading at
+each whole second the figures have reached (`reading_at`), where it had
+been the newest reading at whatever second it trailed the sound by. The
+Charts and the cards' sparklines draw the same points.
+
+### 23. The Tick Tock Profile's switches
+
+Linear or dB, Edges, Sounds and One Clock, as the desktop's pane, with its
+defaults. The level is scaled in the bridge (dB below the loudest point of
+either side, floored at -50 dB), with its marks at core's round steps, so
+Kotlin draws what it is given. The names Unlock Sound, Impulse Sound and
+Drop Sound are the desktop's; their times are core's `sound1_ms` to
+`sound3_ms`. Not built: Tick beside Tock instead of above it.
+
+### 24. The Scope's spans
+
+The desktop's seven spans and four beat counts. The windows round the
+drop and the grid's step are its `Zoom`, kept in the bridge. Each row is
+scaled there to its own loudest sample, and a long span is sent as the
+lowest and highest of each run of samples, so the longest trace costs no
+more to draw than the shortest and loses no peak.
+
+### 25. The 24 Hours After half
+
+A finished Positions Test on a kept take leaves `positions-test.json`
+beside it, in the desktop app's format, so either program can read the
+other's. A test run as 24 Hours After is set against one of the full-wind
+tests kept from 12 to 36 hours before (the desktop's window), picked under
+Compare With. The side-by-side figures, Im and Ie are core's
+`session::comparison`.
+
+The desktop ties a full-wind test to a watch in its library. This app has
+no library: every kept full-wind test in the window is offered, named by
+when it began and its watch, and it is for the person to pick the one of
+the watch on the stand. The results are the listening's (`listened: true`
+in the file), as in 15.
+
+### 26. What was left for another night
+
+Masks and the Position Brush on the strip, and looking back along it. They
+change which beats every reading takes, across the cards, the charts, the
+tables and a kept take, so they want a night of their own with their own
+checks rather than the last hour of this one.
