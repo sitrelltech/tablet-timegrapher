@@ -1,0 +1,1044 @@
+//! One listening session: sound in, core's readings out as JSON.
+//!
+//! This follows core's own live surfaces: the CLI's `record --live` (its
+//! `Feed`, for how the analyzer, the strip's anchor and the trend are
+//! driven) and the desktop app's reading cards (for which of core's words
+//! stand in a figure's place). Nothing here measures anything.
+
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+use serde_json::{json, Value};
+use timegrapher_core as tg;
+
+use tg::breaks::{self, GapWatch, Live};
+use tg::capture::Event;
+use tg::figure_text::{self, base_digits as base};
+use tg::live::{keep_trend_point, LiveAnalyzer, LiveConfig, LiveReading, NumberingSeen, TrendReading};
+use tg::measure::{self, Caveat, Scope, Wait};
+use tg::recorder::{Recorder, SessionInfo, MOVED_TO};
+use tg::session::{self as reading, BeatErrorSource, Position};
+use tg::timing::Anchor;
+
+/// Most points kept in the trend over a whole take; older ones are thinned
+/// by core's [`keep_trend_point`], as `record --live` thins its own.
+const MAX_TREND: usize = 600;
+/// The seconds the reading cards' sparklines cover, as the desktop app's.
+const SPARK_S: f64 = 60.0;
+/// The beats the strip's anchor is centred on, as core's surfaces centre it.
+const ANCHOR_BEATS: usize = 16;
+/// Breaks said in the status line: the newest of them.
+const MAX_NOTICES: usize = 20;
+
+/// What the app asks of a session when it starts one.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub sample_rate: u32,
+    /// The input's own sample depth, for the take's `session.json`.
+    pub bits: u16,
+    /// The input's name, as the take records it.
+    pub device: String,
+    /// A beat rate set by hand. None is Auto, or the calibre's rate.
+    pub bph: Option<u32>,
+    /// A lift angle typed in. None takes the calibre's, else core's default.
+    pub lift_deg: Option<f64>,
+    /// The calibre picked from core's table; empty for none.
+    pub calibre: String,
+    /// The watch's name; empty for a Quick Listen.
+    pub watch: String,
+    /// The position the watch starts in: any name core's `Position::parse` takes.
+    pub position: String,
+    /// Average Over, seconds: one of core's `live::AVERAGES`.
+    pub average_s: f64,
+    /// How long the watch settles after a change of position, seconds.
+    pub settle_s: f64,
+    /// A correction known for this input's clock, ppm; None leaves the
+    /// rates on the input's own clock, with core's caveat.
+    pub clock_ppm: Option<f64>,
+    /// Where the take's folder is made. None keeps no sound.
+    pub save_dir: Option<String>,
+    /// The program and version that made the take, for `session.json`.
+    pub software: String,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            sample_rate: tg::capture::PREFERRED_RATE,
+            bits: 16,
+            device: String::new(),
+            bph: None,
+            lift_deg: None,
+            calibre: String::new(),
+            watch: String::new(),
+            position: Position::CH.common().to_string(),
+            average_s: tg::live::DEFAULT_AVERAGE_S,
+            settle_s: tg::take::SETTLE_S,
+            clock_ppm: None,
+            save_dir: None,
+            software: String::new(),
+        }
+    }
+}
+
+/// A session's settings as core resolves them: what was given, else what
+/// the calibre gives, else core's defaults.
+pub struct Resolved {
+    pub live: LiveConfig,
+    pub calibre: Option<tg::take::Calibre>,
+    /// Why the calibre's beat rate is set aside, where it is.
+    pub rate_set_aside: Option<String>,
+    /// Why the lift angle is the default, where it is.
+    pub lift_default_why: Option<String>,
+}
+
+impl Resolved {
+    pub fn lift_deg(&self) -> f64 {
+        self.live.analysis.amplitude.lift_deg
+    }
+}
+
+/// Resolve `bph`, `lift_deg` and `calibre` by core's rules
+/// (`set_rate::set`, `take::calibre_named`, `Escapement::setting`).
+pub fn resolve(bph: Option<u32>, lift_deg: Option<f64>, calibre: &str) -> Resolved {
+    let user = tg::calibre_store::UserCalibres::default();
+    let calibre = Some(calibre.trim())
+        .filter(|n| !n.is_empty())
+        .and_then(|n| tg::take::calibre_named(n, &user));
+    let mut live = LiveConfig::default();
+    // A typed rate outside core's range is not a rate: the take hears it.
+    let given = bph.filter(|b| tg::set_rate::in_range(*b));
+    tg::set_rate::set(&mut live.analysis, given, None, calibre.as_ref());
+    let typed = lift_deg.filter(|l| tg::input_domain::lift_deg(*l).is_ok());
+    let table = calibre.as_ref().and_then(|c| c.lift_angle_deg);
+    live.analysis.amplitude.lift_deg = typed.or(table).unwrap_or(tg::take::DEFAULT_LIFT_DEG);
+    live.analysis.lift_known = typed.is_some() || table.is_some();
+    live.analysis.amplitude.escapement =
+        tg::escapement::Escapement::setting(None, calibre.as_ref().and_then(|c| c.escapement));
+    if let Some(teeth) = calibre.as_ref().and_then(|c| c.escape_teeth) {
+        live.analysis.escape_teeth = teeth;
+    }
+    let lift_default_why = (typed.is_none())
+        .then(|| tg::take::lift_default_why(calibre.as_ref()))
+        .flatten();
+    Resolved {
+        rate_set_aside: tg::set_rate::set_aside_why(calibre.as_ref()).filter(|_| given.is_none()),
+        lift_default_why,
+        live,
+        calibre,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    Listening,
+    Stopped,
+}
+
+/// One reading of the trend: what a chart over time draws at `t`, by
+/// core's rule for a trend's reading ([`TrendReading::of`]).
+#[derive(Debug, Clone, Copy)]
+struct TrendPoint {
+    t: f64,
+    rate: Option<f64>,
+    amplitude: Option<f64>,
+    tick: Option<f64>,
+    tock: Option<f64>,
+    /// The beat error's size, ms: its sign stays inside core.
+    beat_error: Option<f64>,
+    source: Option<BeatErrorSource>,
+}
+
+impl TrendPoint {
+    fn of(r: &LiveReading) -> Self {
+        let t = TrendReading::of(r.time_s, r);
+        let be = t.beat_error();
+        TrendPoint {
+            t: r.time_s,
+            rate: t.rate_s_per_day,
+            amplitude: t.amplitude_deg,
+            tick: t.amplitude_even_deg,
+            tock: t.amplitude_odd_deg,
+            beat_error: be.map(|(v, _)| v.abs()),
+            source: be.map(|(_, s)| s),
+        }
+    }
+}
+
+pub struct Session {
+    live: LiveAnalyzer,
+    /// A live input's gaps, found as core's `record` finds them. None for
+    /// a replayed file or the synthetic watch, whose blocks never arrive late.
+    gaps: Option<GapWatch>,
+    rec: Option<Recorder>,
+    rec_error: Option<String>,
+    take_dir: Option<PathBuf>,
+    info: SessionInfo,
+    state: State,
+    ended: bool,
+    error: Option<String>,
+
+    /// What the user gave, kept so a change of one re-resolves the rest.
+    given_bph: Option<u32>,
+    given_lift: Option<f64>,
+    calibre_name: String,
+    resolved: Resolved,
+    average_s: f64,
+    settle_s: f64,
+    clock_ppm: Option<f64>,
+
+    position: Position,
+    /// Each stretch's start and position, oldest first; the first at 0.
+    moves: Vec<(f64, Position)>,
+    /// The settle after each recorded switch: start and end, seconds.
+    settles: Vec<(f64, f64)>,
+    /// The end of the settle under way after a move, while nothing is read.
+    settle_to: Option<f64>,
+
+    /// The strip's anchor, set from the first beats and moved as live
+    /// renumbers them, as `record --live` keeps its own.
+    anchor: Option<Anchor>,
+    numbering: NumberingSeen,
+    strip_generation: u64,
+
+    trend: Vec<TrendPoint>,
+    trend_step_s: f64,
+    trend_newest: Option<TrendPoint>,
+    spark: VecDeque<TrendPoint>,
+    next_second: f64,
+
+    /// The reading the cards show; none while the watch settles.
+    last: Option<LiveReading>,
+    passes: u64,
+    notices: VecDeque<(f64, String)>,
+}
+
+fn words(w: Wait) -> (String, String) {
+    (w.title(), w.text())
+}
+
+fn pair(p: &(String, String)) -> Value {
+    json!({ "title": p.0, "text": p.1 })
+}
+
+/// Caveats the desktop app never puts in a chip, because each has a home
+/// of its own: no regular beat (the figure's place), the input's clock
+/// (the Rate card's row) and the lift angle (the Calibre card).
+fn said_elsewhere(c: &Caveat) -> bool {
+    matches!(
+        c,
+        Caveat::NoWatch { .. }
+            | Caveat::ClockSourcesDisagree { .. }
+            | Caveat::LiftUnknown
+            | Caveat::ClockUnknown
+    )
+}
+
+/// The card a caveat leaves without a figure, so it is said there: sides
+/// too faint to read, on the Amplitude card.
+fn empties(c: &Caveat) -> Option<Scope> {
+    matches!(c, Caveat::FaintSidesWithheld { .. }).then_some(Scope::Amplitude)
+}
+
+/// Each caveat in core's short words and core's sentence.
+fn facts(caveats: &[Caveat], lift_deg: f64, beats: usize) -> Vec<Value> {
+    caveats
+        .iter()
+        .filter(|c| !said_elsewhere(c))
+        .filter_map(|c| {
+            let long = c.long(Some(lift_deg))?;
+            let short = c.short(lift_deg, beats)?;
+            Some(json!({
+                "short": figure_text::figure_minus(&short),
+                "long": figure_text::figure_minus(&long),
+                "shorter": measure::shorter_words(&short),
+            }))
+        })
+        .collect()
+}
+
+impl Session {
+    /// Start a session. `live_input` is a microphone, whose gaps are
+    /// watched for; a file or the synthetic watch is not one.
+    pub fn new(cfg: &Config, live_input: bool) -> Result<Session, String> {
+        if cfg.sample_rate == 0 {
+            return Err("the input gave no sample rate".into());
+        }
+        let resolved = resolve(cfg.bph, cfg.lift_deg, &cfg.calibre);
+        let position = Position::parse(&cfg.position).unwrap_or(Position::CH);
+        let mut live =
+            LiveAnalyzer::new(cfg.sample_rate, resolved.live.clone()).with_figures_as_file();
+        live.set_known(resolved.live.analysis.lift_known, false);
+        let average_s = tg::input_domain::average_s(cfg.average_s)
+            .unwrap_or(tg::live::DEFAULT_AVERAGE_S);
+        let settle_s = if cfg.settle_s.is_finite() {
+            cfg.settle_s.max(0.0)
+        } else {
+            tg::take::SETTLE_S
+        };
+        let info = SessionInfo {
+            watch: cfg.watch.clone(),
+            position: position.common().to_string(),
+            lift_deg: resolved.lift_deg(),
+            // The rate set by hand alone: the calibre's is read from its
+            // name again when the take is opened.
+            bph: cfg.bph.filter(|b| tg::set_rate::in_range(*b)),
+            device: cfg.device.clone(),
+            sample_rate: cfg.sample_rate,
+            bits: cfg.bits,
+            software: cfg.software.clone(),
+            calibre: resolved
+                .calibre
+                .as_ref()
+                .map(|c| c.name.clone())
+                .unwrap_or_default(),
+            escapement: None,
+        };
+        let rec = match cfg.save_dir.as_deref() {
+            Some(dir) => Some(
+                Recorder::start(Path::new(dir), info.clone())
+                    .map_err(|e| format!("The take's folder could not be made: {e}"))?,
+            ),
+            None => None,
+        };
+        let take_dir = rec.as_ref().map(|r| r.dir().to_path_buf());
+        Ok(Session {
+            live,
+            gaps: live_input.then(|| GapWatch::new(cfg.sample_rate)),
+            rec,
+            rec_error: None,
+            take_dir,
+            info,
+            state: State::Listening,
+            ended: false,
+            error: None,
+            given_bph: cfg.bph,
+            given_lift: cfg.lift_deg,
+            calibre_name: cfg.calibre.clone(),
+            resolved,
+            average_s,
+            settle_s,
+            clock_ppm: cfg.clock_ppm.filter(|p| tg::input_domain::card_ppm(*p).is_ok()),
+            position,
+            moves: vec![(0.0, position)],
+            settles: if settle_s > 0.0 {
+                vec![(0.0, settle_s)]
+            } else {
+                Vec::new()
+            },
+            settle_to: None,
+            anchor: None,
+            numbering: NumberingSeen::default(),
+            strip_generation: 0,
+            trend: Vec::new(),
+            trend_step_s: 1.0,
+            trend_newest: None,
+            spark: VecDeque::new(),
+            next_second: 1.0,
+            last: None,
+            passes: 0,
+            notices: VecDeque::new(),
+        })
+    }
+
+    pub fn passes(&self) -> u64 {
+        self.passes
+    }
+
+    pub fn state(&self) -> State {
+        self.state
+    }
+
+    /// The source reached its end, or failed: nothing more will come.
+    pub fn ended(&self) -> bool {
+        self.ended
+    }
+
+    pub fn duration_s(&self) -> f64 {
+        self.live.duration_s()
+    }
+
+    /// Take what an input sent, as `record`'s loop takes it.
+    pub fn feed(&mut self, ev: Event) {
+        if self.state != State::Listening {
+            return;
+        }
+        let came = match ev {
+            Event::Audio(b) => match self.gaps.as_mut() {
+                Some(g) => g.push(b),
+                None => vec![Live::Block(b)],
+            },
+            Event::Lost(frames) => match self.gaps.as_mut() {
+                Some(g) => g.lost(frames),
+                None => Vec::new(),
+            },
+            Event::Glitch => match self.gaps.as_mut() {
+                Some(g) => g.glitch(),
+                None => Vec::new(),
+            },
+            Event::End => {
+                self.ended = true;
+                self.gaps.as_mut().map(GapWatch::finish).unwrap_or_default()
+            }
+            Event::Error(e) => {
+                self.ended = true;
+                self.error = Some(tg::capture::explain_error(&e));
+                Vec::new()
+            }
+        };
+        for l in came {
+            self.take(l);
+        }
+    }
+
+    fn take(&mut self, l: Live) {
+        match l {
+            Live::Block(b) => {
+                if let Some(rec) = self.rec.as_mut() {
+                    if let Err(e) = rec.write(&b) {
+                        // Listening carries on; the take keeps what it has.
+                        self.rec_error = Some(format!("The sound could not be written: {e}"));
+                        self.rec = None;
+                    }
+                }
+                // As the app's feed: never held up by a read as a file.
+                if self.live.push_without_waiting(&b.samples) {
+                    self.passes += 1;
+                    self.after_pass();
+                }
+            }
+            lost => {
+                // The input stalled, glitched or its queue filled: a
+                // break, the time lost left out.
+                let gap = lost.lost_s();
+                if let Some(rec) = self.rec.as_mut() {
+                    rec.lost_at(&lost);
+                }
+                self.live.skip(gap);
+                let text = match lost {
+                    Live::Dropped(gap) => Some(format!(
+                        "{} of sound was lost (the input's queue filled). It is left out as a break.",
+                        breaks::lost_text(gap)
+                    )),
+                    Live::Break(gap) => Some(format!(
+                        "The sound stopped for {} s. That time is left out as a break.",
+                        figure_text::fixed_text(gap, 1)
+                    )),
+                    Live::Glitch => Some(breaks::GLITCH_TEXT.to_string()),
+                    Live::Block(_) | Live::Cut => None,
+                };
+                if let Some(text) = text {
+                    self.notices.push_back((self.live.duration_s(), text));
+                    while self.notices.len() > MAX_NOTICES {
+                        self.notices.pop_front();
+                    }
+                }
+            }
+        }
+    }
+
+    /// While listening at `now`: `Some(true)` while the watch settles
+    /// after a move (read nothing), `Some(false)` as that ends (start the
+    /// readings afresh), `None` otherwise. The desktop app's rule.
+    fn settling_now(&mut self, now: f64) -> Option<bool> {
+        let end = self.settle_to?;
+        if now < end {
+            return Some(true);
+        }
+        self.settle_to = None;
+        Some(false)
+    }
+
+    fn settle_left(&self, now: f64) -> Option<f64> {
+        self.settle_to.filter(|end| now < *end).map(|end| end - now)
+    }
+
+    fn after_pass(&mut self) {
+        let t = self.live.duration_s();
+        self.follow_clock(t);
+        // The strip follows the beats through a settle too.
+        if self
+            .live
+            .follow_numbering(&mut self.anchor, &mut self.numbering)
+        {
+            self.strip_generation += 1;
+        }
+        self.anchor_from_first_beats();
+        match self.settling_now(t) {
+            Some(true) => {
+                self.last = None;
+                return;
+            }
+            Some(false) => {
+                self.live.new_stretch();
+                self.last = None;
+                return;
+            }
+            None => {}
+        }
+        let r = self.live.reading(self.average_s);
+        if t >= self.next_second {
+            self.next_second = t.floor() + 1.0;
+            self.keep(&r);
+        }
+        self.last = Some(r);
+    }
+
+    /// Put the rates on the correction known for this input, as core's
+    /// `session::fixed_clock` makes one steady error over the take so far.
+    fn follow_clock(&mut self, duration_s: f64) {
+        let fit = self
+            .clock_ppm
+            .and_then(|ppm| reading::fixed_clock(ppm, duration_s));
+        self.live.set_rate_clock(fit.as_ref());
+    }
+
+    fn anchor_from_first_beats(&mut self) {
+        if self.anchor.is_some() {
+            return;
+        }
+        let beats = self.live.beats();
+        if let (Some(bph), true) = (self.live.bph(), beats.len() >= ANCHOR_BEATS) {
+            let period = 3600.0 / f64::from(bph);
+            self.anchor = Anchor::centre_on(&beats[..ANCHOR_BEATS], period, ANCHOR_BEATS);
+        }
+    }
+
+    /// Centre the strip on the newest beats: the strip's Centre action.
+    pub fn recentre(&mut self) {
+        let beats = self.live.beats();
+        if let Some(bph) = self.live.bph() {
+            let period = 3600.0 / f64::from(bph);
+            if let Some(a) = Anchor::centre_on(beats, period, ANCHOR_BEATS) {
+                self.anchor = Some(a);
+                self.strip_generation += 1;
+            }
+        }
+    }
+
+    /// Keep a reading in the trend over the whole take and in the last
+    /// minute the sparklines show.
+    fn keep(&mut self, r: &LiveReading) {
+        if r.beats_used == 0 {
+            return;
+        }
+        let p = TrendPoint::of(r);
+        if !(p.t.is_finite() && p.t >= 0.0) {
+            return;
+        }
+        self.trend_newest = keep_trend_point(
+            &mut self.trend,
+            &mut self.trend_step_s,
+            MAX_TREND,
+            |p| p.t,
+            p,
+        );
+        self.spark.push_back(p);
+        while self.spark.front().is_some_and(|f| f.t < p.t - SPARK_S) {
+            self.spark.pop_front();
+        }
+    }
+
+    /// Read the trend again over everything heard, at each whole second:
+    /// after Average Over changes, so a chart is of one average.
+    fn reread_trend(&mut self) {
+        self.trend.clear();
+        self.trend_step_s = 1.0;
+        self.trend_newest = None;
+        self.spark.clear();
+        let end = self.live.duration_s().floor();
+        let mut t = 1.0;
+        while t <= end {
+            let r = self.live.reading_at(t, self.average_s);
+            self.keep(&r);
+            t += 1.0;
+        }
+    }
+
+    /// Set the beat rate, the lift angle and the calibre anew, each by the
+    /// engine's own setter, as the desktop app retunes a take.
+    pub fn retune(&mut self, bph: Option<u32>, lift_deg: Option<f64>, calibre: &str) {
+        let was_lift = self.resolved.lift_deg();
+        let was = &self.resolved.live.analysis;
+        let (was_bph, was_known, was_esc) = (was.bph, was.lift_known, was.amplitude.escapement);
+        let now = resolve(bph, lift_deg, calibre);
+        let a = &now.live.analysis;
+        if a.bph != was_bph {
+            self.live.set_bph(a.bph);
+            // A new rate starts the beats again, and the strip with them.
+            self.anchor = None;
+        }
+        if now.lift_deg() != was_lift {
+            self.live.set_lift(now.lift_deg());
+        }
+        if a.lift_known != was_known {
+            self.live.set_known(a.lift_known, false);
+        }
+        if a.amplitude.escapement != was_esc {
+            self.live.set_escapement(a.amplitude.escapement);
+        }
+        self.given_bph = bph;
+        self.given_lift = lift_deg;
+        self.calibre_name = calibre.to_string();
+        self.info.lift_deg = now.lift_deg();
+        self.info.bph = bph.filter(|b| tg::set_rate::in_range(*b));
+        self.info.calibre = now
+            .calibre
+            .as_ref()
+            .map(|c| c.name.clone())
+            .unwrap_or_default();
+        self.resolved = now;
+        self.note_info();
+        self.reread_trend();
+        self.read_again();
+    }
+
+    pub fn set_average(&mut self, average_s: f64) {
+        let Ok(s) = tg::input_domain::average_s(average_s) else {
+            return;
+        };
+        if s == self.average_s {
+            return;
+        }
+        self.average_s = s;
+        self.reread_trend();
+        self.read_again();
+    }
+
+    pub fn set_settle(&mut self, settle_s: f64) {
+        if settle_s.is_finite() {
+            self.settle_s = settle_s.max(0.0);
+        }
+    }
+
+    pub fn set_clock_ppm(&mut self, ppm: Option<f64>) {
+        self.clock_ppm = ppm.filter(|p| tg::input_domain::card_ppm(*p).is_ok());
+        self.follow_clock(self.live.duration_s());
+        self.reread_trend();
+        self.read_again();
+    }
+
+    /// The cards' reading read again now, after a setting changed.
+    fn read_again(&mut self) {
+        let settling = self.settle_left(self.live.duration_s()).is_some();
+        if self.live.duration_s() > 0.0 && !settling {
+            self.last = Some(self.live.reading(self.average_s));
+        }
+    }
+
+    /// Write the take's settings into its `session.json` again.
+    fn note_info(&mut self) {
+        if let Some(rec) = self.rec.as_mut() {
+            if let Err(e) = rec.set_info(self.info.clone()) {
+                self.rec_error = Some(format!("The take's settings could not be written: {e}"));
+            }
+        }
+    }
+
+    /// Put the watch in a new position. Listening, the session carries on
+    /// with a new stretch: the strip keeps its beats, the readings take
+    /// only the beats in the new position, and nothing is read while the
+    /// watch settles. As the desktop app's `set_position`.
+    pub fn set_position(&mut self, name: &str) {
+        let Some(pos) = Position::parse(name) else {
+            return;
+        };
+        if pos == self.position {
+            return;
+        }
+        self.position = pos;
+        self.info.position = pos.common().to_string();
+        if self.state != State::Listening || self.live.duration_s() <= 0.0 {
+            // Before any sound: the position the take starts in.
+            if let Some(first) = self.moves.first_mut() {
+                first.1 = pos;
+            }
+            self.note_info();
+            return;
+        }
+        self.live.new_stretch();
+        let at = self.live.duration_s();
+        self.moves.push((at, pos));
+        if self.settle_s > 0.0 {
+            self.settles.push((at, at + self.settle_s));
+            self.settle_to = Some(at + self.settle_s);
+        }
+        self.last = None;
+        if let Some(rec) = self.rec.as_mut() {
+            if let Err(e) = rec.note(&format!("{MOVED_TO}{}", pos.code())) {
+                self.rec_error = Some(format!("The move could not be noted in the take: {e}"));
+            }
+        }
+        self.note_info();
+    }
+
+    /// Stop listening: everything heard is read as a file once more, as
+    /// the desktop app's Stop and `record --live`'s last frame do, so the
+    /// figures are the saved take's. Gives back the recorder to finish,
+    /// which can take a while, outside any lock.
+    pub fn stop(&mut self) -> Option<Recorder> {
+        if self.state == State::Stopped {
+            return None;
+        }
+        let held = self.gaps.as_mut().map(GapWatch::finish).unwrap_or_default();
+        for l in held {
+            self.take(l);
+        }
+        self.state = State::Stopped;
+        self.settle_to = None;
+        self.live.settle();
+        if self
+            .live
+            .follow_numbering(&mut self.anchor, &mut self.numbering)
+        {
+            self.strip_generation += 1;
+        }
+        self.anchor_from_first_beats();
+        if self.live.duration_s() > 0.0 {
+            let r = self.live.reading(self.average_s);
+            self.keep(&r);
+            self.last = Some(r);
+        }
+        self.passes += 1;
+        self.rec.take()
+    }
+
+    /// What became of the take's folder once its recorder finished.
+    pub fn finished(&mut self, saved: Result<PathBuf, String>) {
+        match saved {
+            Ok(dir) => self.take_dir = Some(dir),
+            Err(e) => self.rec_error = Some(e),
+        }
+        self.passes += 1;
+    }
+
+    /// What every reading card says in its figure's place while there is
+    /// no figure to show: no regular beat, Finding the Beat, Listening, or
+    /// a wait. The desktop app's `cards_state`, in core's words.
+    fn unheard(&self, r: Option<&LiveReading>, running: bool, settling: Option<f64>) -> Option<(String, String)> {
+        if let Some(left_s) = settling {
+            return Some(words(Wait::Settling { left_s }));
+        }
+        let Some(r) = r else {
+            return Some(words(if running { Wait::NoBeats } else { Wait::NotListening }));
+        };
+        let none = r.no_beat();
+        let heard = r.watch_heard || r.bph.is_none() || none;
+        if !heard {
+            return Some(if r.finding_beat {
+                (
+                    measure::FINDING_TITLE.to_string(),
+                    measure::finding_text(self.average_s),
+                )
+            } else {
+                (measure::NO_WATCH_TITLE.to_string(), no_watch_hover(r))
+            });
+        }
+        if let (Some(since), false) = (r.listening, none && !running) {
+            return Some(if running {
+                (
+                    measure::LISTENING_TITLE.to_string(),
+                    measure::listening_text(since),
+                )
+            } else {
+                // The sound over, under 10 s heard is a fact, not a wait.
+                words(Wait::ShortHeard { since })
+            });
+        }
+        none.then(|| words(if running { Wait::NoBeats } else { Wait::NoBeatsHeard }))
+    }
+
+    fn cards(&self, r: Option<&LiveReading>, running: bool, settling: Option<f64>) -> Value {
+        let lift = self.resolved.lift_deg();
+        let unheard = self.unheard(r, running, settling);
+        // A reading with no watch in it gives no figures and no chips.
+        let shown = r.filter(|_| unheard.is_none());
+        let caveats: &[Caveat] = shown.map_or(&[], |r| r.caveats.as_slice());
+        let beats = shown.map_or(0, |r| r.beats_used);
+        let short_span = caveats.iter().any(|c| matches!(c, Caveat::ShortSpan { .. }));
+        let more_beats = || words(Wait::MoreBeats);
+        let own = |scope: Scope, empty: bool| -> Vec<Value> {
+            let own: Vec<Caveat> = caveats
+                .iter()
+                .filter(|c| c.reading_scope() == Some(scope) || (empty && empties(c) == Some(scope)))
+                .copied()
+                .collect();
+            facts(&own, lift, beats)
+        };
+        let screen = |s: String| figure_text::true_minus(&s);
+
+        // Rate.
+        let rate = shown.and_then(|r| r.rate_s_per_day);
+        let rate_se = shown.and_then(|r| r.rate_error_s_per_day);
+        let rate_figure = rate.map(|v| screen(figure_text::figure(v, rate_se, base::RATE, true)));
+        let rate_pm = rate.and(rate_se).and_then(|se| figure_text::pm_text(se, base::RATE));
+        let rate_wait = unheard
+            .clone()
+            .or_else(|| (shown.is_some() && short_span && rate.is_none()).then(more_beats));
+        let clock = caveats
+            .iter()
+            .find(|c| matches!(c, Caveat::ClockUnknown))
+            .and_then(|c| Some(json!({ "short": c.short(lift, beats)?, "long": c.long(Some(lift))? })));
+
+        // Amplitude.
+        let amp = shown.and_then(|r| r.amplitude_deg);
+        let amp_se = shown.and_then(|r| r.amplitude_error_deg);
+        let deg = |v: f64| format!("{}°", figure_text::figure(v, amp_se, base::AMPLITUDE, false));
+        let amp_pm = amp
+            .and(amp_se)
+            .and_then(|se| figure_text::pm_text(se, base::AMPLITUDE))
+            .map(|t| format!("{t}°"));
+        let out_of_range = caveats
+            .iter()
+            .find(|c| matches!(c, Caveat::AmplitudeOutOfRange(_)))
+            .filter(|_| amp.is_none())
+            .map(|c| {
+                let w = Wait::OutOfRange;
+                (w.title(), c.long(Some(lift)).unwrap_or_else(|| w.text()))
+            });
+        let amp_said = caveats
+            .iter()
+            .any(|c| empties(c) == Some(Scope::Amplitude) || matches!(c, Caveat::AmplitudeOutOfRange(_)));
+        let amp_wait = unheard.clone().or(out_of_range).or_else(|| {
+            (shown.is_some() && short_span && amp.is_none() && !amp_said).then(more_beats)
+        });
+
+        // Beat error: its size, from the unlock where that was found, and
+        // its ± only then (core's `beat_error_size`).
+        let unlock = shown.and_then(|r| r.beat_error_unlock_ms);
+        let drop = shown.and_then(|r| r.beat_error_ms);
+        let be = reading::beat_error_size(unlock, drop);
+        let be_se = shown
+            .and_then(|r| r.beat_error_unlock_error_ms)
+            .filter(|_| unlock.is_some());
+        let be_figure = be.map(|v| figure_text::figure(v, be_se, base::BEAT_ERROR, false));
+        let be_pm = be.and(be_se).and_then(|se| figure_text::pm_text(se, base::BEAT_ERROR));
+        let source = shown.and_then(|r| r.beat_error_source);
+        let sides = measure::beat_error_wait(rate, drop, unlock, !running).map(words);
+        let be_wait = unheard
+            .clone()
+            .or_else(|| (shown.is_some() && short_span && be.is_none()).then(more_beats))
+            .or(sides.filter(|_| be.is_none()));
+
+        // Beat rate: the rate set, or on Auto the one found or heard.
+        let auto = r.and_then(|r| tg::set_rate::AutoRate::of(&r.caveats, r.watch_heard, r.bph));
+        let set = self.resolved.live.analysis.bph;
+
+        json!({
+            "unheard": unheard.as_ref().map(pair),
+            "rate": {
+                "figure": rate_figure,
+                "pm": rate_pm,
+                "unit": "s/d",
+                "wait": rate_wait.as_ref().map(pair),
+                "chips": own(Scope::Rate, rate.is_none()),
+                "clock": clock,
+            },
+            "amplitude": {
+                "figure": amp.map(deg),
+                "pm": amp_pm,
+                "tick": shown.and_then(|r| r.amplitude_even_deg).map(deg),
+                "tock": shown.and_then(|r| r.amplitude_odd_deg).map(deg),
+                "wait": amp_wait.as_ref().map(pair),
+                "chips": own(Scope::Amplitude, amp.is_none()),
+            },
+            "beat_error": {
+                "figure": be_figure,
+                "pm": be_pm,
+                "unit": "ms",
+                "source": source,
+                "source_label": be.map(|_| reading::beat_error_source_label(source)),
+                "greyed": be.is_some() && BeatErrorSource::greyed(source),
+                "wait": be_wait.as_ref().map(pair),
+                "chips": own(Scope::BeatError, be.is_none()),
+            },
+            "beat_rate": {
+                "set": set,
+                "from": self.resolved.live.analysis.bph_from,
+                "auto_figure": auto.map(|a| a.figure()),
+                "auto_text": auto.map(|a| a.text()),
+                "set_aside": self.resolved.rate_set_aside,
+            },
+            "lift": {
+                "deg": lift,
+                "known": self.resolved.live.analysis.lift_known,
+                "words": measure::lift_words(lift, self.resolved.live.analysis.lift_known),
+                "default_why": self.resolved.lift_default_why,
+            },
+        })
+    }
+
+    /// The caveats that bear on more than one card, or on the take: said
+    /// once, in the status line, as the desktop app's `take_limits`.
+    fn limits(&self, r: Option<&LiveReading>) -> Vec<Value> {
+        let Some(r) = r else {
+            return Vec::new();
+        };
+        let lift = self.resolved.lift_deg();
+        let heard = r.watch_heard || r.bph.is_none();
+        let amplitude_empty = r.amplitude_deg.is_none();
+        let take: Vec<Caveat> = r
+            .caveats
+            .iter()
+            // With no watch heard, the beat rate heard where it is not the
+            // one set stays: it names the rate to pick.
+            .filter(|c| heard || matches!(c, Caveat::SetRateDisagrees { .. }))
+            .filter(|c| c.reading_scope().is_none())
+            .filter(|c| !(amplitude_empty && empties(c) == Some(Scope::Amplitude)))
+            .copied()
+            .collect();
+        facts(&take, lift, if heard { r.beats_used } else { 0 })
+    }
+
+    /// Everything the screen draws, as one document.
+    pub fn snapshot(&self, strip_s: f64) -> Value {
+        let t = self.live.duration_s();
+        let running = self.state == State::Listening;
+        let settling = if running { self.settle_left(t) } else { None };
+        let r = self.last.as_ref();
+        let period = self.live.bph().map(|b| 3600.0 / f64::from(b));
+
+        // Each good beat's lead on the anchor, ms (positive: early), as
+        // core's strips draw it; Tick is side 0. Core's `Beat::is_good`
+        // picks the beats, as the desktop strip does.
+        let beats = self.live.beats();
+        let span = if strip_s.is_finite() && strip_s > 0.0 {
+            strip_s
+        } else {
+            tg::live::DEFAULT_STRIP_S
+        };
+        let from = beats.partition_point(|b| b.time < t - span);
+        let strip: Vec<[f64; 3]> = match (self.anchor, period) {
+            (Some(anchor), Some(p)) => beats[from..]
+                .iter()
+                .filter(|b| b.is_good())
+                .map(|b| {
+                    [
+                        (b.time * 1e4).round() / 1e4,
+                        (anchor.lead_ms(b, p) * 1e3).round() / 1e3,
+                        b.index.rem_euclid(2) as f64,
+                    ]
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+
+        let points: Vec<&TrendPoint> = self.trend.iter().chain(&self.trend_newest).collect();
+        let col = |f: fn(&TrendPoint) -> Option<f64>| -> Vec<Option<f64>> {
+            points.iter().map(|p| f(p)).collect()
+        };
+        let spark = |f: fn(&TrendPoint) -> Option<f64>| -> Vec<Option<f64>> {
+            self.spark.iter().map(f).collect()
+        };
+
+        // The reading as core writes it, with the beat rate heard beside
+        // its rate, as `record --live` gives it.
+        let reading_doc = r.map(|r| {
+            let mut doc = json!(r);
+            if let Some(m) = r.measured() {
+                m.write_into(&mut doc);
+            }
+            doc
+        });
+
+        json!({
+            "schema": "tablet-timegrapher.snapshot/1",
+            "state": if running { "listening" } else { "stopped" },
+            "ended": self.ended,
+            "error": self.error,
+            "recorded_s": t,
+            "recorded_text": tg::take_length::length_text(t),
+            "sample_rate": self.live.sample_rate(),
+            "average_s": self.average_s,
+            "settle_s": self.settle_s,
+            "settling_left_s": settling,
+            "clock_ppm": self.clock_ppm,
+            "beats_heard": beats.len(),
+            "passes": self.passes,
+            "position": position_doc(self.position),
+            "calibre": self.resolved.calibre.as_ref().map(|c| c.name.clone()),
+            "watch": self.info.watch,
+            "reading": reading_doc,
+            "cards": self.cards(r, running, settling),
+            "status": {
+                "limits": self.limits(r),
+                "signal": r.and_then(|r| r.snr).map(|s| tg::diagnose::signal_text(f64::from(s))),
+                "notices": self.notices.iter().map(|(at, text)| json!({ "at_s": at, "text": text })).collect::<Vec<_>>(),
+                "take_dir": self.take_dir.as_ref().map(|d| d.to_string_lossy().into_owned()),
+                "saving": self.rec.is_some(),
+                "record_error": self.rec_error,
+            },
+            "strip": {
+                "span_s": span,
+                "period_s": period,
+                "generation": self.strip_generation,
+                "beats": strip,
+                "breaks": self.live.breaks(),
+                "moves": self.moves.iter().map(|(at, p)| json!({
+                    "at_s": at, "code": p.common(), "label": p.display_label(),
+                })).collect::<Vec<_>>(),
+                "settles": self.settles,
+            },
+            "trend": {
+                "t_s": points.iter().map(|p| p.t).collect::<Vec<_>>(),
+                "rate": col(|p| p.rate),
+                "amplitude": col(|p| p.amplitude),
+                "tick": col(|p| p.tick),
+                "tock": col(|p| p.tock),
+                "beat_error": col(|p| p.beat_error),
+                "beat_error_source": points.iter().map(|p| p.source).collect::<Vec<_>>(),
+            },
+            "spark": {
+                "span_s": SPARK_S,
+                "t_s": self.spark.iter().map(|p| p.t).collect::<Vec<_>>(),
+                "rate": spark(|p| p.rate),
+                "amplitude": spark(|p| p.amplitude),
+                "beat_error": spark(|p| p.beat_error),
+            },
+        })
+    }
+
+    /// The reading over the `measure_s` seconds before `end_s`, with the
+    /// cards' words for it: one position of a Positions Test.
+    pub fn reading_over(&self, end_s: f64, measure_s: f64) -> Value {
+        let r = self.live.reading_at(end_s, measure_s);
+        let mut doc = json!(r);
+        if let Some(m) = r.measured() {
+            m.write_into(&mut doc);
+        }
+        json!({
+            "end_s": end_s,
+            "measure_s": measure_s,
+            "reading": doc,
+            "cards": self.cards(Some(&r), false, None),
+            "limits": self.limits(Some(&r)),
+        })
+    }
+}
+
+/// The sentence under a no-watch reading's title: core's reason, then why
+/// that reason means no watch.
+fn no_watch_hover(r: &LiveReading) -> String {
+    let said = measure::no_watch_said(&r.caveats, r.jitter_us, r.bph_set);
+    match measure::no_watch_reason_in(&r.caveats)
+        .unwrap_or_default()
+        .why_text()
+    {
+        Some(why) => format!("{said}.\n\n{why}"),
+        None => format!("{said}."),
+    }
+}
+
+/// A position as every screen names it, in core's words.
+pub fn position_doc(p: Position) -> Value {
+    json!({
+        "code": p.common(),
+        "witschi": p.code(),
+        "name": p.name(),
+        "label": p.display_label(),
+        "description": p.description(),
+        "vertical": p.is_vertical(),
+    })
+}

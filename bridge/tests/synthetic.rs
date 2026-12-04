@@ -1,0 +1,440 @@
+//! The bridge against core's synthetic watch: sound with known figures in,
+//! the snapshot the app draws out.
+//!
+//! The reference is core's own whole-recording reading, `analyze`, which is
+//! what `timegrapher analyze FILE` prints. The bridge feeds the same sound
+//! through the live engine block by block, as a microphone would.
+
+use std::time::SystemTime;
+
+use serde_json::Value;
+use tgbridge::catalog;
+use tgbridge::session::{Config, Session};
+use tgbridge::sources::{demo_loop, lock, Demo, Shared};
+use timegrapher_core as tg;
+
+use tg::capture::{Block, Event};
+use tg::synth::SynthConfig;
+
+fn watch(seconds: f64, bph: u32, amplitude: f64, rate: f64, beat_error: f64) -> tg::Audio {
+    let cfg = SynthConfig {
+        duration_s: seconds,
+        bph,
+        rate_s_per_day: rate,
+        beat_error_ms: beat_error,
+        ..Default::default()
+    };
+    tg::synth::generate(&cfg, |_| amplitude, |_| 0.0)
+}
+
+/// Feed `samples` in blocks of a fiftieth of a second, as a file is replayed.
+fn feed(s: &mut Session, samples: &[f32], rate: u32) {
+    for block in samples.chunks((rate / 50) as usize) {
+        s.feed(Event::Audio(Block {
+            samples: block.to_vec(),
+            at: SystemTime::now(),
+        }));
+    }
+}
+
+fn heard(cfg: &Config, audio: &tg::Audio) -> (Session, Value) {
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        ..cfg.clone()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    feed(&mut s, &audio.samples, audio.sample_rate);
+    let _ = s.stop();
+    let snap = s.snapshot(30.0);
+    (s, snap)
+}
+
+fn num(v: &Value) -> f64 {
+    v.as_f64().unwrap_or_else(|| panic!("a number, not {v}"))
+}
+
+/// The live reading over the whole of a one-minute take is core's own
+/// whole-recording reading of the same sound, and both are the watch that
+/// was synthesised.
+#[test]
+fn a_synthetic_watch_reads_as_analyze_reads_it() {
+    for (bph, amplitude, rate, beat_error) in [
+        (28_800, 270.0, 5.0, 0.4),
+        (21_600, 240.0, -12.0, 0.8),
+        (18_000, 300.0, 30.0, 0.2),
+    ] {
+        let audio = watch(60.0, bph, amplitude, rate, beat_error);
+        let whole = tg::analyze(&audio, &tg::AnalysisConfig::default()).summary;
+        let cfg = Config {
+            average_s: 60.0,
+            ..Default::default()
+        };
+        let (_, snap) = heard(&cfg, &audio);
+        let r = &snap["reading"];
+        let live_rate = num(&r["rate_s_per_day"]);
+        let live_amp = num(&r["amplitude_deg"]);
+        let live_be = num(&r["beat_error_unlock_ms"]).abs();
+        let file_rate = whole.rate_s_per_day.expect("analyze gives a rate");
+        let file_amp = whole.amplitude_deg.expect("analyze gives an amplitude");
+        let file_be = whole.beat_error_unlock_ms.expect("analyze gives a beat error").abs();
+        println!(
+            "{bph} bph set {rate:+.1} s/d {amplitude:.0}° {beat_error:.2} ms | \
+             analyze {file_rate:+.3} s/d {file_amp:.2}° {file_be:.3} ms | \
+             live {live_rate:+.3} s/d {live_amp:.2}° {live_be:.3} ms | cards {} {} {}",
+            snap["cards"]["rate"]["figure"], snap["cards"]["amplitude"]["figure"],
+            snap["cards"]["beat_error"]["figure"],
+        );
+        assert_eq!(r["bph"], bph, "the beat rate Auto found");
+        // Live against core's whole-recording reading.
+        assert!((live_rate - file_rate).abs() < 0.5, "rate {live_rate} against {file_rate}");
+        assert!((live_amp - file_amp).abs() < 2.0, "amplitude {live_amp} against {file_amp}");
+        assert!((live_be - file_be).abs() < 0.05, "beat error {live_be} against {file_be}");
+        // And both against the watch synthesised.
+        assert!((live_rate - rate).abs() < 1.0, "rate {live_rate} for {rate}");
+        assert!((live_amp - amplitude).abs() < 4.0, "amplitude {live_amp} for {amplitude}");
+        assert!((live_be - beat_error).abs() < 0.08, "beat error {live_be} for {beat_error}");
+    }
+}
+
+/// The cards carry core's own text: the figure at its place, its ± rounded
+/// up, a true minus sign, and the beat error as a size.
+#[test]
+fn the_cards_are_worded_by_core() {
+    let audio = watch(60.0, 28_800, 270.0, -5.0, 0.4);
+    let (_, snap) = heard(&Config::default(), &audio);
+    let cards = &snap["cards"];
+    assert!(cards["unheard"].is_null(), "a watch is heard: {}", cards["unheard"]);
+    let rate = cards["rate"]["figure"].as_str().expect("a rate");
+    assert!(rate.starts_with('\u{2212}'), "a true minus: {rate}");
+    assert_eq!(rate.split('.').nth(1).map(str::len), Some(1), "one decimal: {rate}");
+    assert_eq!(cards["rate"]["unit"], "s/d");
+    let amp = cards["amplitude"]["figure"].as_str().expect("an amplitude");
+    assert!(amp.ends_with('°') && !amp.contains('.'), "whole degrees: {amp}");
+    let be = cards["beat_error"]["figure"].as_str().expect("a beat error");
+    assert!(!be.starts_with(['-', '+', '\u{2212}']), "a size, no sign: {be}");
+    assert_eq!(be.split('.').nth(1).map(str::len), Some(2), "two decimals: {be}");
+    assert_eq!(cards["beat_error"]["source"], "unlock");
+    assert_eq!(cards["beat_rate"]["auto_figure"], "28800");
+    assert!(cards["beat_rate"]["set"].is_null(), "Auto");
+    // The default lift is said as core says it.
+    assert_eq!(cards["lift"]["words"], "lift angle 52°, the default");
+    // The input's clock is not corrected: core's caveat, on the Rate card.
+    assert_eq!(cards["rate"]["clock"]["short"], "input clock not corrected");
+}
+
+/// The strip is `record --live`'s: each beat's time, its lead on the
+/// anchor and its side, Tick and Tock in turn.
+#[test]
+fn the_strip_holds_each_beat_once_with_its_side() {
+    let audio = watch(40.0, 28_800, 270.0, 5.0, 0.4);
+    let (_, snap) = heard(&Config::default(), &audio);
+    let strip = &snap["strip"];
+    assert_eq!(num(&strip["period_s"]), 0.125);
+    let beats = strip["beats"].as_array().expect("beats");
+    // 30 s at 8 beats a second, less the newest not yet settled.
+    assert!(beats.len() > 200 && beats.len() <= 241, "{} beats", beats.len());
+    let mut last = f64::NEG_INFINITY;
+    let (mut ticks, mut tocks) = (0, 0);
+    for b in beats {
+        let (t, lead, side) = (num(&b[0]), num(&b[1]), num(&b[2]));
+        assert!(t > last, "in time order");
+        last = t;
+        assert!(lead.abs() < 62.5, "within half a beat: {lead}");
+        if side == 0.0 { ticks += 1 } else { tocks += 1 }
+    }
+    assert!((ticks as i64 - tocks as i64).abs() <= 1, "{ticks} ticks, {tocks} tocks");
+    let trend = &snap["trend"];
+    // Fed faster than real time, live's figures trail the sound until the
+    // take stops (core's read as a file), so only its last readings are in
+    // the trend here; the real-time test below counts a point a second.
+    let n = trend["t_s"].as_array().unwrap().len();
+    assert!(n >= 1, "the trend ends at the latest reading");
+    for key in ["rate", "amplitude", "beat_error", "beat_error_source"] {
+        assert_eq!(trend[key].as_array().unwrap().len(), n, "{key}");
+    }
+}
+
+/// With no watch on the stand the cards say so in core's words, and give
+/// no figures.
+#[test]
+fn noise_reads_as_no_regular_beat() {
+    let mut rng = tg::synth::Rng::new(7);
+    let samples: Vec<f32> = (0..48_000 * 40).map(|_| (rng.normal() * 0.01) as f32).collect();
+    let audio = tg::Audio {
+        samples,
+        sample_rate: 48_000,
+    };
+    let (_, snap) = heard(&Config::default(), &audio);
+    let cards = &snap["cards"];
+    let title = cards["unheard"]["title"].as_str().expect("the cards say why");
+    println!("noise: {title}: {}", cards["unheard"]["text"]);
+    assert!(
+        [tg::measure::NO_WATCH_TITLE.to_string(), tg::measure::Wait::NoBeatsHeard.title()]
+            .contains(&title.to_string()),
+        "{title}"
+    );
+    for card in ["rate", "amplitude", "beat_error"] {
+        assert!(cards[card]["figure"].is_null(), "{card} gives no figure");
+    }
+}
+
+/// A beat rate set by hand is read at, and one the watch doesn't beat at
+/// is said, never papered over.
+#[test]
+fn a_set_beat_rate_is_read_at() {
+    let audio = watch(60.0, 21_600, 260.0, 3.0, 0.3);
+    let right = Config {
+        bph: Some(21_600),
+        ..Default::default()
+    };
+    let (_, snap) = heard(&right, &audio);
+    assert_eq!(snap["cards"]["beat_rate"]["set"], 21_600);
+    assert_eq!(snap["reading"]["bph"], 21_600);
+    assert!(snap["cards"]["rate"]["figure"].is_string());
+    let wrong = Config {
+        bph: Some(28_800),
+        ..Default::default()
+    };
+    let (_, snap) = heard(&wrong, &audio);
+    println!(
+        "set 28800 on a 21600 watch: unheard {} limits {}",
+        snap["cards"]["unheard"], snap["status"]["limits"]
+    );
+    assert!(
+        !snap["cards"]["unheard"].is_null() || !snap["status"]["limits"].as_array().unwrap().is_empty(),
+        "a rate the watch doesn't beat at is said"
+    );
+}
+
+/// A calibre picked from core's table gives the reading its beat rate and
+/// lift angle, and the lift is then known.
+#[test]
+fn a_calibre_sets_the_rate_and_the_lift() {
+    let found = catalog::calibre_search("ETA 2824-2", 5);
+    let name = found["rows"][0]["name"].as_str().expect("the table has it").to_string();
+    let detail = catalog::calibre_detail(&name);
+    println!("calibre: {detail}");
+    let bph = detail["bph"].as_u64().expect("its beat rate") as u32;
+    let lift = num(&detail["lift_deg"]);
+    let audio = watch(60.0, bph, 270.0, 5.0, 0.4);
+    let cfg = Config {
+        calibre: name.clone(),
+        ..Default::default()
+    };
+    let (_, snap) = heard(&cfg, &audio);
+    assert_eq!(snap["calibre"], name);
+    assert_eq!(snap["cards"]["beat_rate"]["set"], bph);
+    assert_eq!(snap["cards"]["beat_rate"]["from"], "calibre");
+    assert_eq!(num(&snap["cards"]["lift"]["deg"]), lift);
+    assert_eq!(snap["cards"]["lift"]["known"], true);
+    // A lift typed in comes before the calibre's.
+    let typed = Config {
+        lift_deg: Some(48.0),
+        ..cfg
+    };
+    let (_, snap) = heard(&typed, &audio);
+    assert_eq!(num(&snap["cards"]["lift"]["deg"]), 48.0);
+}
+
+/// Moving the watch starts a new stretch: nothing is read while it
+/// settles, and the cards count the settle down in core's words.
+#[test]
+fn a_move_settles_before_it_reads() {
+    let audio = watch(70.0, 28_800, 270.0, 5.0, 0.4);
+    let rate = audio.sample_rate;
+    let cfg = Config {
+        sample_rate: rate,
+        settle_s: 10.0,
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).unwrap();
+    let at = |seconds: f64| (seconds * f64::from(rate)) as usize;
+    feed(&mut s, &audio.samples[..at(30.0)], rate);
+    s.set_position("DD");
+    feed(&mut s, &audio.samples[at(30.0)..at(35.0)], rate);
+    let settling = s.snapshot(30.0);
+    let title = settling["cards"]["unheard"]["title"].as_str().expect("settling is said");
+    assert!(title.starts_with("Settling, "), "{title}");
+    assert!(settling["cards"]["rate"]["figure"].is_null());
+    assert_eq!(settling["position"]["code"], "DD");
+    feed(&mut s, &audio.samples[at(35.0)..], rate);
+    let _ = s.stop();
+    let after = s.snapshot(60.0);
+    assert!(after["cards"]["rate"]["figure"].is_string(), "read again once settled");
+    let moves = after["strip"]["moves"].as_array().unwrap();
+    assert_eq!(moves.len(), 2);
+    assert_eq!(moves[0]["code"], "DU");
+    assert_eq!(moves[1]["code"], "DD");
+    assert_eq!(num(&moves[1]["at_s"]).round(), 30.0);
+    // The settle at the start and the one after the move.
+    assert_eq!(after["strip"]["settles"].as_array().unwrap().len(), 2);
+}
+
+/// The demo watch's sound plays round and round without missing a beat:
+/// three rounds read as one unbroken watch.
+#[test]
+fn the_demo_watch_loops_without_a_break() {
+    let demo = Demo {
+        rate_s_per_day: 8.0,
+        amplitude_deg: 285.0,
+        beat_error_ms: 0.3,
+        ..Default::default()
+    };
+    let round = demo_loop(&demo, 48_000, 20.0);
+    let samples: Vec<f32> = round.iter().cycle().take(round.len() * 3).copied().collect();
+    let audio = tg::Audio {
+        samples,
+        sample_rate: 48_000,
+    };
+    let cfg = Config {
+        average_s: 60.0,
+        ..Default::default()
+    };
+    let (_, snap) = heard(&cfg, &audio);
+    assert!(snap["strip"]["breaks"].as_array().unwrap().is_empty(), "no break at a round's end");
+    let r = &snap["reading"];
+    println!(
+        "demo loop: {:+.3} s/d {:.2}° {:.3} ms",
+        num(&r["rate_s_per_day"]), num(&r["amplitude_deg"]), num(&r["beat_error_unlock_ms"])
+    );
+    assert!((num(&r["rate_s_per_day"]) - 8.0).abs() < 1.0);
+    assert!((num(&r["amplitude_deg"]) - 285.0).abs() < 4.0);
+}
+
+/// A take saved through the whole threaded path (the demo watch, sped up)
+/// is one core opens again: its sound reads as it did live, it names its
+/// settings, and it carries no clock log for a reader to correct its rates
+/// against.
+#[test]
+fn a_saved_take_opens_again_in_core() {
+    let dir = std::env::temp_dir().join(format!("tgbridge-take-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let cfg = Config {
+        save_dir: Some(dir.to_string_lossy().into_owned()),
+        watch: "Bench Watch".into(),
+        software: "tgbridge test".into(),
+        average_s: 30.0,
+        ..Default::default()
+    };
+    let demo = Demo {
+        seconds: 45.0,
+        speed: 30.0,
+        ..Default::default()
+    };
+    let shared = Shared::demo(&cfg, &demo).expect("the demo watch starts");
+    let started = std::time::Instant::now();
+    while !lock(&shared.session).ended() {
+        assert!(started.elapsed().as_secs() < 120, "the demo watch never ended");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let meter = shared.meter();
+    assert!((meter[1] - 45.0).abs() < 0.1, "45 s taken in: {}", meter[1]);
+    assert!(meter[2] < 0.0 && meter[2] > -20.0, "a peak in dBFS: {}", meter[2]);
+    shared.stop();
+    let live = lock(&shared.session).snapshot(30.0);
+    assert_eq!(live["state"], "stopped");
+    let take = std::path::PathBuf::from(live["status"]["take_dir"].as_str().expect("a take folder"));
+    let files: Vec<String> = std::fs::read_dir(&take)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    println!("take {}: {files:?}", take.file_name().unwrap().to_string_lossy());
+    assert!(files.iter().any(|f| f == tg::take::RECORD), "session.json");
+    assert!(!files.iter().any(|f| f == tg::take::CLOCK_LOG), "no clock log");
+    let flac = files.iter().find(|f| f.ends_with(".flac")).expect("its sound as FLAC");
+    let again = tg::load(&take.join(flac)).expect("core loads its sound");
+    assert_eq!(again.sample_rate, 48_000);
+    assert_eq!(again.samples.len(), 45 * 48_000);
+    let whole = tg::analyze(&again, &tg::AnalysisConfig::default()).summary;
+    let rate = num(&live["reading"]["rate_s_per_day"]);
+    let amp = num(&live["reading"]["amplitude_deg"]);
+    println!(
+        "saved take: analyze {:+.3} s/d {:.2} deg | live {rate:+.3} s/d {amp:.2} deg",
+        whole.rate_s_per_day.unwrap(),
+        whole.amplitude_deg.unwrap()
+    );
+    assert!((whole.rate_s_per_day.unwrap() - rate).abs() < 0.5);
+    assert!((whole.amplitude_deg.unwrap() - amp).abs() < 2.0);
+    let json: Value =
+        serde_json::from_str(&std::fs::read_to_string(take.join(tg::take::RECORD)).unwrap()).unwrap();
+    assert_eq!(json["watch"], "Bench Watch");
+    assert_eq!(json["position"], "DU");
+    assert_eq!(json["sample_rate"], 48_000);
+    assert_eq!(json["software"], "tgbridge test");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A watch heard at its own speed, as on the microphone: the cards say
+/// Listening, then give figures within seconds; a move settles, in core's
+/// words, and the figures come back in the new position; the trend and the
+/// sparklines gain a point a second.
+#[test]
+fn a_watch_heard_in_real_time_reads_settles_and_reads_again() {
+    let cfg = Config {
+        settle_s: 3.0,
+        ..Default::default()
+    };
+    let shared = Shared::demo(&cfg, &Demo::default()).expect("the demo watch starts");
+    let started = std::time::Instant::now();
+    let snap = || lock(&shared.session).snapshot(30.0);
+    let figure = |s: &Value| s["cards"]["rate"]["figure"].as_str().map(str::to_string);
+    let wait_for = |what: &str, limit_s: u64, ok: &dyn Fn(&Value) -> bool| -> Value {
+        loop {
+            let s = snap();
+            if ok(&s) {
+                return s;
+            }
+            assert!(
+                started.elapsed().as_secs() < limit_s,
+                "{what} did not come by {limit_s} s: {}",
+                s["cards"]["unheard"]
+            );
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        }
+    };
+    // Under 10 s of sound: no figures yet, and the cards say why.
+    let early = wait_for("a first pass", 6, &|s| num(&s["recorded_s"]) > 3.0);
+    assert!(figure(&early).is_none(), "no figure in the first seconds");
+    let title = early["cards"]["unheard"]["title"].as_str().expect("the cards say why");
+    assert!(
+        [tg::measure::LISTENING_TITLE, tg::measure::FINDING_TITLE, tg::measure::WAITING_FOR_BEATS]
+            .contains(&title),
+        "{title}"
+    );
+    let first = wait_for("the first figures", 20, &|s| figure(s).is_some());
+    println!(
+        "real time: first figures at {:.1} s: {} s/d {} {} ms",
+        num(&first["recorded_s"]),
+        first["cards"]["rate"]["figure"],
+        first["cards"]["amplitude"]["figure"],
+        first["cards"]["beat_error"]["figure"]
+    );
+    assert_eq!(first["state"], "listening");
+    assert_eq!(first["cards"]["beat_rate"]["auto_figure"], "28800");
+    // Move the watch: nothing is read while it settles.
+    lock(&shared.session).set_position("CU");
+    let moved_at = started.elapsed().as_secs();
+    let settling = wait_for("the settle", moved_at + 3, &|s| {
+        s["cards"]["unheard"]["title"].as_str().is_some_and(|t| t.starts_with("Settling, "))
+    });
+    assert!(figure(&settling).is_none());
+    assert_eq!(settling["position"]["code"], "CU");
+    assert_eq!(settling["position"]["witschi"], "3H");
+    let again = wait_for("figures in the new position", moved_at + 25, &|s| figure(s).is_some());
+    println!(
+        "real time: figures again at {:.1} s, {} trend points, {} sparkline points, level {:?}",
+        num(&again["recorded_s"]),
+        again["trend"]["t_s"].as_array().unwrap().len(),
+        again["spark"]["t_s"].as_array().unwrap().len(),
+        shared.meter()
+    );
+    assert!(again["trend"]["t_s"].as_array().unwrap().len() >= 8, "a trend point a second");
+    assert!(again["spark"]["t_s"].as_array().unwrap().len() >= 8);
+    assert!(again["strip"]["beats"].as_array().unwrap().len() > 100);
+    shared.stop();
+    let done = snap();
+    assert_eq!(done["state"], "stopped");
+    assert!(figure(&done).is_some(), "the stopped take keeps its figures");
+    assert_eq!(done["strip"]["moves"].as_array().unwrap().len(), 2);
+}

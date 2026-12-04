@@ -1,0 +1,20 @@
+# Rust
+/bridge/target/
+
+# The native libraries are built from bridge/ by cargo-ndk (see README).
+/app/src/main/jniLibs/
+
+# Gradle and Android Studio
+/.gradle/
+/build/
+/app/build/
+/local.properties
+/.kotlin/
+/.idea/
+*.iml
+/captures/
+
+# Signing material never belongs in the repository.
+*.jks
+*.keystore
+keystore.properties

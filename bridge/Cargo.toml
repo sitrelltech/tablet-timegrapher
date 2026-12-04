@@ -1,0 +1,36 @@
+[package]
+name = "tgbridge"
+description = "JNI bridge from the Android app to timegrapher-core"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+build = "build.rs"
+
+[lib]
+# cdylib is what Android loads; rlib lets `cargo test` run the bridge on the host.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Peter Hudson's Timegrapher core (GPL-3.0-or-later), pinned to one commit of
+# main: 2026-12-04, after the live-display fixes #2320, #2323, #2486, #2527
+# and #2542. Move to the 1.2 tag when it is released. build.rs reads the
+# version and commit back out of Cargo.lock for the app's About screen.
+timegrapher-core = { git = "https://github.com/peterhudson/timegrapher", rev = "736b0295b3d80578ed1f7bae638ccc6c24e420c0" }
+jni = "0.21"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+# Symbol names stay for a native crash's backtrace; line tables go.
+strip = "debuginfo"
+
+# The analysis is far too slow unoptimised to keep up with real time, in a
+# debug build of the app as much as in a release one.
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.dev]
+opt-level = 2

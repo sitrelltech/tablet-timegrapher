@@ -1,0 +1,416 @@
+//! A session and what feeds it.
+//!
+//! Three inputs, one path. A microphone's blocks come from Kotlin through
+//! core's [`LiveQueue`], which never waits and counts what it has to drop;
+//! a file is replayed by core's own [`replay_file`], as the desktop app
+//! replays one; and the demo watch is core's synthetic watch, played at its
+//! own speed. Each sends core's [`Event`]s to one worker thread, which
+//! hands them to the [`Session`].
+
+use std::collections::VecDeque;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant, SystemTime};
+
+use serde::Deserialize;
+use timegrapher_core as tg;
+
+use tg::capture::{self, Block, Capture, Event, Level, LiveQueue};
+use tg::synth::{self, SynthConfig};
+
+use crate::session::{Config, Session};
+
+/// The seconds of sound the level meter looks back over.
+const METER_S: f64 = 1.0;
+/// How long the worker waits for sound before looking at its stop flag.
+const WAIT: Duration = Duration::from_millis(100);
+
+/// A lock that outlives a panic on another thread: the bridge reports the
+/// failure and carries on rather than taking the app down with it.
+pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The input's level over the last second, from core's [`Level`] of each
+/// block as it arrives.
+struct Meter {
+    rate: f64,
+    frames: u64,
+    blocks: VecDeque<Level>,
+    held: usize,
+}
+
+impl Meter {
+    fn new(rate: u32) -> Self {
+        Meter {
+            rate: f64::from(rate.max(1)),
+            frames: 0,
+            blocks: VecDeque::new(),
+            held: 0,
+        }
+    }
+
+    fn add(&mut self, samples: &[f32]) {
+        self.frames += samples.len() as u64;
+        self.held += samples.len();
+        self.blocks.push_back(Level::of(samples));
+        let keep = (METER_S * self.rate) as usize;
+        while self.blocks.len() > 1 && self.held - self.blocks[0].samples >= keep {
+            self.held -= self.blocks[0].samples;
+            self.blocks.pop_front();
+        }
+    }
+
+    /// Peak and RMS in dBFS and the clipped fraction, over the blocks held.
+    fn read(&self) -> (f64, f64, f64) {
+        let n: usize = self.blocks.iter().map(|l| l.samples).sum();
+        if n == 0 {
+            return (f64::NEG_INFINITY, f64::NEG_INFINITY, 0.0);
+        }
+        let peak = self
+            .blocks
+            .iter()
+            .map(|l| l.peak_dbfs)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let (mut power, mut clipped) = (0.0, 0.0);
+        for l in &self.blocks {
+            power += 10f64.powf(l.rms_dbfs / 10.0) * l.samples as f64;
+            clipped += l.clipped_fraction * l.samples as f64;
+        }
+        let rms = 10.0 * (power / n as f64).max(1e-24).log10();
+        (peak, rms, clipped / n as f64)
+    }
+}
+
+/// What the demo watch plays: core's synthetic watch.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct Demo {
+    pub bph: u32,
+    pub amplitude_deg: f64,
+    pub rate_s_per_day: f64,
+    pub beat_error_ms: f64,
+    pub lift_deg: f64,
+    pub snr_db: f64,
+    /// Seconds to play; 0 plays until stopped.
+    pub seconds: f64,
+    /// Times real time: 1 for a watch on the stand.
+    pub speed: f64,
+}
+
+impl Default for Demo {
+    fn default() -> Self {
+        let s = SynthConfig::default();
+        Demo {
+            bph: s.bph,
+            amplitude_deg: 270.0,
+            rate_s_per_day: s.rate_s_per_day,
+            beat_error_ms: s.beat_error_ms,
+            lift_deg: s.lift_deg,
+            snr_db: s.snr_db,
+            seconds: 0.0,
+            speed: 1.0,
+        }
+    }
+}
+
+/// The synthetic watch's sound for a whole number of Tick and Tock pairs,
+/// so that played round and round it never misses a beat. `seconds` is
+/// about how long one round is.
+pub fn demo_loop(demo: &Demo, sample_rate: u32, seconds: f64) -> Vec<f32> {
+    let nominal = 3600.0 / f64::from(demo.bph.max(1));
+    let period = synth::period(nominal, demo.rate_s_per_day);
+    let pairs = (seconds / (2.0 * period)).round().max(1.0);
+    let round_s = pairs * 2.0 * period;
+    let cfg = SynthConfig {
+        sample_rate,
+        // A little over the round, so every beat in it is rendered whole.
+        duration_s: round_s + 0.2,
+        bph: demo.bph,
+        lift_deg: demo.lift_deg,
+        rate_s_per_day: demo.rate_s_per_day,
+        beat_error_ms: demo.beat_error_ms,
+        snr_db: demo.snr_db,
+        ..Default::default()
+    };
+    let amplitude = demo.amplitude_deg;
+    let mut sound = synth::generate(&cfg, |_| amplitude, |_| 0.0).samples;
+    sound.truncate((round_s * f64::from(sample_rate)).round() as usize);
+    sound
+}
+
+/// A running session with its input.
+pub struct Shared {
+    pub session: Mutex<Session>,
+    meter: Mutex<Meter>,
+    /// A microphone's way in; none for a file or the demo watch.
+    queue: Mutex<Option<LiveQueue>>,
+    stop: AtomicBool,
+    passes: AtomicU64,
+    worker: Mutex<Option<JoinHandle<()>>>,
+    feeder: Mutex<Option<JoinHandle<()>>>,
+    /// What went wrong on the worker's thread, if it failed.
+    failed: Mutex<Option<String>>,
+    pub kind: &'static str,
+    pub label: String,
+    pub sample_rate: u32,
+}
+
+impl Shared {
+    fn new(cfg: &Config, live_input: bool, kind: &'static str) -> Result<Arc<Shared>, String> {
+        Ok(Arc::new(Shared {
+            session: Mutex::new(Session::new(cfg, live_input)?),
+            meter: Mutex::new(Meter::new(cfg.sample_rate)),
+            queue: Mutex::new(None),
+            stop: AtomicBool::new(false),
+            passes: AtomicU64::new(0),
+            worker: Mutex::new(None),
+            feeder: Mutex::new(None),
+            failed: Mutex::new(None),
+            kind,
+            label: cfg.device.clone(),
+            sample_rate: cfg.sample_rate,
+        }))
+    }
+
+    /// Listen to a microphone: its blocks come through [`Shared::push`].
+    pub fn microphone(cfg: &Config) -> Result<Arc<Shared>, String> {
+        let shared = Shared::new(cfg, true, "microphone")?;
+        // Room for two minutes of sound in blocks of a tenth of a second,
+        // as core sizes a live input's queue.
+        let frames = capture::live_read_frames(cfg.sample_rate, None);
+        let (tx, rx) = sync_channel(capture::queue_blocks(frames, cfg.sample_rate));
+        *lock(&shared.queue) = Some(LiveQueue::new(tx, cfg.sample_rate));
+        shared.spawn_worker(rx, true);
+        Ok(shared)
+    }
+
+    /// Replay a WAV or FLAC file as if the watch were on the microphone,
+    /// by core's own replay. `speed` is times its own speed.
+    pub fn file(cfg: &Config, path: &Path, speed: f64) -> Result<Arc<Shared>, String> {
+        let cap = capture::replay_file(path)?;
+        if speed.is_finite() && speed > 0.0 {
+            cap.set_speed(speed as f32);
+        }
+        let cfg = Config {
+            sample_rate: cap.sample_rate,
+            bits: cap.bits,
+            device: cap.label.clone(),
+            ..cfg.clone()
+        };
+        let shared = Shared::new(&cfg, false, "file")?;
+        // The worker reads the replay's own queue, and keeps the replay
+        // alive for as long as it runs.
+        shared.spawn_capture(cap);
+        Ok(shared)
+    }
+
+    /// Play core's synthetic watch.
+    pub fn demo(cfg: &Config, demo: &Demo) -> Result<Arc<Shared>, String> {
+        let cfg = Config {
+            device: "Demo Watch (synthetic)".to_string(),
+            bits: 16,
+            ..cfg.clone()
+        };
+        let shared = Shared::new(&cfg, false, "demo")?;
+        let (tx, rx) = sync_channel::<Event>(64);
+        shared.spawn_worker(rx, false);
+        let demo = demo.clone();
+        let rate = cfg.sample_rate;
+        let me = shared.clone();
+        let feeder = std::thread::Builder::new()
+            .name("tg-demo".into())
+            .spawn(move || play_demo(&me, &demo, rate, &tx))
+            .map_err(|e| format!("The demo watch could not be started: {e}"))?;
+        *lock(&shared.feeder) = Some(feeder);
+        Ok(shared)
+    }
+
+    fn spawn_capture(self: &Arc<Self>, cap: Capture) {
+        let me = self.clone();
+        let worker = std::thread::Builder::new()
+            .name("tg-session".into())
+            .spawn(move || {
+                me.run(&cap.rx, false);
+                // Dropping the capture stops the replay.
+                drop(cap);
+            })
+            .ok();
+        *lock(&self.worker) = worker;
+    }
+
+    fn spawn_worker(self: &Arc<Self>, rx: Receiver<Event>, drain: bool) {
+        let me = self.clone();
+        let worker = std::thread::Builder::new()
+            .name("tg-session".into())
+            .spawn(move || me.run(&rx, drain))
+            .ok();
+        *lock(&self.worker) = worker;
+    }
+
+    /// Hand each event to the session until told to stop or the input ends.
+    /// With `drain`, the sound still queued at a stop is taken first: a
+    /// microphone's last blocks are part of the take.
+    fn run(&self, rx: &Receiver<Event>, drain: bool) {
+        loop {
+            if self.stop.load(Ordering::Relaxed) {
+                if drain {
+                    while let Ok(ev) = rx.try_recv() {
+                        self.give(ev);
+                    }
+                }
+                break;
+            }
+            match rx.recv_timeout(WAIT) {
+                Ok(ev) => {
+                    let last = matches!(ev, Event::End | Event::Error(_));
+                    if !self.give(ev) || last {
+                        break;
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+        }
+    }
+
+    /// Give one event to the session. False when the session failed.
+    fn give(&self, ev: Event) -> bool {
+        if let Event::Audio(b) = &ev {
+            lock(&self.meter).add(&b.samples);
+        }
+        let fed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut s = lock(&self.session);
+            s.feed(ev);
+            s.passes()
+        }));
+        match fed {
+            Ok(passes) => {
+                self.passes.store(passes, Ordering::Relaxed);
+                true
+            }
+            Err(panic) => {
+                let why = panic
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| panic.downcast_ref::<&str>().map(|s| (*s).to_string()))
+                    .unwrap_or_else(|| "the analysis stopped unexpectedly".to_string());
+                *lock(&self.failed) = Some(why);
+                self.passes.fetch_add(1, Ordering::Relaxed);
+                false
+            }
+        }
+    }
+
+    /// A microphone's block, stamped with the time it arrived, as core's
+    /// own capture stamps one. Never waits: an audio thread mustn't.
+    pub fn push(&self, samples: Vec<f32>) {
+        if let Some(q) = lock(&self.queue).as_mut() {
+            q.send(Block {
+                samples,
+                at: SystemTime::now(),
+            });
+        }
+    }
+
+    /// Passes run, seconds of sound taken in, and the level over the last
+    /// second: cheap, for a meter drawn many times a second.
+    pub fn meter(&self) -> [f64; 5] {
+        let m = lock(&self.meter);
+        let (peak, rms, clipped) = m.read();
+        [
+            self.passes.load(Ordering::Relaxed) as f64,
+            m.frames as f64 / m.rate,
+            peak,
+            rms,
+            clipped,
+        ]
+    }
+
+    pub fn failed(&self) -> Option<String> {
+        lock(&self.failed).clone()
+    }
+
+    /// Stop listening and finish the take. Blocks while the last hour of
+    /// sound is kept as FLAC.
+    pub fn stop(&self) {
+        self.stop.store(true, Ordering::Relaxed);
+        *lock(&self.queue) = None;
+        for thread in [&self.feeder, &self.worker] {
+            if let Some(h) = lock(thread).take() {
+                let _ = h.join();
+            }
+        }
+        let rec = lock(&self.session).stop();
+        if let Some(rec) = rec {
+            let saved = rec
+                .finish_as_flac(None)
+                .map_err(|e| format!("The take could not be finished: {e}"))
+                .map(|dir| {
+                    // A tablet's wall clock is not kept steadily by network
+                    // time, and steps when it is set. A take must not carry
+                    // a clock log that a reader would correct its rates
+                    // against, so the take stays on the input's own clock
+                    // with core's "input clock not corrected" caveat.
+                    let _ = std::fs::remove_file(dir.join(tg::take::CLOCK_LOG));
+                    dir
+                });
+            lock(&self.session).finished(saved);
+        }
+        self.passes
+            .store(lock(&self.session).passes(), Ordering::Relaxed);
+    }
+}
+
+impl Drop for Shared {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Play the synthetic watch at its own speed (times `demo.speed`) in
+/// blocks of a fiftieth of a second, as core's replay sends a file's.
+fn play_demo(shared: &Shared, demo: &Demo, rate: u32, tx: &SyncSender<Event>) {
+    let sound = demo_loop(demo, rate, 60.0);
+    if sound.is_empty() {
+        let _ = tx.send(Event::End);
+        return;
+    }
+    let block = (rate / 50).max(1) as usize;
+    let speed = if demo.speed.is_finite() && demo.speed > 0.0 {
+        demo.speed
+    } else {
+        1.0
+    };
+    let total = (demo.seconds > 0.0).then(|| (demo.seconds * f64::from(rate)) as u64);
+    let start = Instant::now();
+    let mut due = Duration::ZERO;
+    let (mut at, mut sent) = (0usize, 0u64);
+    while !shared.stop.load(Ordering::Relaxed) {
+        let mut n = block;
+        if let Some(total) = total {
+            if sent >= total {
+                break;
+            }
+            n = n.min((total - sent) as usize);
+        }
+        let samples: Vec<f32> = (0..n).map(|i| sound[(at + i) % sound.len()]).collect();
+        at = (at + n) % sound.len();
+        sent += n as u64;
+        due += Duration::from_secs_f64(n as f64 / f64::from(rate) / speed);
+        let block = Block {
+            samples,
+            at: SystemTime::now(),
+        };
+        if tx.send(Event::Audio(block)).is_err() {
+            return;
+        }
+        if let Some(wait) = due.checked_sub(start.elapsed()) {
+            std::thread::sleep(wait);
+        }
+    }
+    let _ = tx.send(Event::End);
+}

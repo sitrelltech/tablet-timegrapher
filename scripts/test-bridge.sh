@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Build the bridge's tests for Android and run them on the connected
+# device or emulator (see DECISIONS.md, 7, for why not on a Windows host).
+#
+#   scripts/test-bridge.sh            # every test
+#   scripts/test-bridge.sh the_cards  # the tests whose names match
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+ABI="${TG_TEST_ABI:-x86_64}"
+
+cd "$HERE/bridge"
+cargo ndk-test -t "$ABI" -P 26 --release -- "$@" --test-threads=3

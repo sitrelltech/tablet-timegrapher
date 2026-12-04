@@ -1,0 +1,433 @@
+//! The functions Kotlin calls: `org.example.timegrapher.core.Native`.
+//!
+//! Documents cross as JSON text, sound as arrays, and a session as an
+//! opaque handle. A failure here never unwinds into the Java runtime: it
+//! becomes an `IllegalStateException` with the reason as its message.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use jni::objects::{JClass, JFloatArray, JShortArray, JString};
+use jni::sys::{jdouble, jdoubleArray, jint, jlong, jstring};
+use jni::JNIEnv;
+use serde_json::Value;
+
+use crate::catalog;
+use crate::session::Config;
+use crate::sources::{lock, Demo, Shared};
+
+type Handle = Arc<Shared>;
+
+fn text(env: &mut JNIEnv, s: &JString) -> String {
+    env.get_string(s).map(Into::into).unwrap_or_default()
+}
+
+fn throw(env: &mut JNIEnv, why: &str) {
+    // An exception already pending stands.
+    if !env.exception_check().unwrap_or(false) {
+        let _ = env.throw_new("java/lang/IllegalStateException", why);
+    }
+}
+
+fn give(env: &mut JNIEnv, s: &str) -> jstring {
+    match env.new_string(s) {
+        Ok(j) => j.into_raw(),
+        Err(e) => {
+            throw(env, &format!("could not return text: {e}"));
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// Run `f`, turning a panic or an error into a Java exception.
+fn guard<T>(env: &mut JNIEnv, fallback: T, f: impl FnOnce(&mut JNIEnv) -> Result<T, String>) -> T {
+    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(env)));
+    match run {
+        Ok(Ok(v)) => v,
+        Ok(Err(why)) => {
+            throw(env, &why);
+            fallback
+        }
+        Err(panic) => {
+            let why = panic
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| panic.downcast_ref::<&str>().map(|s| (*s).to_string()))
+                .unwrap_or_else(|| "the bridge stopped unexpectedly".to_string());
+            throw(env, &why);
+            fallback
+        }
+    }
+}
+
+fn doc(env: &mut JNIEnv, f: impl FnOnce(&mut JNIEnv) -> Result<Value, String>) -> jstring {
+    let v = guard(env, None, |env| f(env).map(Some));
+    match v {
+        Some(v) => give(env, &v.to_string()),
+        None => std::ptr::null_mut(),
+    }
+}
+
+fn config(env: &mut JNIEnv, json: &JString) -> Result<Config, String> {
+    let json = text(env, json);
+    serde_json::from_str(&json).map_err(|e| format!("the session's settings could not be read: {e}"))
+}
+
+fn open(shared: Result<Handle, String>) -> Result<jlong, String> {
+    shared.map(|s| Box::into_raw(Box::new(s)) as jlong)
+}
+
+/// The session behind `handle`.
+///
+/// # Safety
+/// `handle` must have come from one of the `open*` functions and not yet
+/// been passed to `close`.
+unsafe fn session(handle: jlong) -> Result<Handle, String> {
+    if handle == 0 {
+        return Err("no session is open".into());
+    }
+    Ok((*(handle as *const Handle)).clone())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_coreInfo<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+) -> jstring {
+    doc(&mut env, |_| Ok(catalog::core_info()))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_calibreSearch<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    query: JString<'l>,
+    limit: jint,
+) -> jstring {
+    doc(&mut env, |env| {
+        let query = text(env, &query);
+        Ok(catalog::calibre_search(&query, limit.max(1) as usize))
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_calibreDetail<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    name: JString<'l>,
+) -> jstring {
+    doc(&mut env, |env| {
+        let name = text(env, &name);
+        Ok(catalog::calibre_detail(&name))
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_checkBph<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    typed: JString<'l>,
+) -> jstring {
+    doc(&mut env, |env| {
+        let typed = text(env, &typed);
+        Ok(catalog::check_bph(&typed))
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_checkLift<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    deg: jdouble,
+) -> jstring {
+    doc(&mut env, |_| Ok(catalog::check_lift(deg)))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_checkClockPpm<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    ppm: jdouble,
+) -> jstring {
+    doc(&mut env, |_| Ok(catalog::check_clock_ppm(ppm)))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_openMicrophone<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    settings: JString<'l>,
+) -> jlong {
+    guard(&mut env, 0, |env| {
+        let cfg = config(env, &settings)?;
+        open(Shared::microphone(&cfg))
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_openFile<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    settings: JString<'l>,
+    path: JString<'l>,
+    speed: jdouble,
+) -> jlong {
+    guard(&mut env, 0, |env| {
+        let cfg = config(env, &settings)?;
+        let path = text(env, &path);
+        open(Shared::file(&cfg, Path::new(&path), speed))
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_openDemo<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    settings: JString<'l>,
+    demo: JString<'l>,
+) -> jlong {
+    guard(&mut env, 0, |env| {
+        let cfg = config(env, &settings)?;
+        let demo = text(env, &demo);
+        let demo: Demo = serde_json::from_str(&demo)
+            .map_err(|e| format!("the demo watch's settings could not be read: {e}"))?;
+        open(Shared::demo(&cfg, &demo))
+    })
+}
+
+/// What the session listens to: its kind, name and sample rate.
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_source<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+) -> jstring {
+    doc(&mut env, |_| {
+        let s = unsafe { session(handle) }?;
+        Ok(serde_json::json!({
+            "kind": s.kind,
+            "label": s.label,
+            "sample_rate": s.sample_rate,
+        }))
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_pushFloat<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    samples: JFloatArray<'l>,
+    count: jint,
+) {
+    guard(&mut env, (), |env| {
+        let s = unsafe { session(handle) }?;
+        let len = env.get_array_length(&samples).map_err(|e| e.to_string())?;
+        let n = count.clamp(0, len) as usize;
+        let mut buf = vec![0f32; n];
+        env.get_float_array_region(&samples, 0, &mut buf)
+            .map_err(|e| e.to_string())?;
+        s.push(buf);
+        Ok(())
+    })
+}
+
+/// 16-bit sound, for an input that gives no floating point.
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_pushShort<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    samples: JShortArray<'l>,
+    count: jint,
+) {
+    guard(&mut env, (), |env| {
+        let s = unsafe { session(handle) }?;
+        let len = env.get_array_length(&samples).map_err(|e| e.to_string())?;
+        let n = count.clamp(0, len) as usize;
+        let mut buf = vec![0i16; n];
+        env.get_short_array_region(&samples, 0, &mut buf)
+            .map_err(|e| e.to_string())?;
+        s.push(buf.iter().map(|&v| f32::from(v) / 32768.0).collect());
+        Ok(())
+    })
+}
+
+/// Passes run, seconds taken in, peak dBFS, RMS dBFS and clipped fraction.
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_meter<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+) -> jdoubleArray {
+    guard(&mut env, std::ptr::null_mut(), |env| {
+        let s = unsafe { session(handle) }?;
+        let m = s.meter();
+        let out = env.new_double_array(m.len() as i32).map_err(|e| e.to_string())?;
+        env.set_double_array_region(&out, 0, &m)
+            .map_err(|e| e.to_string())?;
+        Ok(out.into_raw())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_snapshot<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    strip_s: jdouble,
+) -> jstring {
+    doc(&mut env, |_| {
+        let s = unsafe { session(handle) }?;
+        if let Some(why) = s.failed() {
+            return Err(why);
+        }
+        let mut snap = lock(&s.session).snapshot(strip_s);
+        if let Some(o) = snap.as_object_mut() {
+            o.insert(
+                "source".into(),
+                serde_json::json!({ "kind": s.kind, "label": s.label }),
+            );
+        }
+        Ok(snap)
+    })
+}
+
+/// The reading over `measure_s` before `end_s`: one position of a test.
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_readingOver<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    end_s: jdouble,
+    measure_s: jdouble,
+) -> jstring {
+    doc(&mut env, |_| {
+        let s = unsafe { session(handle) }?;
+        let r = lock(&s.session).reading_over(end_s, measure_s);
+        Ok(r)
+    })
+}
+
+/// Set the beat rate (0 for Auto), the lift angle (not a number for the
+/// calibre's or the default) and the calibre (empty for none) together.
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_retune<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    bph: jint,
+    lift_deg: jdouble,
+    calibre: JString<'l>,
+) {
+    guard(&mut env, (), |env| {
+        let s = unsafe { session(handle) }?;
+        let calibre = text(env, &calibre);
+        let bph = (bph > 0).then_some(bph as u32);
+        let lift = lift_deg.is_finite().then_some(lift_deg);
+        lock(&s.session).retune(bph, lift, &calibre);
+        Ok(())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_setAverage<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    seconds: jdouble,
+) {
+    guard(&mut env, (), |_| {
+        let s = unsafe { session(handle) }?;
+        lock(&s.session).set_average(seconds);
+        Ok(())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_setSettle<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    seconds: jdouble,
+) {
+    guard(&mut env, (), |_| {
+        let s = unsafe { session(handle) }?;
+        lock(&s.session).set_settle(seconds);
+        Ok(())
+    })
+}
+
+/// The input clock's known error in ppm; not a number for none.
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_setClockPpm<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    ppm: jdouble,
+) {
+    guard(&mut env, (), |_| {
+        let s = unsafe { session(handle) }?;
+        lock(&s.session).set_clock_ppm(ppm.is_finite().then_some(ppm));
+        Ok(())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_setPosition<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    position: JString<'l>,
+) {
+    guard(&mut env, (), |env| {
+        let s = unsafe { session(handle) }?;
+        let position = text(env, &position);
+        lock(&s.session).set_position(&position);
+        Ok(())
+    })
+}
+
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_recentre<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+) {
+    guard(&mut env, (), |_| {
+        let s = unsafe { session(handle) }?;
+        lock(&s.session).recentre();
+        Ok(())
+    })
+}
+
+/// Stop listening and finish the take. Waits for the take's files.
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_stop<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+) {
+    guard(&mut env, (), |_| {
+        let s = unsafe { session(handle) }?;
+        s.stop();
+        Ok(())
+    })
+}
+
+/// Let the session go. `handle` must not be used again.
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_close<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+) {
+    guard(&mut env, (), |_| {
+        if handle != 0 {
+            let s = unsafe { Box::from_raw(handle as *mut Handle) };
+            s.stop();
+            drop(s);
+        }
+        Ok(())
+    })
+}
