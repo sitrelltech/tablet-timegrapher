@@ -157,11 +157,25 @@ pub struct Shared {
     pub kind: &'static str,
     pub label: String,
     pub sample_rate: u32,
+    /// An opened take's changes of position still to come: each is made
+    /// as the replay reaches its second, as it was made when the take was
+    /// heard.
+    moves: Mutex<VecDeque<(f64, String)>>,
 }
 
 impl Shared {
     fn new(cfg: &Config, live_input: bool, kind: &'static str) -> Result<Arc<Shared>, String> {
+        Shared::with_moves(cfg, live_input, kind, VecDeque::new())
+    }
+
+    fn with_moves(
+        cfg: &Config,
+        live_input: bool,
+        kind: &'static str,
+        moves: VecDeque<(f64, String)>,
+    ) -> Result<Arc<Shared>, String> {
         Ok(Arc::new(Shared {
+            moves: Mutex::new(moves),
             session: Mutex::new(Session::new(cfg, live_input)?),
             meter: Mutex::new(Meter::new(cfg.sample_rate)),
             queue: Mutex::new(None),
@@ -204,6 +218,42 @@ impl Shared {
         let shared = Shared::new(&cfg, false, "file")?;
         // The worker reads the replay's own queue, and keeps the replay
         // alive for as long as it runs.
+        shared.spawn_capture(cap);
+        Ok(shared)
+    }
+
+    /// Open a kept take again: its sound replayed by core as a file is,
+    /// with the watch, calibre, beat rate, lift angle and positions its
+    /// `session.json` records, each change of position made at the second
+    /// it was made. Nothing is recorded again.
+    pub fn take(cfg: &Config, dir: &Path, speed: f64) -> Result<Arc<Shared>, String> {
+        let kept = crate::catalog::read_take(dir)
+            .ok_or_else(|| "This folder holds no take: it has no session.json.".to_string())?;
+        let sound = kept
+            .sound
+            .first()
+            .ok_or_else(|| "This take was kept without its sound.".to_string())?;
+        let cap = capture::replay_file(sound)?;
+        if speed.is_finite() && speed > 0.0 {
+            cap.set_speed(speed as f32);
+        }
+        // A lift angle is the take's own only where it is neither its
+        // calibre's nor core's default: those are found again by name.
+        let from_calibre = crate::session::resolve(None, None, &kept.calibre, &[]).lift_deg();
+        let cfg = Config {
+            sample_rate: cap.sample_rate,
+            bits: cap.bits,
+            device: kept.name.clone(),
+            watch: kept.watch.clone(),
+            calibre: kept.calibre.clone(),
+            bph: kept.bph,
+            lift_deg: kept.lift_deg.filter(|l| (l - from_calibre).abs() > 1e-9),
+            position: kept.first_position.clone(),
+            save_dir: None,
+            test_measure_s: None,
+            ..cfg.clone()
+        };
+        let shared = Shared::with_moves(&cfg, false, "take", kept.moves.into())?;
         shared.spawn_capture(cap);
         Ok(shared)
     }
@@ -285,6 +335,13 @@ impl Shared {
         let fed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut s = lock(&self.session);
             s.feed(ev);
+            // An opened take's changes of position, as it reaches them.
+            let mut moves = lock(&self.moves);
+            while moves.front().is_some_and(|m| m.0 <= s.duration_s()) {
+                if let Some((_, code)) = moves.pop_front() {
+                    s.set_position(&code);
+                }
+            }
             s.passes()
         }));
         match fed {
@@ -344,10 +401,16 @@ impl Shared {
                 let _ = h.join();
             }
         }
-        let rec = lock(&self.session).stop();
+        let (rec, result) = {
+            let mut s = lock(&self.session);
+            let rec = s.stop();
+            (rec, s.result_doc())
+        };
         if let Some(rec) = rec {
+            // The readings at the end go into the take's session.json, as
+            // core's own surfaces keep them there.
             let saved = rec
-                .finish_as_flac(None)
+                .finish_as_flac(result)
                 .map_err(|e| format!("The take could not be finished: {e}"))
                 .map(|dir| {
                     // A tablet's wall clock is not kept steadily by network

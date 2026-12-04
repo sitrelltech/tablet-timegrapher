@@ -190,3 +190,147 @@ pub fn check_clock_ppm(ppm: f64) -> Value {
         Err(why) => json!({ "ok": false, "why": why }),
     }
 }
+
+/// A kept take as its `session.json` records it: what opening it again
+/// needs, and the document the Takes pane lists it by.
+pub struct Kept {
+    pub name: String,
+    pub watch: String,
+    pub calibre: String,
+    /// The beat rate set by hand; none where it was heard.
+    pub bph: Option<u32>,
+    pub lift_deg: Option<f64>,
+    /// The position the take started in, as core names it.
+    pub first_position: String,
+    /// Each change of position after that: its second, and the position.
+    pub moves: Vec<(f64, String)>,
+    /// The take's sound, in the order it was recorded.
+    pub sound: Vec<std::path::PathBuf>,
+    pub doc: Value,
+}
+
+/// Read the take in `dir`: core's `session.json`, the positions its notes
+/// mark (core's `recorder::MOVED_TO`), and its files. None when the
+/// folder holds no take.
+pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
+    use tg::session::Position;
+    let text = std::fs::read_to_string(dir.join(tg::take::RECORD)).ok()?;
+    let s: Value = serde_json::from_str(&text).ok()?;
+    let name = dir.file_name()?.to_string_lossy().into_owned();
+    let word = |key: &str| s[key].as_str().unwrap_or_default().to_string();
+    let first = Some(word("first_position"))
+        .filter(|p| !p.is_empty())
+        .unwrap_or_else(|| word("position"));
+    let moves: Vec<(f64, String)> = s["notes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|n| {
+            let code = n["text"].as_str()?.strip_prefix(tg::recorder::MOVED_TO)?;
+            Some((n["audio_s"].as_f64()?, Position::parse(code)?.common().to_string()))
+        })
+        .collect();
+    // The positions in the order the watch was in them, each once.
+    let mut positions: Vec<Position> = Vec::new();
+    for code in std::iter::once(first.as_str()).chain(moves.iter().map(|m| m.1.as_str())) {
+        if let Some(p) = Position::parse(code) {
+            if !positions.contains(&p) {
+                positions.push(p);
+            }
+        }
+    }
+    let mut files: Vec<(String, u64, std::path::PathBuf)> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let meta = e.metadata().ok()?;
+            meta.is_file()
+                .then(|| (e.file_name().to_string_lossy().into_owned(), meta.len(), e.path()))
+        })
+        .collect();
+    files.sort();
+    // The sound in the order the take lists its segments, else by name.
+    let listed: Vec<std::path::PathBuf> = s["segments"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|f| f.as_str())
+        .map(|f| dir.join(f))
+        .filter(|p| p.is_file())
+        .collect();
+    let sound: Vec<std::path::PathBuf> = if listed.is_empty() {
+        files
+            .iter()
+            .filter(|f| tg::take::is_sound(&f.2))
+            .map(|f| f.2.clone())
+            .collect()
+    } else {
+        listed
+    };
+    let duration_s = s["duration_s"].as_f64().unwrap_or(0.0);
+    // The readings kept at the take's end, in core's words for a reading.
+    let result = &s["result"];
+    let figures = result.is_object().then(|| {
+        let values = tg::reading_text::values(
+            result,
+            result["rate_s_per_day"].as_f64(),
+            result["beat_error_ms"].as_f64(),
+        );
+        tg::reading_text::figures(result, values).map(|t| tg::figure_text::true_minus(&t))
+    });
+    let doc = json!({
+        "dir": dir.to_string_lossy(),
+        "name": name,
+        // When it began, as its folder's name records it.
+        "date": tg::text_report::take_date(&name),
+        "started_utc": s["started_utc"],
+        "watch": s["watch"],
+        "calibre": s["calibre"],
+        "position": s["position"],
+        "positions": positions.iter().map(|p| p.common()).collect::<Vec<_>>(),
+        "position_names": positions.iter().map(|p| p.name()).collect::<Vec<_>>(),
+        "duration_s": duration_s,
+        "length_text": tg::take_length::length_text(duration_s),
+        "sample_rate": s["sample_rate"],
+        "device": s["device"],
+        "software": s["software"],
+        "bph": s["bph"],
+        "lift_deg": s["lift_deg"],
+        "breaks": s["breaks"].as_array().map_or(0, Vec::len),
+        "figures": figures.flatten(),
+        "files": files.iter().map(|f| json!({ "name": f.0, "bytes": f.1 })).collect::<Vec<_>>(),
+        "bytes": files.iter().map(|f| f.1).sum::<u64>(),
+        "sound": sound.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>(),
+    });
+    Some(Kept {
+        name,
+        watch: word("watch"),
+        calibre: word("calibre"),
+        bph: s["bph"].as_u64().and_then(|b| u32::try_from(b).ok()),
+        lift_deg: s["lift_deg"].as_f64(),
+        first_position: first,
+        moves,
+        sound,
+        doc,
+    })
+}
+
+/// The takes kept in `dir`, newest first: each folder with a
+/// `session.json`, as core's recorder leaves one.
+pub fn takes(dir: &str) -> Value {
+    let mut found: Vec<Value> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .filter_map(|e| read_take(&e.path()).map(|k| k.doc))
+        .collect();
+    let key = |t: &Value| {
+        (
+            t["started_utc"].as_str().unwrap_or_default().to_string(),
+            t["name"].as_str().unwrap_or_default().to_string(),
+        )
+    };
+    found.sort_by(|a, b| key(b).cmp(&key(a)));
+    json!({ "dir": dir, "takes": found })
+}

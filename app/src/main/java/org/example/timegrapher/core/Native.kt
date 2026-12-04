@@ -42,6 +42,12 @@ object Native {
     /** About [seconds] of the demo watch's sound, for a test to feed back in as a microphone's blocks. */
     @JvmStatic external fun demoSound(demo: String, sampleRate: Int, seconds: Double): FloatArray
 
+    /** Open a kept take again: its sound replayed with the settings and positions its session.json records. */
+    @JvmStatic external fun openTake(settings: String, dir: String, speed: Double): Long
+
+    /** The takes kept in [dir], newest first, each as its session.json records it. */
+    @JvmStatic external fun takes(dir: String): String
+
     @JvmStatic external fun source(handle: Long): String
     @JvmStatic external fun pushFloat(handle: Long, samples: FloatArray, count: Int)
     @JvmStatic external fun pushShort(handle: Long, samples: ShortArray, count: Int)

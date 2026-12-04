@@ -464,6 +464,36 @@ pub extern "system" fn Java_org_example_timegrapher_core_Native_setPosition<'l>(
     })
 }
 
+/// The takes kept in a folder, newest first.
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_takes<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    dir: JString<'l>,
+) -> jstring {
+    doc(&mut env, |env| {
+        let dir = text(env, &dir);
+        Ok(catalog::takes(&dir))
+    })
+}
+
+/// Open a kept take again: its sound replayed with the settings and
+/// positions its session.json records.
+#[no_mangle]
+pub extern "system" fn Java_org_example_timegrapher_core_Native_openTake<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    settings: JString<'l>,
+    dir: JString<'l>,
+    speed: jdouble,
+) -> jlong {
+    guard(&mut env, 0, |env| {
+        let cfg = config(env, &settings)?;
+        let dir = text(env, &dir);
+        open(Shared::take(&cfg, Path::new(&dir), speed))
+    })
+}
+
 /// A button of the Positions Test's step panel: "next", "redo", "pause"
 /// or "resume".
 #[no_mangle]

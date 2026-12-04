@@ -31,6 +31,9 @@ sealed interface Input {
     data class Microphone(val device: InputDevice?, val source: Int, val sampleRate: Int) : Input
     data class File(val path: String, val speed: Double) : Input
     data class Demo(val watch: DemoWatch) : Input
+
+    /** A kept take opened again. */
+    data class Take(val dir: String, val speed: Double) : Input
 }
 
 /**
@@ -162,6 +165,10 @@ class Engine {
                 is Input.Demo -> {
                     _opened.value = null
                     session = Session.demo(config, input.watch)
+                }
+                is Input.Take -> {
+                    _opened.value = null
+                    session = Session.take(config, input.dir, input.speed)
                 }
             }
         } catch (e: IllegalStateException) {

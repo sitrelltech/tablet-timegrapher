@@ -767,6 +767,17 @@ impl Session {
         self.rec.take()
     }
 
+    /// The readings at the take's end, as core writes a reading: what the
+    /// take's `session.json` keeps as its result.
+    pub fn result_doc(&self) -> Option<Value> {
+        let r = self.last.as_ref()?;
+        let mut doc = json!(r);
+        if let Some(m) = r.measured() {
+            m.write_into(&mut doc);
+        }
+        Some(doc)
+    }
+
     /// What became of the take's folder once its recorder finished.
     pub fn finished(&mut self, saved: Result<PathBuf, String>) {
         match saved {

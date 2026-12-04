@@ -18,6 +18,16 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.TabletTimegrapher">
 
+        <!--
+          Lock Orientation is one of this app's settings. From Android 16 a
+          tablet ignores an app's orientation unless the app says it relies
+          on it, which this property does (the opt-out Android offers until
+          API level 37).
+        -->
+        <property
+            android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+            android:value="true" />
+
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|fontScale"

@@ -90,6 +90,7 @@ fun StatusBar(
                 Txt(
                     when {
                         status?.recordError != null -> status.recordError
+                        snapshot.source?.kind == "take" -> "Opened from Takes"
                         status?.takeDir == null || !kept -> "Not Kept"
                         phase == Phase.Listening -> "Keeping the Take"
                         else -> "Take Kept"

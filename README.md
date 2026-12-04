@@ -3,8 +3,8 @@
 A timegrapher for Android tablets, built on the core of
 [Open Timegrapher](https://github.com/peterhudson/timegrapher) by Peter
 Hudson. Put a mechanical watch on a microphone and it shows the rate,
-amplitude, beat error and beat rate, with a paper strip and charts over
-time.
+amplitude, beat error and beat rate, with a paper strip, charts over time,
+the sound of the tick and the tock, and a test of the six positions.
 
 Every figure is measured by Peter Hudson's `timegrapher-core`, used
 unchanged as a library. This app only listens, asks core, and draws. It is
@@ -16,7 +16,7 @@ not an Open Timegrapher release: see [NOTICE.md](NOTICE.md).
 |---|---|
 | `bridge/` | A small Rust library, `tgbridge`, that links `timegrapher-core` (pinned to one commit in `bridge/Cargo.toml`) and offers it to Kotlin over JNI. Sound goes in; a JSON snapshot of core's readings, words and strip comes out. |
 | `app/` | The Android app: Kotlin and Jetpack Compose. Captures the microphone, draws the snapshot. |
-| `scripts/` | The bridge's tests and the cross-check against Pete's command-line tool. |
+| `scripts/` | The bridge's tests and the cross-checks against Pete's command-line tool. |
 
 The rule the code keeps to: **core decides; the app draws.** Nothing
 outside `timegrapher-core` works out a reading, a window, a threshold or a
@@ -51,9 +51,42 @@ Then the app:
 ./gradlew :app:assembleDebug
 ```
 
-`./gradlew :app:installDebug` puts it on a connected tablet or a running
-emulator. The Gradle build runs the cargo-ndk step itself when the bridge's
-sources have changed.
+The Gradle build runs the cargo-ndk step itself, so `./gradlew
+:app:assembleDebug` alone is enough; `-PskipCargo` leaves it out.
+
+## Putting it on a tablet
+
+1. On the tablet: Settings > About tablet, press Build number seven times,
+   then Settings > System > Developer options > USB debugging, on.
+2. Connect it by USB and allow this computer when the tablet asks.
+   `adb devices` should list it.
+3. `./gradlew :app:installDebug`
+4. Open Tablet Timegrapher, press Listen, and allow the microphone.
+
+The APK is also at `app/build/outputs/apk/debug/app-debug.apk`, to copy over
+and open on the tablet. It is a debug build, signed with this computer's
+debug key: fine for your own tablets, not for anyone else's.
+
+A watch is heard best through a contact microphone. A USB one is listed
+under Settings > Microphone once it is plugged in; Signal (the microphone
+icon in the top row) shows its level and what Android opened.
+
+## What it has
+
+- **The bench:** Position, Calibre (core's table, with lift angle and beat
+  rate; beat rate Auto unless set), Listen (with Save and Average Over),
+  Rate, Amplitude (with Tick and Tock) and Beat Error, each with its ± and
+  core's own caveats as chips.
+- **Paper Strip**, across or down, with the positions and their settling;
+  **Tick Tock Profile** and **Scope** under it.
+- **Charts** of rate, amplitude and beat error over the take.
+- **Signal:** the input's level and what was opened.
+- **Positions Test:** the watch led through the six positions, with the
+  table, the position lines, Copy and Share. A take whose positions were
+  marked on the Position card gets the same table.
+- **Takes:** the takes kept, to open again, share, copy or delete.
+- **Settings:** watch, test period, microphone, display, paper strip, takes
+  and About.
 
 ## Checking the readings
 
@@ -82,7 +115,27 @@ replays the same files through the bridge on the device.
 
 runs the app's own tests on the device: Kotlin through the real JNI
 functions into core (`app/src/androidTest`), including a microphone's
-blocks pushed at a microphone's pace with a stall in the middle.
+blocks pushed at a microphone's pace with a stall in the middle, a whole
+Positions Test, and a take kept, listed and opened again. It uninstalls the
+app afterwards, so its settings and takes on that device go.
+
+```
+scripts/test-bridge.sh a_kept_take
+scripts/take-crosscheck.sh "/path/to/timegrapher"
+```
+
+has Pete's command-line tool read a take the bridge kept: the first leaves
+one on the device, the second pulls it and runs `timegrapher analyze` on
+its sound.
+
+What the tests hold the readings to:
+
+| | Against | How close here |
+|---|---|---|
+| A whole take | core's `analyze` of the same sound | 0.001 s/d, 0.01°, 0.001 ms |
+| Six synthetic WAVs | `timegrapher analyze` 1.1.0 itself | 0.001 s/d, 0.13°, 0.001 ms |
+| Each position of a Positions Test | core's file-side read of the same stretch | 0.02 s/d, 0.15°, 0.01 ms |
+| A take opened again | the take as it was heard | the same to 0.001 s/d |
 
 ## Trying it without a watch
 
@@ -92,6 +145,23 @@ microphone, both through the same path:
 - **Demo Watch:** core's synthetic watch, at the rate, amplitude and beat
   error you set. The cards should read what you set.
 - **Play a File:** a WAV or FLAC recording, played at its own speed.
+
+Neither is kept as a take: only what the microphone hears is.
+
+## Takes
+
+A take is the folder core's recorder leaves, as the desktop app and
+`timegrapher record` leave one: the sound as FLAC and a `session.json` with
+the watch, the calibre, the positions and the readings at the end. They are
+kept on the tablet under
+`Android/data/org.example.timegrapher/files/takes`, which a computer sees
+over USB. `timegrapher analyze audio-001.flac` reads a take's sound.
+
+The tablet's clock is not steady enough to correct a sound card's clock by
+(Android steps it when it syncs), so a take carries no clock log, and its
+rates are on the input's own clock, with core's "input clock not corrected"
+caveat. A correction in ppm can be typed for each input under Settings >
+Microphone.
 
 ## Licence
 

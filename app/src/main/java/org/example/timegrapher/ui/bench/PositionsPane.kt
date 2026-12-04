@@ -144,7 +144,7 @@ fun PositionsPane(
                     Icons.copy,
                     "Copy: the table, to paste into a spreadsheet",
                     {
-                        val text = vm.engine.positionsReport("tsv")
+                        val text = vm.positionsReport("tsv")
                         if (text != null) {
                             context.getSystemService(ClipboardManager::class.java)
                                 ?.setPrimaryClip(ClipData.newPlainText("Positions Test", text))
@@ -162,7 +162,7 @@ fun PositionsPane(
                 Icons.export,
                 "Share: the table as a text report",
                 {
-                    vm.engine.positionsReport("text")?.let { text ->
+                    vm.positionsReport("text")?.let { text ->
                         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
                         context.startActivity(Intent.createChooser(send, "Positions Test"))
                     }

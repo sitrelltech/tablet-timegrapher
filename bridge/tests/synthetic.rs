@@ -592,3 +592,121 @@ fn the_profile_and_the_scope_are_cores() {
         assert!(mean.abs() < peak / 10.0, "about zero: mean {mean}, peak {peak}");
     }
 }
+
+/// Where a kept take is left on the device for `scripts/take-crosscheck.sh`,
+/// which reads it with the released command line.
+const KEPT_FOR_THE_CLI: &str = "/data/local/tmp/tgbridge-kept-take";
+
+fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
+    let _ = std::fs::remove_dir_all(to);
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        std::fs::copy(e.path(), to.join(e.file_name())).unwrap();
+    }
+}
+
+/// A kept take is listed with what its `session.json` records, and opens
+/// again as it was heard: the same watch, calibre and positions, each
+/// change of position at its second, and the same figures.
+#[test]
+fn a_kept_take_is_listed_and_opens_again_as_it_was_heard() {
+    let dir = std::env::temp_dir().join(format!("tgbridge-takes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let cfg = Config {
+        save_dir: Some(dir.to_string_lossy().into_owned()),
+        watch: "Bench Watch".into(),
+        calibre: "ETA 2824-2".into(),
+        software: "tgbridge test".into(),
+        settle_s: 5.0,
+        ..Default::default()
+    };
+    let demo = Demo {
+        rate_s_per_day: -7.0,
+        amplitude_deg: 255.0,
+        lift_deg: 50.0,
+        seconds: 50.0,
+        speed: 20.0,
+        ..Default::default()
+    };
+    let shared = Shared::demo(&cfg, &demo).expect("the demo watch starts");
+    let started = std::time::Instant::now();
+    let mut moved = false;
+    while !lock(&shared.session).ended() {
+        assert!(started.elapsed().as_secs() < 120, "the demo watch never ended");
+        if !moved && shared.meter()[1] >= 20.0 {
+            lock(&shared.session).set_position("crown up");
+            moved = true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    shared.stop();
+    let heard = lock(&shared.session).snapshot(30.0);
+    let take = std::path::PathBuf::from(heard["status"]["take_dir"].as_str().expect("a take folder"));
+    let moved_at = num(&heard["strip"]["moves"][1]["at_s"]);
+
+    // The Takes pane's list of the folder.
+    let listed = catalog::takes(&dir.to_string_lossy());
+    let takes = listed["takes"].as_array().expect("takes");
+    assert_eq!(takes.len(), 1, "{listed}");
+    let t = &takes[0];
+    println!("listed: {t}");
+    assert_eq!(t["watch"], "Bench Watch");
+    assert_eq!(t["calibre"], "ETA 2824-2");
+    assert_eq!(t["positions"], serde_json::json!(["DU", "CU"]));
+    assert_eq!(t["position"], "CU", "the latest position");
+    assert_eq!(t["length_text"], "0:50");
+    // Its start, as core's recorder wrote it: the app writes it in the tablet's own time.
+    assert!(t["started_utc"].as_str().is_some_and(|d| d.ends_with('Z')), "its start: {}", t["started_utc"]);
+    let figures = t["figures"].as_str().expect("the readings kept at its end");
+    assert!(figures.starts_with("rate \u{2212}7.") && figures.contains("amplitude 25"), "{figures}");
+    let names: Vec<&str> = t["files"]
+        .as_array()
+        .expect("files")
+        .iter()
+        .filter_map(|f| f["name"].as_str())
+        .collect();
+    assert_eq!(names, ["audio-001.flac", "session.json"], "no clock log");
+    assert!(num(&t["bytes"]) > 100_000.0);
+    if cfg!(target_os = "android") {
+        copy_dir(&take, std::path::Path::new(KEPT_FOR_THE_CLI));
+    }
+
+    // Opened again, with other settings on the bench: the take's own win.
+    let bench = Config {
+        watch: "Another Watch".into(),
+        position: "CR".into(),
+        settle_s: 5.0,
+        ..Default::default()
+    };
+    let again = Shared::take(&bench, &take, 20.0).expect("the take opens");
+    assert_eq!(again.kind, "take");
+    let started = std::time::Instant::now();
+    while !lock(&again.session).ended() {
+        assert!(started.elapsed().as_secs() < 120, "the take never ended");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    again.stop();
+    let opened = lock(&again.session).snapshot(30.0);
+    assert_eq!(opened["watch"], "Bench Watch");
+    assert_eq!(opened["calibre"], "ETA 2824-2");
+    assert_eq!(num(&opened["cards"]["lift"]["deg"]), 50.0, "the calibre's lift");
+    assert_eq!(num(&opened["recorded_s"]), 50.0);
+    assert!(opened["status"]["take_dir"].is_null(), "not recorded again");
+    let moves = opened["strip"]["moves"].as_array().expect("moves");
+    let codes: Vec<&str> = moves.iter().filter_map(|m| m["code"].as_str()).collect();
+    assert_eq!(codes, ["DU", "CU"]);
+    // A replay's blocks are a fiftieth of a second: the move is made at
+    // the first of them past its second.
+    let again_at = num(&moves[1]["at_s"]);
+    assert!((again_at - moved_at).abs() < 0.06, "moved at {again_at}, first at {moved_at}");
+    let (rate, amp) = (num(&heard["reading"]["rate_s_per_day"]), num(&heard["reading"]["amplitude_deg"]));
+    let (rate2, amp2) = (num(&opened["reading"]["rate_s_per_day"]), num(&opened["reading"]["amplitude_deg"]));
+    println!("heard {rate:+.3} s/d {amp:.2}° | opened again {rate2:+.3} s/d {amp2:.2}°");
+    assert!((rate - rate2).abs() < 0.3 && (amp - amp2).abs() < 1.5);
+    // Its positions read as a take's own table reads them.
+    let table = lock(&again.session).positions_doc();
+    assert_eq!(table["kind"], "take");
+    assert_eq!(table["read"], 2);
+    let _ = std::fs::remove_dir_all(&dir);
+}

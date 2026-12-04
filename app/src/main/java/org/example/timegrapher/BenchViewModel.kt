@@ -21,10 +21,22 @@ import org.example.timegrapher.core.Engine
 import org.example.timegrapher.core.Input
 import org.example.timegrapher.core.Phase
 import org.example.timegrapher.core.SessionConfig
+import org.example.timegrapher.core.TakeDoc
+import org.example.timegrapher.core.takesIn
 import org.example.timegrapher.settings.AppSettings
 import org.example.timegrapher.settings.InputKind
+import org.example.timegrapher.settings.Pane
 import org.example.timegrapher.settings.SettingsStore
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/** How many times faster than it was heard a kept take is played when it is opened again. */
+private const val OPEN_SPEED = 16.0
 
 /**
  * The bench's state: the settings, the take on the bench, and the
@@ -87,6 +99,110 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
      */
     private val scratchDir: File get() = File(storage, "scratch").apply { mkdirs() }
 
+    private val _takes = MutableStateFlow<List<TakeDoc>>(emptyList())
+
+    /** The takes kept on the tablet, newest first. */
+    val takes: StateFlow<List<TakeDoc>> = _takes.asStateFlow()
+
+    /** Read the Takes folder again. */
+    fun refreshTakes() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                _takes.value = takesIn(takesDir.absolutePath)
+            } catch (e: IllegalStateException) {
+                engine.report(e.message ?: "The takes could not be listed.")
+            }
+        }
+    }
+
+    /** Open a kept take again on the bench: its sound, with its own watch, calibre and positions. */
+    fun openTake(take: TakeDoc) {
+        if (listening) {
+            engine.report("Stop the take on the bench first, then open one from Takes.")
+            return
+        }
+        val s = settings.value
+        _kept.value = false
+        val config = SessionConfig(averageS = averageS, settleS = settleS, notchHz = s.notchHz, software = software)
+        engine.setStripSeconds(stripSeconds(s))
+        engine.start(Input.Take(take.dir, OPEN_SPEED), config, 0)
+        update { it.copy(pane = Pane.PaperStrip) }
+    }
+
+    /** Whether [take] is one of the takes in the Takes folder: the only ones deleted or shared from here. */
+    private fun kept(take: TakeDoc): File? =
+        File(take.dir).takeIf { it.isDirectory && it.parentFile?.canonicalPath == takesDir.canonicalPath }
+
+    fun deleteTake(take: TakeDoc) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val dir = kept(take)
+            if (dir == null || !dir.deleteRecursively()) engine.report("The take could not be deleted.")
+            _takes.value = takesIn(takesDir.absolutePath)
+        }
+    }
+
+    /**
+     * The take's folder as one zip file in the app's cache, to share or to
+     * save a copy of: its sound and its session.json, as they are kept.
+     */
+    suspend fun zipTake(take: TakeDoc): File? = withContext(Dispatchers.IO) {
+        val dir = kept(take) ?: return@withContext null
+        val out = File(getApplication<Application>().cacheDir, "exports").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val zip = File(out, "${dir.name}.zip")
+        try {
+            ZipOutputStream(zip.outputStream().buffered()).use { z ->
+                // The sound is compressed already: stored as it is.
+                z.setLevel(Deflater.NO_COMPRESSION)
+                dir.listFiles().orEmpty().filter { it.isFile }.sortedBy { it.name }.forEach { f ->
+                    z.putNextEntry(ZipEntry("${dir.name}/${f.name}"))
+                    f.inputStream().use { it.copyTo(z) }
+                    z.closeEntry()
+                }
+            }
+            zip
+        } catch (e: IOException) {
+            engine.report("The take could not be packed: ${e.message ?: "no reason given"}.")
+            null
+        }
+    }
+
+    /** The zip made by [zipTake] as something another app may read. */
+    fun shareUri(zip: File): Uri =
+        FileProvider.getUriForFile(getApplication(), "${BuildConfig.APPLICATION_ID}.files", zip)
+
+    /** Write [zip] to the place the user picked for a copy. */
+    fun saveCopy(zip: File, to: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val out = getApplication<Application>().contentResolver.openOutputStream(to)
+                if (out == null) {
+                    engine.report("The copy could not be written there.")
+                } else {
+                    out.use { o -> zip.inputStream().use { it.copyTo(o) } }
+                }
+            } catch (e: IOException) {
+                engine.report("The copy could not be written: ${e.message ?: "no reason given"}.")
+            } catch (e: SecurityException) {
+                engine.report("The copy could not be written: ${e.message ?: "no reason given"}.")
+            }
+        }
+    }
+
+    /**
+     * The line of this app's own under a report core wrote: core names its
+     * own software there, and a report from this app says what made it.
+     */
+    val madeWith: String
+        get() = "Made with Tablet Timegrapher ${BuildConfig.VERSION_NAME}, " +
+            "based on Open Timegrapher core ${core.core.commit.take(10)}"
+
+    /** The positions table as core writes it, for Copy ("tsv") and Share ("text"), with [madeWith] under it. */
+    fun positionsReport(format: String): String? =
+        engine.positionsReport(format)?.let { "${it.trimEnd('\n')}\n\n$madeWith\n" }
+
     /** Save was pressed: keep the take on the bench, now or at Stop. */
     fun keepTake() {
         _kept.value = true
@@ -95,6 +211,8 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Why Save has nothing to keep, when it hasn't; null when it has. */
     fun saveRefused(phase: Phase): String? = when {
+        phase != Phase.Idle && engine.snapshot.value?.source?.kind == "take" ->
+            "This take was opened from Takes: it is kept there already."
         settings.value.input != InputKind.Microphone && phase != Phase.Idle ->
             "Only what the microphone hears is a take to keep. A recording played or the demo watch is not."
         phase == Phase.Idle -> "There is no take on the bench yet. Listen starts one."
@@ -115,6 +233,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
                 _kept.value = false
                 engine.report("The take could not be moved into Takes.")
             }
+            _takes.value = takesIn(takesDir.absolutePath)
         }
     }
 

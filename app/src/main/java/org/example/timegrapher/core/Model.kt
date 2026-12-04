@@ -378,6 +378,39 @@ data class PositionsDoc(
     @SerialName("measure_text") val measureText: String? = null,
 )
 
+@Serializable
+data class TakeFile(val name: String, val bytes: Long = 0)
+
+/** A kept take as its session.json records it (bridge/src/catalog.rs, `read_take`). */
+@Serializable
+data class TakeDoc(
+    val dir: String,
+    val name: String,
+    @SerialName("started_utc") val startedUtc: String? = null,
+    val watch: String? = null,
+    val calibre: String? = null,
+    /** The position it ended in. */
+    val position: String? = null,
+    /** Every position the watch was in, in order, each once. */
+    val positions: List<String> = emptyList(),
+    @SerialName("duration_s") val durationS: Double = 0.0,
+    @SerialName("length_text") val lengthText: String = "",
+    val device: String? = null,
+    val software: String? = null,
+    val breaks: Int = 0,
+    /** The readings kept at its end, in core's words. */
+    val figures: String? = null,
+    val files: List<TakeFile> = emptyList(),
+    val bytes: Long = 0,
+    val sound: List<String> = emptyList(),
+)
+
+@Serializable
+data class TakesDoc(val dir: String = "", val takes: List<TakeDoc> = emptyList())
+
+fun takesIn(dir: String): List<TakeDoc> =
+    BridgeJson.decodeFromString(TakesDoc.serializer(), Native.takes(dir)).takes
+
 /** What the Positions Test's menus offer and say (the desktop app's). */
 @Serializable
 data class PositionsChoices(

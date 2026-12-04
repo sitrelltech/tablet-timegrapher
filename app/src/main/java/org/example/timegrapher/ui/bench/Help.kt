@@ -174,6 +174,23 @@ object Help {
         "- A take whose positions were marked on the Position card gets the same table, This Take.",
     ) + info.map { "- $it" }
 
+    val takes = listOf(
+        "The takes kept on this tablet, newest first.",
+        "## What a Take Is",
+        "- A folder with the sound as it was heard (FLAC) and a session.json: the watch, the calibre, " +
+            "the positions and when the watch was turned, and the readings at the end.",
+        "- It is the take folder the desktop app and the command line keep, so `timegrapher analyze` " +
+            "reads its sound.",
+        "- Only what the microphone hears is kept. A recording played or the demo watch is not.",
+        "## Keeping",
+        "- Save on the Listen card keeps the take on the bench. Keep Each Take keeps each one as it stops.",
+        "- A take not kept goes when the next one starts.",
+        "## Each Take",
+        "- Open plays its sound through the bench again, with its own watch, calibre and positions.",
+        "- Share and Save a Copy give the folder as one zip file.",
+        "- Delete asks first.",
+    )
+
     val scope = listOf(
         "The sound of the latest beats as it came in: what an oscilloscope on the microphone would show.",
         "## What It Shows",

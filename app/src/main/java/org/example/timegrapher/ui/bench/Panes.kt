@@ -90,7 +90,7 @@ fun PaneBody(
             Pane.Charts -> ChartsPane(vm, settings, snapshot)
             Pane.Signal -> SignalPane(settings, snapshot, phase, meter, opened)
             Pane.PositionsTest -> PositionsPane(vm, snapshot, phase, positions, onStartTest)
-            else -> PaneTitle(settings.pane.title)
+            Pane.Takes -> TakesPane(vm, settings, phase)
         }
     }
 }

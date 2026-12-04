@@ -108,6 +108,10 @@ class Session private constructor(handle: Long) : AutoCloseable {
         fun file(config: SessionConfig, path: String, speed: Double = 1.0) =
             Session(Native.openFile(encode(config), path, speed))
 
+        /** A kept take opened again, played [speed] times as fast as it was heard. */
+        fun take(config: SessionConfig, dir: String, speed: Double) =
+            Session(Native.openTake(encode(config), dir, speed))
+
         fun demo(config: SessionConfig, watch: DemoWatch) =
             Session(Native.openDemo(encode(config), BridgeJson.encodeToString(DemoWatch.serializer(), watch)))
     }

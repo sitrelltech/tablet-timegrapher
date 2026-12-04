@@ -89,3 +89,103 @@ added on core's `Recorder::pause`/`resume`.
 The brief asks for no personal names or addresses in commits, so this
 repository's commits are authored as "Tablet Timegrapher". Re-author them
 before publishing if you want your name on the work.
+
+### 12. A take is written as it is heard, then kept or let go
+
+Only what the microphone hears is a take. Core's recorder writes it into a
+scratch folder while it is heard. With Keep Each Take on (Settings, or the
+Takes pane), or when Save on the Listen card is pressed, it moves into
+`takes/` at Stop; otherwise it goes when the next take starts. A recording
+played or the demo watch is never kept. The desktop keeps a Quick Listen's
+sound in an Unsorted folder and has a library of watches; this app has one
+folder of takes.
+
+Takes are kept in the app's own folder on shared storage
+(`Android/data/org.example.timegrapher/files/takes`), which needs no storage
+permission and is reached from a computer over USB. Uninstalling the app
+removes them: share or copy the ones you want first.
+
+### 13. A take is core's take folder, with its readings kept in it
+
+A take is the folder core's recorder leaves: `audio-001.flac` and
+`session.json`. `timegrapher analyze` reads the FLAC as it reads a WAV, so
+nothing is converted. The readings on the cards at Stop are passed to the
+recorder as the take's `result`, as core's own surfaces keep theirs, and
+the Takes pane writes them with core's `reading_text::figures`.
+
+Share and Save a Copy give the folder as one zip file, the sound stored as
+it is.
+
+### 14. Opening a take plays it through the bench again
+
+Open replays the take's sound with core's `capture::replay_file`, 16 times
+as fast as it was heard, with the watch, calibre, beat rate, lift angle and
+positions its `session.json` records; each change of position is made at
+the second it was made. The desktop reads an opened take as a file in one
+go, with masks and a session of its own; this is simpler and gives the same
+figures here (the bridge's test holds them to the take as it was heard).
+Nothing is recorded again.
+
+### 15. The Positions Test follows the desktop app's, read by core
+
+`bridge/src/positions.rs` follows the desktop app's `guided.rs`: its order,
+its windows (core's `take::measured`), its marking of unused time, Pause,
+Resume and Restart. Each position is read by core's
+`session::measure_reading`; the Average, Largest Difference, vertical less
+horizontal figures and notes are core's (`session::sourced_indices_over`),
+the lines beside the table are core's `position_line::test_lines`, and Copy
+and Share give core's own CSV and text report. *(The review session asked
+for core's session model, not figures of this app's own.)*
+
+Differences from the desktop:
+
+- A test is started from its pane (Start Test), and is a take of its own.
+  There is no New Test set-up step.
+- Each Position starts at the desktop's 1 min; Settle is the one Settle the
+  whole app uses (core's 20 s unless changed). Both take a typed value in
+  the desktop's ranges (5 s to 10 min, 20 s to 1 h).
+- The desktop reads a finished test once more from the saved take's sound.
+  Here the positions are read again at Stop from the beats heard, after
+  core's `settle()`. The bridge's test compares each position with core's
+  file-side read of the same take: within 0.02 s/d, 0.15° and 0.01 ms.
+- Not built: the 24 Hours After half and Compare With, Dynamic Poise, the
+  Complication Test, and the Power Reserve Test.
+
+### 16. A report says what made it
+
+Core's text report names its own software ("Timegrapher 1.1.0, engine …").
+Core's text is left as it is, and Copy and Share add one line under it:
+"Made with Tablet Timegrapher <version>, based on Open Timegrapher core
+<commit>". *(The review session, from the brand policy.)*
+
+### 17. What touch changed
+
+Where the desktop uses a hover, a right-click or a small target, this app
+uses a press and targets of at least 44 dp:
+
+- Each card's hover text is behind its "?"; a chip opens its sentence on a
+  press.
+- The Position card has six buttons in two rows, in the desktop's order.
+- A menu's "Other…" opens a sheet with a number field instead of typing
+  into the field itself.
+- The top row is this app's panes only (Paper Strip, Tick Tock Profile,
+  Scope, Charts, Signal, Positions Test, Takes); the desktop's menus and
+  its other analysis panes are not built.
+- The Tick Tock Profile and the Scope sit under the Paper Strip, one at a
+  time.
+
+### 18. Orientation lock on Android 16
+
+From Android 16 a tablet ignores an app's requested orientation unless the
+app says it relies on it. Lock Orientation is one of this app's settings,
+so the manifest sets `PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY`.
+Android says that opt-out ends at API level 37; the layout already adapts
+to a narrower window, so only the lock would go.
+
+### 19. Build versions
+
+Android Gradle Plugin 9.2.1 with its built-in Kotlin (2.2.10), which needs
+Gradle 9.4.1 (the wrapper's); Compose 1.9.3 without Material, since the
+look is Open Timegrapher's and not Material's; compile and target SDK 36,
+minimum SDK 26 (Android 8.0), where float audio capture and `java.time` are
+there.

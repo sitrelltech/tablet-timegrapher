@@ -16,6 +16,7 @@ import org.example.timegrapher.core.calibreSearch
 import org.example.timegrapher.core.checkBph
 import org.example.timegrapher.core.checkClockPpm
 import org.example.timegrapher.core.checkLift
+import org.example.timegrapher.core.takesIn
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -282,6 +283,32 @@ class BridgeTest {
             assertTrue("the stall is listed: $breaks", breaks.size in 1..2)
             val lost = breaks.sumOf { it.jsonObject["gap_s"].toString().toDouble() }
             assertEquals(2.0, lost, 0.4)
+
+            // The Takes pane's list of the folder: this take, as its session.json records it.
+            val listed = takesIn(takes.absolutePath)
+            assertEquals(1, listed.size)
+            val kept = listed.single()
+            assertEquals(dir.absolutePath, kept.dir)
+            assertEquals("Bridge Test", kept.watch)
+            assertEquals(listOf("DU"), kept.positions)
+            assertEquals("0:30", kept.lengthText)
+            assertTrue("its figures in core's words: ${kept.figures}", kept.figures!!.startsWith("rate +5."))
+            assertEquals(listOf("audio-001.flac", "session.json"), kept.files.map { it.name })
+            assertTrue(kept.breaks in 1..2)
+
+            // Opened again: its own watch, its sound, and the figures it was kept with.
+            Session.take(SessionConfig(watch = "Another Watch", position = "CR"), kept.dir, 20.0).use { again ->
+                await("the take's end", 60_000) { again.snapshot(30.0)?.ended == true }
+                again.stop()
+                val opened = again.snapshot(30.0)!!
+                assertEquals("take", opened.source?.kind)
+                assertEquals("Bridge Test", opened.watch)
+                assertEquals("DU", opened.position.code)
+                assertNull("not recorded again", opened.status.takeDir)
+                assertEquals(30.0, opened.recordedS, 0.3)
+                assertEquals(5.0, figure(opened.cards.rate.figure), 0.5)
+                assertEquals(270.0, figure(opened.cards.amplitude.figure), 3.0)
+            }
         }
         takes.deleteRecursively()
     }
