@@ -94,6 +94,10 @@ data class AppSettings(
     val stripSpanS: Double? = null,
     val stripAcross: Boolean = true,
     val rateLine: Boolean = true,
+    /** Draw Over the Strip: each reading as a line on its own scale. */
+    val overlayRate: Boolean = false,
+    val overlayAmplitude: Boolean = true,
+    val overlayBeatError: Boolean = false,
 
     // The charts.
     val chartRate: Boolean = true,

@@ -167,11 +167,12 @@ struct TrendPoint {
 }
 
 impl TrendPoint {
-    fn of(r: &LiveReading) -> Self {
-        let t = TrendReading::of(r.time_s, r);
+    /// The reading `r` as the trend's point at `at` seconds.
+    fn at(at: f64, r: &LiveReading) -> Self {
+        let t = TrendReading::of(at, r);
         let be = t.beat_error();
         TrendPoint {
-            t: r.time_s,
+            t: at,
             rate: t.rate_s_per_day,
             amplitude: t.amplitude_deg,
             tick: t.amplitude_even_deg,
@@ -240,6 +241,9 @@ pub struct Session {
     /// once a second at most while listening, as the desktop app reads
     /// it, and at once when something it depends on changes.
     take_table: Option<(TakeTableOf, Value, Vec<reading::Reading>)>,
+    /// The scale each strip overlay was last drawn on, so it holds still
+    /// while the readings move inside it (core's `steady_ends`).
+    overlay_scales: [std::cell::Cell<Option<crate::overlay::Scale>>; 4],
 }
 
 /// What a take's positions table was read of: a table of the same is the
@@ -401,6 +405,7 @@ impl Session {
             test_live: None,
             test_live_next: 0.0,
             take_table: None,
+            overlay_scales: Default::default(),
         })
     }
 
@@ -539,14 +544,22 @@ impl Session {
             Some(false) => {
                 self.live.new_stretch();
                 self.last = None;
+                // The trend takes no reading from inside the settle.
+                self.next_second = self.next_second.max(t.floor() + 1.0);
                 return;
             }
             None => {}
         }
         let r = self.live.reading(self.average_s);
-        if t >= self.next_second {
-            self.next_second = t.floor() + 1.0;
-            self.keep(&r);
+        // The trend: the reading at each whole second the figures have
+        // reached, as the desktop app keeps its own, so its points are a
+        // second apart however the figures trail the sound.
+        let reached = r.time_s.floor();
+        while self.next_second <= reached {
+            let second = self.next_second;
+            let at = self.live.reading_at(second, self.average_s);
+            self.keep(second, &at);
+            self.next_second += 1.0;
         }
         self.last = Some(r);
     }
@@ -585,12 +598,17 @@ impl Session {
 
     /// Keep a reading in the trend over the whole take and in the last
     /// minute the sparklines show.
-    fn keep(&mut self, r: &LiveReading) {
+    fn keep(&mut self, t: f64, r: &LiveReading) {
         if r.beats_used == 0 {
             return;
         }
-        let p = TrendPoint::of(r);
+        let p = TrendPoint::at(t, r);
         if !(p.t.is_finite() && p.t >= 0.0) {
+            return;
+        }
+        // One reading a moment: the trend's times only run on.
+        let newest = self.trend_newest.or(self.trend.last().copied());
+        if newest.is_some_and(|n| p.t <= n.t + 1e-9) {
             return;
         }
         self.trend_newest = keep_trend_point(
@@ -616,8 +634,11 @@ impl Session {
         let end = self.live.duration_s().floor();
         let mut t = 1.0;
         while t <= end {
-            let r = self.live.reading_at(t, self.average_s);
-            self.keep(&r);
+            // No reading from inside a settle, as while listening.
+            if !self.settles.iter().any(|&(from, to)| t > from && t < to) {
+                let r = self.live.reading_at(t, self.average_s);
+                self.keep(t, &r);
+            }
             t += 1.0;
         }
     }
@@ -783,7 +804,8 @@ impl Session {
         self.anchor_from_first_beats();
         if self.live.duration_s() > 0.0 {
             let r = self.live.reading(self.average_s);
-            self.keep(&r);
+            // The figure the cards stop on, as the trend's newest point.
+            self.keep(r.time_s, &r);
             self.last = Some(r);
         }
         self.passes += 1;
@@ -1077,6 +1099,7 @@ impl Session {
                     "at_s": at, "code": p.common(), "label": p.display_label(),
                 })).collect::<Vec<_>>(),
                 "settles": self.settles,
+                "overlays": self.overlays(t.max(span) - span, t.max(span)),
             },
             "trend": {
                 "t_s": points.iter().map(|p| p.t).collect::<Vec<_>>(),
@@ -1095,6 +1118,55 @@ impl Session {
                 "beat_error": spark(|p| p.beat_error),
             },
         })
+    }
+
+    /// The readings drawn over the strip from `from_s` to `to_s`, each on
+    /// its own scale: the trend's readings, at each whole second over the
+    /// last minute and as the trend keeps them before that. As the
+    /// desktop app's `strip_overlays_drawn`.
+    fn overlays(&self, from_s: f64, to_s: f64) -> Vec<Value> {
+        let recent_from = self.spark.front().map_or(f64::INFINITY, |p| p.t);
+        let points: Vec<&TrendPoint> = self
+            .trend
+            .iter()
+            .chain(&self.trend_newest)
+            .filter(|p| p.t < recent_from)
+            .chain(self.spark.iter())
+            .filter(|p| p.t >= from_s - 4.0 && p.t <= to_s)
+            .collect();
+        let read = |f: fn(&TrendPoint) -> Option<f64>| -> Vec<[f64; 2]> {
+            points.iter().filter_map(|p| f(p).map(|v| [p.t, v])).collect()
+        };
+        // A beat error's line breaks where its source changes: each
+        // source's readings, with none where the other was read.
+        let from = |source: BeatErrorSource| -> Vec<[f64; 2]> {
+            let all: Vec<[f64; 2]> = points
+                .iter()
+                .map(|p| {
+                    let v = p.beat_error.filter(|_| p.source == Some(source));
+                    [p.t, v.unwrap_or(f64::NAN)]
+                })
+                .collect();
+            if all.iter().any(|p| p[1].is_finite()) {
+                all
+            } else {
+                Vec::new()
+            }
+        };
+        let series = [
+            read(|p| p.rate),
+            read(|p| p.amplitude),
+            from(BeatErrorSource::Unlock),
+            from(BeatErrorSource::Drop),
+        ];
+        crate::overlay::KINDS
+            .iter()
+            .zip(&series)
+            .zip(&self.overlay_scales)
+            .filter_map(|((kind, points), held)| {
+                crate::overlay::doc(kind, points, from_s, to_s, held)
+            })
+            .collect()
     }
 
     /// The reading over the `measure_s` seconds before `end_s`, with the

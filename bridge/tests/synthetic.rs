@@ -710,3 +710,78 @@ fn a_kept_take_is_listed_and_opens_again_as_it_was_heard() {
     assert_eq!(table["read"], 2);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The readings drawn over the strip are the trend's own, in the seconds
+/// the strip shows, each on a scale with round ends that holds its values
+/// (core's `chart_scale`), and a line broken where the watch settled.
+/// Heard at the watch's own speed, as the figures come while listening.
+#[test]
+fn the_strip_overlays_are_the_trend_on_round_scales() {
+    let cfg = Config {
+        settle_s: 5.0,
+        ..Default::default()
+    };
+    let shared = Shared::demo(&cfg, &Demo::default()).expect("the demo watch starts");
+    let started = std::time::Instant::now();
+    let mut moved = false;
+    // Core gives figures again ten seconds after a settle ends: long
+    // enough for a second piece of line.
+    while shared.meter()[1] < 46.0 {
+        assert!(started.elapsed().as_secs() < 120, "the demo watch stalled");
+        if !moved && shared.meter()[1] >= 18.0 {
+            lock(&shared.session).set_position("CU");
+            moved = true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let snap = lock(&shared.session).snapshot(60.0);
+    shared.stop();
+    let moved_at = num(&snap["strip"]["moves"][1]["at_s"]);
+    let overlays = snap["strip"]["overlays"].as_array().expect("overlays");
+    let keys: Vec<&str> = overlays.iter().filter_map(|o| o["key"].as_str()).collect();
+    assert_eq!(keys, ["rate", "amplitude", "beat_error_unlock"], "none from the drop");
+    let spark = &snap["spark"];
+    let times: Vec<f64> = spark["t_s"].as_array().unwrap().iter().map(num).collect();
+    for (o, series, about) in [
+        (&overlays[0], "rate", 5.0),
+        (&overlays[1], "amplitude", 270.0),
+        (&overlays[2], "beat_error", 0.4),
+    ] {
+        let (lo, hi, step) = (num(&o["scale"][0]), num(&o["scale"][1]), num(&o["scale"][2]));
+        assert!(lo < about && about < hi, "{series}: {about} on {lo}..{hi}");
+        // Round ends, a whole number of steps apart, a number at each.
+        let steps = (hi - lo) / step;
+        assert!((steps - steps.round()).abs() < 1e-9 && (lo / step - (lo / step).round()).abs() < 1e-9);
+        let ticks = o["ticks"].as_array().expect("ticks");
+        assert_eq!(ticks.len() as f64, steps.round() + 1.0);
+        assert_eq!(num(&ticks[0]["v"]), lo);
+        // Two pieces of line: before the move, and after its settle.
+        let runs = o["runs"].as_array().expect("runs");
+        assert_eq!(runs.len(), 2, "{series}: {runs:?}");
+        let values: Vec<f64> = spark[series]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64().unwrap_or(f64::NAN))
+            .collect();
+        let mut drawn = 0;
+        for run in runs {
+            for p in run.as_array().unwrap() {
+                let (t, v) = (num(&p[0]), num(&p[1]));
+                assert!(v >= lo && v <= hi, "{series}: {v} off its scale {lo}..{hi}");
+                // Each point is the trend's own reading at that second.
+                let i = times.iter().position(|x| (x - t).abs() < 1e-9).expect("a trend second");
+                assert!((values[i] - v).abs() < 1e-12, "{series} at {t}: {v} against {}", values[i]);
+                // Nothing is read while the watch settles after the move.
+                assert!(t <= moved_at + 0.5 || t >= moved_at + 5.0, "{series}: read at {t}, in the settle");
+                drawn += 1;
+            }
+        }
+        assert!(drawn >= 12, "{series}: {drawn} points drawn");
+        println!("{series}: scale {lo}..{hi} by {step}, {drawn} points in {} runs", runs.len());
+    }
+    assert_eq!(overlays[1]["short"], "Amp.");
+    assert_eq!(overlays[1]["unit_line"], "(°)");
+    assert_eq!(overlays[0]["unit_line"], "(s/d)");
+    assert_eq!(overlays[2]["name"], "Beat Error from the Unlock");
+}

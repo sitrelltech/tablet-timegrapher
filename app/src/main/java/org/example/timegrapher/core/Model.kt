@@ -152,6 +152,26 @@ object BeatsSerializer : KSerializer<Beats> {
 @Serializable
 data class Move(@SerialName("at_s") val atS: Double, val code: String, val label: String)
 
+/** A number at a round step of a scale, as core writes it. */
+@Serializable
+data class AxisTick(val v: Double, val text: String)
+
+/**
+ * A reading drawn over the strip on its own scale (bridge/src/overlay.rs):
+ * its names, its scale's round ends and step, a number at each step, and
+ * the pieces of its line as time and value.
+ */
+@Serializable
+data class StripOverlay(
+    val key: String,
+    val name: String = "",
+    val short: String = "",
+    @SerialName("unit_line") val unitLine: String = "",
+    val scale: List<Double> = emptyList(),
+    val ticks: List<AxisTick> = emptyList(),
+    val runs: List<List<List<Double>>> = emptyList(),
+)
+
 @Serializable
 data class Strip(
     @SerialName("span_s") val spanS: Double = 30.0,
@@ -161,6 +181,7 @@ data class Strip(
     val breaks: List<Double> = emptyList(),
     val moves: List<Move> = emptyList(),
     val settles: List<List<Double>> = emptyList(),
+    val overlays: List<StripOverlay> = emptyList(),
 )
 
 @Serializable

@@ -84,6 +84,14 @@ fun PaneBody(
                     spanS = vm.stripSeconds(settings),
                     across = settings.stripAcross,
                     rateLine = settings.rateLine,
+                    overlays = buildSet {
+                        if (settings.overlayRate) add("rate")
+                        if (settings.overlayAmplitude) add("amplitude")
+                        if (settings.overlayBeatError) {
+                            add("beat_error_unlock")
+                            add("beat_error_drop")
+                        }
+                    },
                     modifier = Modifier.fillMaxSize().padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
                 )
             }
@@ -112,6 +120,23 @@ private fun StripToolbar(vm: BenchViewModel, settings: AppSettings) {
     val under = below(Dimens.control + 4.dp)
     ToolRow(Modifier.fillMaxWidth().height(Dimens.topRow).padding(horizontal = Dimens.gap12)) {
         Txt(Pane.PaperStrip.title, Type.caption(), color = p.text, modifier = Modifier.padding(end = 8.dp))
+        ToolSeparator()
+        // Draw Over the Strip: each reading as a line against the same time, on its own scale.
+        IconButton(
+            Icons.rate, "Draw Over the Strip: Rate",
+            { vm.update { it.copy(overlayRate = !it.overlayRate) } },
+            lit = settings.overlayRate, tint = p.rate,
+        )
+        IconButton(
+            Icons.amplitude, "Draw Over the Strip: Amplitude",
+            { vm.update { it.copy(overlayAmplitude = !it.overlayAmplitude) } },
+            lit = settings.overlayAmplitude, tint = p.amplitude,
+        )
+        IconButton(
+            Icons.beatError, "Draw Over the Strip: Beat Error",
+            { vm.update { it.copy(overlayBeatError = !it.overlayBeatError) } },
+            lit = settings.overlayBeatError, tint = p.beatError,
+        )
         ToolSeparator()
         Txt("Width", Type.small())
         Box {

@@ -8,6 +8,8 @@
 //! cards), and hands them to Kotlin as JSON.
 //!
 //! - [`session`]: one listening session, from sound in to a snapshot out.
+//! - [`overlay`]: the readings drawn over the Paper Strip on their own
+//!   scales, as the desktop app's strip draws them.
 //! - [`positions`]: the Positions Test, led and read as the desktop app
 //!   leads and reads it, with core's session figures for its table.
 //! - [`sources`]: the three inputs (microphone, a replayed file, core's
@@ -18,6 +20,7 @@
 
 pub mod catalog;
 pub mod jni_api;
+pub mod overlay;
 pub mod positions;
 pub mod session;
 pub mod sources;

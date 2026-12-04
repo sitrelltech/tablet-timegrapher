@@ -22,6 +22,7 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.example.timegrapher.core.Snapshot
 import org.example.timegrapher.core.Strip
+import org.example.timegrapher.core.StripOverlay
 import org.example.timegrapher.core.Unused
 import org.example.timegrapher.ui.theme.Palette
 import org.example.timegrapher.ui.theme.LocalPalette
@@ -90,6 +91,8 @@ fun PaperStrip(
     across: Boolean,
     rateLine: Boolean,
     modifier: Modifier = Modifier,
+    /** The keys of the readings to draw over the strip, each on its own scale. */
+    overlays: Set<String> = emptySet(),
 ) {
     val p = LocalPalette.current
     val measurer = rememberTextMeasurer()
@@ -100,16 +103,28 @@ fun PaperStrip(
         snapshot?.reading?.get("rate_s_per_day")?.jsonPrimitive?.doubleOrNull
     }
     Canvas(modifier) {
-        val g = Geometry(this, across, snapshot?.recordedS ?: 0.0, spanS, halfWidthMs)
         val strip = snapshot?.strip ?: Strip()
+        // Each overlay's axis takes a column right of the strip lying across, or a row above it upright.
+        val drawn = strip.overlays.filter { it.key in overlays && it.scale.size >= 3 && it.scale[1] > it.scale[0] }
+        val scales = drawn.map { o ->
+            OverlayScale(o, overlayColor(p, o.key), overlayInk(p, o.key), measurer, small, this)
+        }
+        val g = Geometry(
+            this, across, snapshot?.recordedS ?: 0.0, spanS, halfWidthMs,
+            columns = scales.map { it.column },
+            rows = scales.size,
+        )
         val unused = snapshot?.test?.unused.orEmpty().filter { !it.settling }
         drawTrackAndWash(g, strip, p, measurer, small)
         drawUnused(g, unused, p, measurer, small)
         drawGrid(g, p, measurer, small)
+        scales.forEachIndexed { i, s -> drawOverlayScale(g, i, s, p) }
         clipRect(g.plot.left, g.plot.top, g.plot.right, g.plot.bottom) {
             drawBreaks(g, strip, p)
-            if (rateLine && rate != null) drawRateLine(g, strip, rate, p)
             drawBeats(g, strip, p, unused)
+            // Over the beats, as the desktop's strip draws them: the overlays, then the rate line.
+            for (s in scales) drawOverlayLine(g, s)
+            if (rateLine && rate != null) drawRateLine(g, strip, rate, p)
         }
         drawKey(g, p, measurer, small)
         // With nothing to draw, say why, in the words the cards use.
@@ -131,6 +146,57 @@ fun PaperStrip(
     }
 }
 
+/** The colour an overlay's line is drawn in: its reading's, the drop's beat error fainter. */
+private fun overlayColor(p: Palette, key: String): Color = when (key) {
+    "rate" -> p.rate
+    "amplitude" -> p.amplitude
+    "beat_error_drop" -> p.beatError.copy(alpha = 0.6f)
+    else -> p.beatError
+}
+
+/**
+ * The colour an overlay axis's words are written in: the reading's own,
+ * or darker where that is too faint for small text (beat error's amber in
+ * light mode), as the desktop's axis ink.
+ */
+private fun overlayInk(p: Palette, key: String): Color {
+    val own = when (key) {
+        "rate" -> p.rate
+        "amplitude" -> p.amplitude
+        else -> p.beatError
+    }
+    return if (p.ink(own) == own) overlayColor(p, key) else Color(own.red * 0.7f, own.green * 0.7f, own.blue * 0.7f)
+}
+
+/** How tall an overlay's axis row above an upright strip is: its name over its unit and numbers. */
+private const val SCALE_ROW_DP = 38f
+
+/** An overlay with its axis measured: its words, its numbers, and how wide its column is. */
+private class OverlayScale(
+    val overlay: StripOverlay,
+    val color: Color,
+    ink: Color,
+    measurer: TextMeasurer,
+    small: TextStyle,
+    scope: DrawScope,
+) {
+    val lo = overlay.scale[0]
+    val hi = overlay.scale[1]
+    val name = measurer.measure(overlay.short, small.copy(color = ink))
+    val unit = measurer.measure(overlay.unitLine, small.copy(color = ink))
+    val numbers = overlay.ticks.map { it.v to measurer.measure(it.text, small.copy(color = ink)) }
+    private val d = scope.density
+
+    /** Its column right of the strip: its widest word or number, the tick, and the room before it. */
+    val column: Float = max(
+        max(name.size.width, unit.size.width).toFloat(),
+        4f * d + 2f * d + (numbers.maxOfOrNull { it.second.size.width } ?: 0),
+    ) + 8f * d
+
+    /** Where [v] on this scale falls across the strip, in ms: the scale's ends at the strip's edges. */
+    fun ms(v: Double, half: Double): Double = -half + (v - lo) / (hi - lo) * 2 * half
+}
+
 /** Where things go: the plot, the track beside it, and how time and lead map to points. */
 private class Geometry(
     scope: DrawScope,
@@ -138,6 +204,10 @@ private class Geometry(
     recordedS: Double,
     val spanS: Double,
     val half: Double,
+    /** Each overlay axis's column right of a strip lying across. */
+    val columns: List<Float> = emptyList(),
+    /** How many overlay axes take a row above an upright strip. */
+    rows: Int = 0,
 ) {
     val size: Size = scope.size
     private val d = scope.density
@@ -154,12 +224,18 @@ private class Geometry(
     init {
         if (across) {
             val left = dp(56f)
-            val top = dp(2f) + trackThick + dp(4f)
-            plot = Rect(left, top, size.width - dp(12f), size.height - dp(24f))
-            track = Rect(plot.left, dp(2f), plot.right, dp(2f) + trackThick)
+            // The overlay axes stand right of the strip, each in its column, its name and
+            // unit over its top number: the strip starts a line lower to give them room.
+            val lift = if (columns.isEmpty()) 0f else dp(14f)
+            val top = dp(2f) + lift + trackThick + dp(4f)
+            val right = if (columns.isEmpty()) dp(12f) else columns.sum() + dp(4f)
+            plot = Rect(left, top, size.width - right, size.height - dp(24f))
+            track = Rect(plot.left, dp(2f) + lift, plot.right, dp(2f) + lift + trackThick)
         } else {
             val left = dp(56f) + trackThick + dp(4f)
-            plot = Rect(left, dp(22f), size.width - dp(12f), size.height - dp(6f))
+            // The overlay axes lie above the strip, each in its row.
+            val top = dp(22f) + dp(SCALE_ROW_DP) * rows
+            plot = Rect(left, top, size.width - dp(12f), size.height - dp(6f))
             track = Rect(dp(56f), plot.top, dp(56f) + trackThick, plot.bottom)
         }
     }
@@ -349,6 +425,77 @@ private fun DrawScope.drawBreaks(g: Geometry, strip: Strip, p: Palette) {
         } else {
             drawLine(p.axis, Offset(g.plot.left, r.top), Offset(g.plot.right, r.top), 1.dp.toPx())
         }
+    }
+}
+
+/**
+ * An overlay's axis: a line in the reading's colour with a tick and a
+ * number at each round step, under its short name and its unit. Right of
+ * a strip lying across; above an upright one. It has no grid lines: the
+ * strip's grid is the beats'.
+ */
+private fun DrawScope.drawOverlayScale(g: Geometry, i: Int, s: OverlayScale, p: Palette) {
+    val hair = 1.dp.toPx()
+    val tick = 4.dp.toPx()
+    if (g.across) {
+        val x = g.plot.right + 8.dp.toPx() + g.columns.take(i).sum()
+        val at = { v: Double -> g.point(g.end, s.ms(v, g.half)).y }
+        drawLine(s.color, Offset(x, g.plot.top), Offset(x, g.plot.bottom), hair)
+        var last = Float.POSITIVE_INFINITY
+        for ((v, text) in s.numbers) {
+            val y = at(v)
+            drawLine(s.color, Offset(x, y), Offset(x + tick, y), hair)
+            // Numbers too close to stand apart: every other one.
+            if (abs(last - y) > text.size.height + 1.dp.toPx()) {
+                drawText(text, topLeft = Offset(x + tick + 2.dp.toPx(), y - text.size.height / 2))
+                last = y
+            }
+        }
+        // The unit just clear of the top number, the name over it.
+        val unitTop = g.plot.top - (s.numbers.firstOrNull()?.second?.size?.height ?: 0) / 2f - s.unit.size.height
+        drawText(s.unit, topLeft = Offset(x, unitTop))
+        drawText(s.name, topLeft = Offset(x, unitTop - s.name.size.height * 0.86f))
+    } else {
+        val row = SCALE_ROW_DP.dp.toPx()
+        val top = 22.dp.toPx() + row * i - 20.dp.toPx()
+        val y = top + row - 2.dp.toPx()
+        val at = { v: Double -> g.point(g.end, s.ms(v, g.half)).x }
+        drawText(s.name, topLeft = Offset(g.plot.left, top))
+        drawText(s.unit, topLeft = Offset(g.plot.left, top + s.name.size.height * 0.9f))
+        drawLine(s.color, Offset(g.plot.left, y), Offset(g.plot.right, y), hair)
+        // The near end's number would sit under the name, so it is left out.
+        var taken = g.plot.left + max(s.name.size.width, s.unit.size.width)
+        for ((v, text) in s.numbers) {
+            val x = at(v)
+            drawLine(s.color, Offset(x, y), Offset(x, y - tick), hair)
+            val left = min(x - text.size.width / 2, g.plot.right - text.size.width)
+            if (left > taken + 4.dp.toPx()) {
+                drawText(text, topLeft = Offset(left, y - tick - text.size.height))
+                taken = left + text.size.width
+            }
+        }
+    }
+}
+
+/** An overlay's line: each unbroken run of its readings, scaled across the strip. */
+private fun DrawScope.drawOverlayLine(g: Geometry, s: OverlayScale) {
+    for (run in s.overlay.runs) {
+        val path = androidx.compose.ui.graphics.Path()
+        var first = true
+        for (point in run) {
+            if (point.size < 2) continue
+            val at = g.point(point[0], s.ms(point[1], g.half))
+            if (first) path.moveTo(at.x, at.y) else path.lineTo(at.x, at.y)
+            first = false
+        }
+        drawPath(
+            path, s.color,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = 1.6.dp.toPx(),
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round,
+            ),
+        )
     }
 }
 
