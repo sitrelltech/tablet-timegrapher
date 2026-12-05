@@ -67,6 +67,14 @@ const MIN_SHARE: f64 = 0.03;
 /// lines are. The same takes' tones stood 20 to 33 dB under the ticks
 /// when they spoiled readings, and 28 dB under on a take they did not.
 const UNDER_TICKS_DB: f64 = 35.0;
+/// A look takes a tone only where its loudest frames stand at least this
+/// far over its quiet, dB, twice its power: where something ticks. With no
+/// watch on the stand the loudest frames are the quiet's own level (0.0 dB
+/// in the bridge's tests), and a look took the faint lines in it, which
+/// were notched and remembered (DECISIONS.md, 55). A watch stands 12 to 13
+/// dB over it, and 7 to 8 dB with two strong tones in its quiet: a watch
+/// that a hump hides from core still ticks over it.
+const TICKS_OVER_QUIET_DB: f64 = 3.0;
 /// The most tones found or remembered a take is read without: each notch
 /// is another filter over every reading's sound, and takes a little of
 /// the watch's own.
@@ -298,6 +306,10 @@ impl Look {
     fn pick(&self) -> Vec<Tone> {
         let total: f64 = self.quiet[self.first..=self.last].iter().sum();
         if !(total > 0.0) {
+            return Vec::new();
+        }
+        // Nothing ticks over the quiet: no watch on the stand.
+        if self.ticks < total * 10f64.powf(TICKS_OVER_QUIET_DB / 10.0) {
             return Vec::new();
         }
         let level = around(&self.quiet, (AROUND_HZ / self.step).round().max(1.0) as usize);

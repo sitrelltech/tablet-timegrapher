@@ -1445,21 +1445,33 @@ says "Packing a take…". Each packing has a folder of its own, since one
 shared a moment ago may still be read by the app it went to or wait on
 the document picker; old ones go as the app starts. Test: `PackingTest`.
 
-### 55. No tone is taken while no watch is heard
+### 55. No tone is taken where nothing ticks
 
 The tone finder looks at the sound every ten seconds (38). A look made with
 no watch on the stand, in a quiet room, took the faint lines it found as
 steady tones: they were notched out of the take, remembered for the input
 for 30 days, and notched out of its next takes too, each notch costing
-about 1% of a core. A look no longer takes a tone while core's newest
-reading says no watch is heard. The first look, which sets the take's
-notches as it starts, comes before any reading and counts as before; a
-tone is remembered only once three looks running have found it, so it
-alone remembers nothing.
+about 1% of a core.
+
+A look now takes a tone only where its loudest frames stand at least 3 dB
+over its quiet, twice its power (`TICKS_OVER_QUIET_DB`): where something
+ticks. Measured on the bridge's tests: 0.0 dB with no watch on the stand
+and a steady tone, 12 to 13 dB for the synthetic watch, and 7 to 8 dB for
+it with two strong tones in its quiet. The review had suggested about 10
+dB, which those tones' looks fall short of. A first
+version of this asked core's newest reading whether a watch was heard
+instead. The review pointed out that core says no watch is heard both when
+none is on the stand and when a hump drowns it, and a drowned watch is the
+case the finder is for. A watch that a hump hides from core still ticks far
+over the quiet: on the takes of 37 the tones that spoiled readings stood 20
+to 33 dB under the ticks. So the look's own measure was chosen, and the
+first look, which sets the take's notches as it starts, keeps to it too.
+A watch drowned so far that it stands under 3 dB is not covered: no such
+take has been recorded.
 
 The 6.01 kHz tone remembered on the tablet on 2026-12-05 came while the
 owner's watch was on the stand, so this does not drop it. The finder tells
 a watch's own ring from a steady tone only by its level; whether that one
 is the watch's is still to be looked at. Test:
-`tones::with_no_watch_heard_no_tone_is_remembered`, a steady tone and no
+`tones::with_no_watch_on_the_stand_no_tone_is_taken`, a steady tone and no
 watch for 45 s; before the change its input had the tone remembered.

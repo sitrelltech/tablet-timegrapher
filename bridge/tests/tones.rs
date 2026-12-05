@@ -470,11 +470,11 @@ fn a_tone_typed_near_half_the_rate_is_not_notched() {
 }
 
 /// With no watch on the stand, a steady tone in the quiet is not taken:
-/// a look made while no watch is heard was taking faint lines, notching
-/// them out of the input's next takes and remembering them for 30 days
-/// (DECISIONS 55). With the watch on, the same tone is (as above).
+/// nothing ticks over the quiet there, and a look was taking faint lines,
+/// notching them out of the input's next takes and remembering them for
+/// 30 days (DECISIONS 55). With the watch on, the same tone is (as above).
 #[test]
-fn with_no_watch_heard_no_tone_is_remembered() {
+fn with_no_watch_on_the_stand_no_tone_is_taken() {
     let file = scratch("no-watch").join("tones.json");
     let n = (45.0 * f64::from(RATE)) as usize;
     let quiet: Vec<f32> = (0..n)
@@ -487,7 +487,8 @@ fn with_no_watch_heard_no_tone_is_remembered() {
         device: "usb microphone".into(),
         ..Default::default()
     };
-    let (_, snap) = heard(cfg, &quiet, true);
+    let (notched, snap) = heard(cfg, &quiet, true);
+    assert_eq!(notched, Vec::<f64>::new(), "nothing notched from the first look either");
     assert_eq!(snap["status"]["tones"]["came_up"], json!([]), "{}", snap["status"]["tones"]);
     let known = tgbridge::tones::known_doc(&file, tgbridge::tones::today());
     let inputs = known["inputs"].as_array().map_or(0, Vec::len);
