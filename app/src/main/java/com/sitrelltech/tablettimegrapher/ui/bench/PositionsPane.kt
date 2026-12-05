@@ -27,7 +27,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -103,6 +107,18 @@ fun PositionsPane(
     var menu by remember { mutableStateOf<String?>(null) }
     var typing by remember { mutableStateOf<String?>(null) }
     var said by remember { mutableStateOf<String?>(null) }
+    // Copy and Share make core's report off the main thread: on a long take it takes a while.
+    val scope = rememberCoroutineScope()
+    var making by remember { mutableStateOf(false) }
+    fun report(format: String, then: (String?) -> Unit) {
+        if (making) return
+        making = true
+        scope.launch {
+            val text = withContext(Dispatchers.IO) { vm.positionsReport(format) }
+            making = false
+            then(text)
+        }
+    }
     val after by vm.testAfter.collectAsStateWithLifecycle()
     val fullWinds by vm.fullWinds.collectAsStateWithLifecycle()
     val compareWith by vm.compareWith.collectAsStateWithLifecycle()
@@ -161,14 +177,15 @@ fun PositionsPane(
                     Icons.copy,
                     "Copy: the table, to paste into a spreadsheet",
                     {
-                        val text = vm.positionsReport("tsv")
-                        if (text != null) {
-                            context.getSystemService(ClipboardManager::class.java)
-                                ?.setPrimaryClip(ClipData.newPlainText("Positions Test", text))
+                        report("tsv") { text ->
+                            if (text != null) {
+                                context.getSystemService(ClipboardManager::class.java)
+                                    ?.setPrimaryClip(ClipData.newPlainText("Positions Test", text))
+                            }
+                            said = if (text != null) "copied" else "nothing"
                         }
-                        said = if (text != null) "copied" else "nothing"
                     },
-                    enabled = doc?.canReport == true,
+                    enabled = doc?.canReport == true && !making,
                 )
                 when (said) {
                     "copied" -> Popover("Copy", listOf("The table is on the clipboard."), { said = null }, under)
@@ -179,12 +196,14 @@ fun PositionsPane(
                 Icons.export,
                 "Share: the table as a text report",
                 {
-                    vm.positionsReport("text")?.let { text ->
-                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                        context.startActivity(Intent.createChooser(send, "Positions Test"))
+                    report("text") { text ->
+                        if (text != null) {
+                            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                            context.startActivity(Intent.createChooser(send, "Positions Test"))
+                        }
                     }
                 },
-                enabled = doc?.canReport == true,
+                enabled = doc?.canReport == true && !making,
             )
             Spacer(Modifier.weight(1f))
             CardHelp(Pane.PositionsTest.title, Help.positions(doc?.info.orEmpty()))

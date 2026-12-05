@@ -549,3 +549,43 @@ fn a_test_24_hours_after_is_set_against_the_full_wind_test() {
     assert!(why.contains("full-wind test's results"), "{why}");
     let _ = std::fs::remove_dir_all(&takes);
 }
+
+/// The take's own table is built off the session's lock: the job copies
+/// what it is read of, builds the same table as the pane would, and the
+/// table stands while only the take's length moves on, until it is due
+/// again by what building it took; a new position builds it at once.
+/// Built under the lock once a second, it held the listening up for
+/// longer the longer the take (DECISIONS 50).
+#[test]
+fn a_takes_table_is_built_off_the_lock_no_oftener_than_it_costs() {
+    let cfg = Config {
+        sample_rate: RATE,
+        settle_s: SETTLE_S,
+        position: "DU".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    let mut fed = Vec::new();
+    feed(&mut s, &watch(30.0, WATCH[0]), &mut fed);
+    s.set_position("CU");
+    feed(&mut s, &watch(30.0, WATCH[4]), &mut fed);
+    let job = match s.positions_job() {
+        tgbridge::session::PositionsJob::Build(job) => job,
+        tgbridge::session::PositionsJob::Ready(_) => panic!("a take's table is built first"),
+    };
+    let built = job.run();
+    // As if it had taken ten seconds: it stands for a hundred.
+    let doc = s.put_take_table(job, built, std::time::Duration::from_secs(10));
+    assert_eq!(doc["kind"], "take");
+    assert_eq!(doc, s.positions_doc(), "the same table as the pane's");
+    feed(&mut s, &watch(2.0, WATCH[4]), &mut fed);
+    match s.positions_job() {
+        tgbridge::session::PositionsJob::Ready(again) => assert_eq!(again["rows"], doc["rows"], "it stands"),
+        tgbridge::session::PositionsJob::Build(_) => panic!("built again two seconds later"),
+    }
+    s.set_position("CL");
+    assert!(
+        matches!(s.positions_job(), tgbridge::session::PositionsJob::Build(_)),
+        "a new position builds it at once"
+    );
+}

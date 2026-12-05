@@ -550,6 +550,8 @@ pub struct Session {
     /// once a second at most while listening, as the desktop app reads
     /// it, and at once when something it depends on changes.
     take_table: Option<(TakeTableOf, Value, Vec<reading::Reading>)>,
+    /// When the take's table was last built, and what building it took.
+    take_table_built: Option<(std::time::Instant, std::time::Duration)>,
     /// The scale each strip overlay was last drawn on, so it holds still
     /// while the readings move inside it (core's `steady_ends`).
     overlay_scales: [std::cell::Cell<Option<crate::overlay::Scale>>; 4],
@@ -584,6 +586,39 @@ pub struct Session {
     /// input's next take is read without it.
     came_up: Vec<(f64, f64, bool)>,
 }
+
+/// The take's own table of positions, to be built off the session's lock
+/// ([`Session::positions_job`]): what it is read of, copied under the lock.
+/// Built under it, the table held the listening up for longer the longer
+/// the take: 65 ms at 30 minutes and 328 ms at four hours on a desktop,
+/// twenty times that on a tablet, once a second while its pane showed, so
+/// the sound queued up and was lost (DECISIONS 50).
+pub struct TakeTableJob {
+    of: TakeTableOf,
+    log: tg::stream::BeatLog,
+    clock: Option<tg::clock::ClockFit>,
+    bph: Option<u32>,
+    stretches: Vec<(Position, f64, f64)>,
+    settle_s: f64,
+}
+
+impl TakeTableJob {
+    /// Build the table: core's, as [`positions::take_doc`] reads it.
+    pub fn run(&self) -> (Value, Vec<reading::Reading>) {
+        positions::take_doc(&self.log, self.clock.as_ref(), self.bph, &self.stretches, self.settle_s)
+    }
+}
+
+/// The Positions Test pane's document, or the take's table to build first.
+pub enum PositionsJob {
+    Ready(Value),
+    Build(TakeTableJob),
+}
+
+/// A take's table is built again no more often than this many times what
+/// building it last took, and once a second at most: it costs more as the
+/// take grows, and only the position still being heard changes in it.
+const TAKE_TABLE_EVERY: u32 = 10;
 
 /// What a take's positions table was read of: a table of the same is the
 /// same table.
@@ -780,6 +815,7 @@ impl Session {
             test_live: None,
             test_live_next: 0.0,
             take_table: None,
+            take_table_built: None,
             overlay_scales: Default::default(),
             hold: watch.is_some().then(Vec::new),
             held: 0,
@@ -2257,16 +2293,7 @@ impl Session {
         if self.moves.len() < 2 {
             return (positions::empty_doc(), Vec::new(), Vec::new());
         }
-        let of = TakeTableOf {
-            second: now.floor() as i64,
-            stopped: self.state == State::Stopped,
-            moves: self.moves.len(),
-            beats: if self.state == State::Stopped { self.live.beats().len() } else { 0 },
-            settle_s: self.settle_s.to_bits(),
-            bph: self.live.config().analysis.bph,
-            lift_deg: self.resolved.lift_deg().to_bits(),
-            clock_ppm: self.clock_ppm.map(f64::to_bits),
-        };
+        let of = self.take_table_of(now);
         if let Some((was, doc, readings)) = &self.take_table {
             if *was == of {
                 return (doc.clone(), readings.clone(), positions::CARD_ORDER.to_vec());
@@ -2289,10 +2316,92 @@ impl Session {
         (doc, readings, positions::CARD_ORDER.to_vec())
     }
 
+    /// The Positions Test pane's document, as [`Session::positions_doc`]
+    /// gives it, or, where the take's own table is to be built again, what
+    /// it is read of, copied: to be built off the session's lock
+    /// ([`TakeTableJob::run`]) and handed back ([`Session::put_take_table`]).
+    /// While the take grows it is built again no more often than
+    /// [`TAKE_TABLE_EVERY`] times what it took last, and in the meantime the
+    /// table last built is given.
+    pub fn positions_job(&mut self) -> PositionsJob {
+        if self.test.is_some() || self.moves.len() < 2 {
+            return PositionsJob::Ready(self.positions_doc());
+        }
+        let now = self.live.duration_s();
+        let of = self.take_table_of(now);
+        if let Some((was, _, _)) = &self.take_table {
+            // Only the take's length has moved on: the table stands until it is due again.
+            let only_longer = TakeTableOf { second: of.second, ..was.clone() } == of;
+            let due = self.take_table_built.is_none_or(|(at, took)| {
+                at.elapsed() >= (took * TAKE_TABLE_EVERY).max(std::time::Duration::from_secs(1))
+            });
+            if *was == of || (only_longer && !due) {
+                return PositionsJob::Ready(self.take_table_doc());
+            }
+        }
+        let Some(log) = self.test_log() else {
+            return PositionsJob::Ready(self.positions_doc());
+        };
+        let clock = self.reading_clock(log.duration_s);
+        PositionsJob::Build(TakeTableJob {
+            of,
+            clock,
+            bph: self.live.config().analysis.bph,
+            stretches: positions::settled_stretches(&self.moves, &self.settles, now, self.settle_s),
+            settle_s: self.settle_s,
+            log,
+        })
+    }
+
+    /// Keep the take's table built off the lock from `job`, which took
+    /// `took`, and give the pane's document with it.
+    pub fn put_take_table(
+        &mut self,
+        job: TakeTableJob,
+        built: (Value, Vec<reading::Reading>),
+        took: std::time::Duration,
+    ) -> Value {
+        self.take_table = Some((job.of, built.0, built.1));
+        self.take_table_built = Some((std::time::Instant::now(), took));
+        self.take_table_doc()
+    }
+
+    /// The pane's document from the take's table as last built.
+    fn take_table_doc(&self) -> Value {
+        let (mut doc, readings) = self
+            .take_table
+            .as_ref()
+            .map(|(_, d, r)| (d.clone(), r.clone()))
+            .unwrap_or_else(|| (positions::empty_doc(), Vec::new()));
+        self.positions_extras(&mut doc, &readings);
+        doc
+    }
+
+    /// What a take's positions table read now is read of.
+    fn take_table_of(&self, now: f64) -> TakeTableOf {
+        TakeTableOf {
+            second: now.floor() as i64,
+            stopped: self.state == State::Stopped,
+            moves: self.moves.len(),
+            beats: if self.state == State::Stopped { self.live.beats().len() } else { 0 },
+            settle_s: self.settle_s.to_bits(),
+            bph: self.live.config().analysis.bph,
+            lift_deg: self.resolved.lift_deg().to_bits(),
+            clock_ppm: self.clock_ppm.map(f64::to_bits),
+        }
+    }
+
     /// The Positions Test pane: the test on the bench with its step panel
     /// and table, else the table of the take's own positions.
     pub fn positions_doc(&mut self) -> Value {
         let (mut doc, readings, _) = self.position_readings();
+        self.positions_extras(&mut doc, &readings);
+        doc
+    }
+
+    /// What the pane shows beside a table: whether there is a report to
+    /// give, and the times a test settles and measures for.
+    fn positions_extras(&self, doc: &mut Value, readings: &[reading::Reading]) {
         doc["can_report"] = json!(!readings.is_empty());
         doc["settle_s"] = json!(self.settle_s);
         doc["settle_text"] = json!(figure_text::duration_text(self.settle_s));
@@ -2301,7 +2410,6 @@ impl Session {
             .test
             .as_ref()
             .map(|t| figure_text::duration_text(t.measure_s)));
-        doc
     }
 
     /// The watch and how it was read, for a report's head and a test's

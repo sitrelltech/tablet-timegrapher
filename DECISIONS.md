@@ -1310,3 +1310,29 @@ and reads an hour kept as FLAC as its FLAC even where `session.json` still
 names its WAV (41). Tests: the bridge's synthetic tests (a WAV at Stop,
 listed as held, then FLAC); `left_behind::keeping_as_flac_waits_while_a_take_is_heard`;
 `BridgeTest` on the device.
+
+### 50. A take's own table of positions is built off the session's lock
+
+While the Positions pane showed a take with two or more positions marked,
+its table was built again once a second under the session's lock. The
+listening needs that lock to take in each block, and the table costs more
+the longer the take: the review measured 65 ms at 30 minutes, 156 ms at an
+hour and 328 ms at four hours on a desktop, twenty times that or more on
+the tablet. There the listening fell behind and the queue of sound filled;
+past two minutes of it, sound would have been lost, from the take too.
+
+Now what the table is read of (the take's beats, its clock correction, its
+stretches of position) is copied under the lock, and the table is built off
+it, then handed back (`Session::positions_job`, `put_take_table`, as the
+trend is read since 30). While only the take's length moves on, the table
+last built stands until ten times what it took has gone by, and a second at
+least; a new position, a Stop or a change of setting builds it at once.
+Copy and Share of the table make core's report off the screen's thread, one
+at a time, the buttons dimmed meanwhile. Test:
+`positions::a_takes_table_is_built_off_the_lock_no_oftener_than_it_costs`.
+
+Left: each build still reads the whole take, the positions finished
+included, and the copy made under the lock grows with the take (a
+take of hours copies all its beats). A running Positions Test still reads
+its position under the lock each half second, from a log of the whole
+test, which is minutes long.
