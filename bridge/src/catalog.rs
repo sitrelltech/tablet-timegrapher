@@ -210,7 +210,7 @@ pub struct Kept {
     /// The tones the take was read without as it was heard, Hz, where it
     /// notes them ([`crate::tones::NOTE`]).
     pub notch_hz: Option<Vec<f64>>,
-    /// The take's sound, in the order it was recorded.
+    /// The take's sound, every hour of it, in the order it was recorded.
     pub sound: Vec<std::path::PathBuf>,
     pub doc: Value,
 }
@@ -262,24 +262,17 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
         })
         .collect();
     files.sort();
-    // The sound in the order the take lists its segments, else by name.
-    let listed: Vec<std::path::PathBuf> = s["segments"]
+    // The sound in core's order, as the desktop app's Open and core's
+    // recorder read a take's folder: the hours the take lists as its
+    // segments, in that order, an hour kept as FLAC read as its FLAC, then
+    // any it doesn't list. None where the folder holds no sound.
+    let segments: Vec<String> = s["segments"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|f| f.as_str())
-        .map(|f| dir.join(f))
-        .filter(|p| p.is_file())
+        .filter_map(|f| f.as_str().map(str::to_string))
         .collect();
-    let sound: Vec<std::path::PathBuf> = if listed.is_empty() {
-        files
-            .iter()
-            .filter(|f| tg::take::is_sound(&f.2))
-            .map(|f| f.2.clone())
-            .collect()
-    } else {
-        listed
-    };
+    let sound = tg::recording_order::recordings_in(dir, &segments).unwrap_or_default();
     let duration_s = s["duration_s"].as_f64().unwrap_or(0.0);
     // The readings kept at the take's end, in core's words for a reading.
     let result = &s["result"];

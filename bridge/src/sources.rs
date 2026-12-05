@@ -5,7 +5,8 @@
 //! Three inputs, one path. A microphone's blocks come from Kotlin through
 //! core's [`LiveQueue`], which never waits and counts what it has to drop;
 //! a file is replayed by core's own [`replay_file`], as the desktop app
-//! replays one; and the demo watch is core's synthetic watch, played at its
+//! replays one, and a kept take's hours by its [`replay_files`], as one
+//! sound; and the demo watch is core's synthetic watch, played at its
 //! own speed. Each sends core's [`Event`]s to one worker thread, which
 //! hands them to the [`Session`].
 
@@ -236,14 +237,20 @@ impl Shared {
     /// it was made. It is read without the tones it notes it was heard
     /// without, and no others are looked for; a take with no such note is
     /// read without the tones typed now. Nothing is recorded again.
+    ///
+    /// A take of more than an hour is kept an hour to a file. They are
+    /// replayed one after the other as one sound, by core's
+    /// [`replay_files`] for a take kept in parts: nothing between them,
+    /// nothing begun again at an hour's end, and the take's clock running
+    /// on across it, so a change of position in a later hour is made at
+    /// its own second.
     pub fn take(cfg: &Config, dir: &Path, speed: f64) -> Result<Arc<Shared>, String> {
         let kept = crate::catalog::read_take(dir)
             .ok_or_else(|| "This folder holds no take: it has no session.json.".to_string())?;
-        let sound = kept
-            .sound
-            .first()
-            .ok_or_else(|| "This take was kept without its sound.".to_string())?;
-        let cap = capture::replay_file(sound)?;
+        if kept.sound.is_empty() {
+            return Err("This take was kept without its sound.".to_string());
+        }
+        let cap = capture::replay_files(&kept.sound, kept.name.clone())?;
         if speed.is_finite() && speed > 0.0 {
             cap.set_speed(speed as f32);
         }

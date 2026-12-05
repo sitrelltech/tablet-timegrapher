@@ -991,6 +991,125 @@ fn a_kept_take_is_listed_and_opens_again_as_it_was_heard() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A copy of the take `take` in the folder `to`, with `sound` kept as a
+/// take's hours are: `audio-001`, `audio-002` and on, each the stretch of
+/// samples given, as FLAC or left a WAV (as an hour that could not be
+/// converted is). Its `session.json` is the take's, with those files
+/// listed as its segments.
+fn kept_in_hours(take: &std::path::Path, to: &std::path::Path, sound: &tg::Audio, hours: &[(std::ops::Range<usize>, bool)]) {
+    let _ = std::fs::remove_dir_all(to);
+    std::fs::create_dir_all(to).unwrap();
+    let mut segments = Vec::new();
+    for (i, (part, as_flac)) in hours.iter().enumerate() {
+        let wav = to.join(format!("audio-{:03}.wav", i + 1));
+        let samples = sound.samples[part.clone()].to_vec();
+        tg::audio::write_wav(&wav, &tg::Audio { samples, sample_rate: sound.sample_rate }).unwrap();
+        let file = if *as_flac { tg::flac::keep_as_flac(&wav).unwrap() } else { wav };
+        segments.push(file.file_name().unwrap().to_string_lossy().into_owned());
+    }
+    let mut record: Value =
+        serde_json::from_str(&std::fs::read_to_string(take.join(tg::take::RECORD)).unwrap()).unwrap();
+    record["segments"] = serde_json::json!(segments);
+    std::fs::write(to.join(tg::take::RECORD), record.to_string()).unwrap();
+}
+
+/// A take of more than an hour is kept an hour to a file. Opened again,
+/// its hours play one after the other as one sound: its length and its
+/// beats are the whole take's, nothing is begun again where a file ends,
+/// a change of position in a later file is made at its second, and at
+/// its end it reads as the same sound kept in one file does. Two files of
+/// 20 s and 30 s stand for the hours here.
+#[test]
+fn a_take_kept_in_two_files_opens_again_with_both() {
+    let dir = std::env::temp_dir().join(format!("tgbridge-hours-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // Heard for 50 s, and turned crown up at 30 s.
+    let audio = watch(50.0, 21_600, 260.0, -4.0, 0.4);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        save_dir: Some(dir.to_string_lossy().into_owned()),
+        watch: "Bench Watch".into(),
+        software: "tgbridge test".into(),
+        settle_s: 5.0,
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    let turned = 30 * audio.sample_rate as usize;
+    feed(&mut s, &audio.samples[..turned], audio.sample_rate);
+    s.set_position("crown up");
+    feed(&mut s, &audio.samples[turned..], audio.sample_rate);
+    let rec = s.stop().expect("the take's recorder");
+    let heard = rec.finish_as_flac(s.result_doc()).expect("the take is finished");
+
+    // Its sound kept again two ways, sample for sample the same: in one
+    // file, and in two (the first as FLAC, the second left a WAV) cut at
+    // 20 s, where a replay's block ends.
+    let sound = tg::audio::load(&heard.join("audio-001.flac")).expect("its sound");
+    let (n, cut) = (sound.samples.len(), 20 * sound.sample_rate as usize);
+    let (one, two) = (dir.join("one-file"), dir.join("two-files"));
+    kept_in_hours(&heard, &one, &sound, &[(0..n, true)]);
+    kept_in_hours(&heard, &two, &sound, &[(0..cut, true), (cut..n, false)]);
+    let kept = catalog::read_take(&two).expect("the take reads");
+    let names: Vec<String> = kept
+        .sound
+        .iter()
+        .filter_map(|p| p.file_name().map(|f| f.to_string_lossy().into_owned()))
+        .collect();
+    assert_eq!(names, ["audio-001.flac", "audio-002.wav"], "both, in order");
+    assert_eq!(kept.doc["length_text"], "0:50", "the Takes pane's length is the whole take's");
+
+    let bench = Config {
+        settle_s: 5.0,
+        ..Default::default()
+    };
+    let open = |take: &std::path::Path| {
+        let started = std::time::Instant::now();
+        let again = Shared::take(&bench, take, 50.0).expect("the take opens");
+        while !lock(&again.session).ended() {
+            assert!(started.elapsed().as_secs() < 120, "the take never ended");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let took = started.elapsed();
+        again.stop();
+        let mut s = lock(&again.session);
+        let snap = s.snapshot(30.0);
+        let table = s.positions_doc();
+        (snap, table, took)
+    };
+    let (whole, whole_table, _) = open(&one);
+    let (both, both_table, took) = open(&two);
+    println!(
+        "two files: {} s, {} beats, {} s/d, opened in {took:?}",
+        both["recorded_s"], both["beats_heard"], both["reading"]["rate_s_per_day"]
+    );
+    // Both files played, at the speed asked: the whole take's length and
+    // its beats, sooner than its second file alone would play.
+    assert_eq!(num(&both["recorded_s"]), 50.0);
+    assert!(num(&both["beats_heard"]) > 0.9 * 50.0 * 6.0, "{} beats in 50 s at 21,600 bph", both["beats_heard"]);
+    assert!(took.as_secs_f64() < 15.0, "played at 50 times its speed, in {took:?}");
+    // As one sound: nothing begun again where the first file ends (the
+    // strip's breaks are where the turn and its settle began a stretch,
+    // as in the one file), and the beats either side of it (the strip's
+    // last 30 s) the one file's.
+    let breaks: Vec<f64> = both["strip"]["breaks"].as_array().expect("breaks").iter().map(num).collect();
+    assert!(breaks.iter().all(|b| (b - 20.0).abs() > 1.0), "begun again at the join: {breaks:?}");
+    assert_eq!(both["strip"]["breaks"], whole["strip"]["breaks"]);
+    assert_eq!(both["beats_heard"], whole["beats_heard"]);
+    assert_eq!(both["strip"]["beats"], whole["strip"]["beats"]);
+    // The take's clock ran on across it: the turn in the second file is
+    // made at 30 s.
+    let moves = both["strip"]["moves"].as_array().expect("moves");
+    let codes: Vec<&str> = moves.iter().filter_map(|m| m["code"].as_str()).collect();
+    assert_eq!(codes, ["DU", "CU"]);
+    assert_eq!(num(&moves[1]["at_s"]), 30.0);
+    // The readings at its end, and its positions' table, the one file's.
+    assert_eq!(both["reading"], whole["reading"]);
+    assert_eq!(both_table["read"], 2);
+    assert_eq!(both_table, whole_table);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The readings drawn over the strip are the trend's own, in the seconds
 /// the strip shows, each on a scale with round ends that holds its values
 /// (core's `chart_scale`), and a line broken where the watch settled.

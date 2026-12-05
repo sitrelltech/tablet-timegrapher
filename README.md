@@ -276,6 +276,9 @@ Positions Test adds `positions-test.json`, in the desktop app's own format.
 They are kept on the tablet under
 `Android/data/com.sitrelltech.tablettimegrapher/files/takes`, which a
 computer sees over USB. `timegrapher analyze audio-001.flac` reads a take's
+sound. A take of more than an hour is kept an hour to a file
+(`audio-002.flac` and on, which its `session.json` lists in order), and
+the app opens it again with every hour, played one after the other as one
 sound.
 
 A take read without steady tones says so among its notes

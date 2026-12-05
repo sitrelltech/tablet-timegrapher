@@ -132,7 +132,8 @@ positions its `session.json` records; each change of position is made at
 the second it was made. The desktop reads an opened take as a file in one
 go, with masks and a session of its own; this is simpler and gives the same
 figures here (the bridge's test holds them to the take as it was heard).
-Nothing is recorded again.
+Nothing is recorded again. *(41: every hour of a longer take, with core's
+`capture::replay_files`.)*
 
 ### 15. The Positions Test follows the desktop app's, read by core
 
@@ -1029,3 +1030,39 @@ the scale not relevant there, and it is gone from the plain bench.
 The README's picture of the plain bench is taken again with this, from
 the emulator with the demo watch: the one before still had the position
 band and the wash that 35 took off.
+
+### 41. A take of more than an hour opens again whole
+
+The owner left a take listening on the Fire for over an hour and a half
+(2026-12-05). Core's recorder keeps a take an hour to a file,
+`audio-001.flac`, `audio-002.flac` and on, and lists them in order as the
+`segments` of its `session.json`. The Takes pane found every hour, but
+Open (14) replayed only the first: the take stopped after an hour, and a
+change of position in a later hour was never made. The readings kept at
+Stop were not touched; they are the take's as it was heard.
+
+Open now replays every hour, one after the other, as one sound, with
+core's `capture::replay_files`, core's replay of a take kept in parts:
+nothing between the hours, nothing in the analysis begun again where one
+ends, the take's clock running on, and Open's speed kept to the end. The
+files and their order are core's too: `recording_order::recordings_in`
+with the take's `segments`, as core's recorder reads its own folder. That
+is the hours listed, in order, an hour kept as FLAC read as its FLAC even
+where the list still names its WAV, then any sound file not listed. The
+bridge had read the list itself, and would have skipped such an hour.
+
+Nothing else read only the first hour. The Positions pane's table of an
+opened take is read from what the replay brings, so it has the later
+hours now; the Takes pane's length is the recorder's `duration_s`, which
+counts every hour; and the app looks at the list of sound files only to
+see that there is one.
+
+A bridge test keeps 50 s of the synthetic watch, turned crown up at 30 s,
+then keeps the same samples in one file and in two (20 s as FLAC, 30 s
+left a WAV), and opens both at 50 times their speed. The two files give
+the whole 50 s and its beats, no break where the first ends, the turn at
+30 s, and the same strip, readings at the end and table of positions as
+the one file, to the last digit. Before this they gave 20 s.
+
+The owner's own take has not been opened with this yet: it is on the
+tablet, and this build has not been installed there.
