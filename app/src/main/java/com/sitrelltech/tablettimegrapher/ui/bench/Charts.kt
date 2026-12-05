@@ -237,7 +237,7 @@ private fun TimeChart(
             val at = y(v)
             drawLine(p.grid, Offset(plot.left, at), Offset(plot.right, at), 1.dp.toPx())
             val text = measurer.measure(mark(v, step, signed) + unit, small.copy(color = p.textSecondary))
-            val top = (at - text.size.height / 2).coerceIn(plot.top - 2.dp.toPx(), plot.bottom - text.size.height + 2.dp.toPx())
+            val top = (at - text.size.height / 2).keptIn(plot.top - 2.dp.toPx(), plot.bottom - text.size.height + 2.dp.toPx())
             drawText(text, topLeft = Offset(plot.left - text.size.width - 8.dp.toPx(), top))
             v += step
         }
@@ -301,7 +301,7 @@ private fun DrawScope.drawTimeAxis(plot: Rect, endS: Double, p: Palette, measure
         val at = plot.left + (t / endS).toFloat() * plot.width
         if (t > 0) drawLine(p.grid, Offset(at, plot.top), Offset(at, plot.bottom), 1.dp.toPx())
         val text = measurer.measure(axisTime(t, step), small.copy(color = p.textSecondary))
-        val left = (at - text.size.width / 2).coerceIn(plot.left, plot.right - text.size.width)
+        val left = (at - text.size.width / 2).keptIn(plot.left, plot.right - text.size.width)
         drawText(text, topLeft = Offset(left, plot.bottom + 3.dp.toPx()))
         t += step
     }

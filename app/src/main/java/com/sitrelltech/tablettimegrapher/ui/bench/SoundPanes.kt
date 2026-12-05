@@ -214,7 +214,7 @@ private fun DrawScope.timeLabels(
     while (ms <= toMs + 1e-9) {
         val x = under.left + ((ms - fromMs) / (toMs - fromMs)).toFloat() * under.width
         val text = measurer.measure(msLabel(ms), small.copy(color = p.textSecondary))
-        val left = (x - text.size.width / 2).coerceIn(under.left, under.right - text.size.width)
+        val left = (x - text.size.width / 2).keptIn(under.left, under.right - text.size.width)
         if (left >= clear) {
             drawText(text, topLeft = Offset(left, under.bottom + 3.dp.toPx()))
             clear = left + text.size.width + 6.dp.toPx()
@@ -237,7 +237,7 @@ private fun DrawScope.edge(
 ) {
     if (x < row.left || x > row.right) return
     val text = measurer.measure(name, small.copy(color = p.text, fontWeight = FontWeight.SemiBold))
-    var left = (x - text.size.width / 2).coerceIn(row.left, row.right - text.size.width)
+    var left = (x - text.size.width / 2).keptIn(row.left, row.right - text.size.width)
     // A name that would touch another moves along, so each stays readable.
     for (r in taken) {
         if (left < r.endInclusive + 6.dp.toPx() && left + text.size.width > r.start - 6.dp.toPx()) {
@@ -296,7 +296,7 @@ private fun ProfilePlot(
                 if (at <= row.top + 1f || at >= row.bottom - 1f) continue
                 drawLine(p.grid, Offset(row.left, at), Offset(row.right, at), 1.dp.toPx())
                 val text = measurer.measure(mark.text, small.copy(color = p.textSecondary))
-                val top = (at - text.size.height / 2).coerceIn(row.top, row.bottom - text.size.height)
+                val top = (at - text.size.height / 2).keptIn(row.top, row.bottom - text.size.height)
                 if (top + text.size.height <= clear - 2.dp.toPx()) {
                     drawText(text, topLeft = Offset(row.left - text.size.width - 6.dp.toPx(), top))
                     clear = top
@@ -352,7 +352,7 @@ private fun ProfilePlot(
                         small.copy(color = p.textSecondary, fontStyle = FontStyle.Italic),
                     )
                     // A name that would touch the one before it moves along.
-                    val left = max(free, (cx - text.size.width / 2).coerceIn(row.left, row.right - text.size.width))
+                    val left = max(free, (cx - text.size.width / 2).keptIn(row.left, row.right - text.size.width))
                     free = left + text.size.width + 10.dp.toPx()
                     val centre = left + text.size.width / 2
                     val under = row.bottom + 3.dp.toPx()

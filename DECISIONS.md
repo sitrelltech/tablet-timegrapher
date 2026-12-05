@@ -1079,3 +1079,17 @@ pass, and so does a failed input. Test:
 10.5, 20.27 and 30 s and a failed input. Before the change the 10.3 s file
 had 21 passes before its end and 21 after.
 
+### 43. A strip or a pane drawn smaller than its words no longer falls over
+
+The strip kept each time label inside its paper with `coerceIn`, which
+throws when the paper is smaller than the label: the app fell over while
+drawing, and, the settings being kept, at every start after, until its
+data (and with it the takes) was cleared. Direction Down on All Panes with
+the Profile pane and the Draw Over switches did it; so would a smaller
+tablet or larger text. The Charts' scales and the sound panes' labels had
+the same clamp in six places. Each now uses `keptIn`, which gives the near
+end where there is no room. The strip leaves out a time label larger than
+its paper, and draws nothing on a paper of no size. Test: `PaperStripTest`.
+On the code before, three of its cases threw ("maximum 19.0 is less than
+minimum 44.0" for Down at 30 dp high).
+

@@ -260,6 +260,8 @@ fun PaperStrip(
         Canvas(Modifier.matchParentSize().graphicsLayer()) {
             // Read here, so the pen passing a second draws this sheet again and nothing else.
             val (g, scales) = laidOut(if (steady) underTo.value else heardS)
+            // A strip given no room for its paper (a pane squeezed small) draws nothing.
+            if (g.plot.width <= 0f || g.plot.height <= 0f) return@Canvas
             val unused = snapshot?.test?.unused.orEmpty().filter { !it.settling }
             if (track) drawTrackAndWash(g, strip, p, measurer, small)
             drawUnused(g, unused, p, measurer, small)
@@ -285,6 +287,7 @@ fun PaperStrip(
         Canvas(Modifier.matchParentSize().graphicsLayer()) {
             // Read here, so a move of the pen draws the trace again and nothing else.
             val (g, scales) = laidOut(if (steady) pen.doubleValue else heardS)
+            if (g.plot.width <= 0f || g.plot.height <= 0f) return@Canvas
             clipRect(g.plot.left, g.plot.top, g.plot.right, g.plot.bottom) {
                 drawBreaks(g, strip, p, track)
                 drawBeats(g, rows, ink, strip.periodS, p, lines)
@@ -296,6 +299,12 @@ fun PaperStrip(
         }
     }
 }
+
+/**
+ * This value kept between [lo] and [hi], or [lo] where there is less room than nothing (a label
+ * larger than the plot it stands by), where `coerceIn` would throw while the screen is drawn.
+ */
+internal fun Float.keptIn(lo: Float, hi: Float): Float = if (hi < lo) lo else coerceIn(lo, hi)
 
 /** A strip with nothing on it, for before a take. */
 private val EmptyStrip = Strip()
@@ -565,14 +574,19 @@ private fun DrawScope.drawGrid(g: Geometry, p: Palette, measurer: TextMeasurer, 
             val (shown, old) = g.time.timeAt(t - page)
             val at = g.at(((t - page) / g.spanS).toFloat(), 0.0)
             val text = measurer.measure(axisTime(shown, step), if (old) fainter else label)
+            // A label longer than the paper it would stand by is left out: there is no room for it.
             if (g.across) {
                 drawLine(p.grid, Offset(at.x, g.plot.top), Offset(at.x, g.plot.bottom), hair)
-                val x = (at.x - text.size.width / 2).coerceIn(g.plot.left, g.plot.right - text.size.width)
-                drawText(text, topLeft = Offset(x, g.plot.bottom + 5.dp.toPx()))
+                if (text.size.width <= g.plot.width) {
+                    val x = (at.x - text.size.width / 2).keptIn(g.plot.left, g.plot.right - text.size.width)
+                    drawText(text, topLeft = Offset(x, g.plot.bottom + 5.dp.toPx()))
+                }
             } else {
                 drawLine(p.grid, Offset(g.plot.left, at.y), Offset(g.plot.right, at.y), hair)
-                val y = (at.y - text.size.height / 2).coerceIn(g.plot.top, g.plot.bottom - text.size.height)
-                drawText(text, topLeft = Offset(4.dp.toPx(), y))
+                if (text.size.height <= g.plot.height) {
+                    val y = (at.y - text.size.height / 2).keptIn(g.plot.top, g.plot.bottom - text.size.height)
+                    drawText(text, topLeft = Offset(4.dp.toPx(), y))
+                }
             }
         }
         t += step
