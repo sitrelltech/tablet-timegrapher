@@ -63,6 +63,12 @@ On this Windows-GNU host the bridge's test programs fail before they start
 core runs fine, so it is the toolchain, not the bridge). The tests are run
 where the code ships instead: `cargo ndk-test` on an Android emulator or
 device. On Linux or macOS, plain `cargo test` in `bridge/` should work.
+*(The review of 2026-12-05 found the crash is this PC's toolchain set-up,
+not the bridge: llvm-dlltool's import libraries crash at load. With the
+toolchain's own `dlltool` and a small `as` that hands its work to the NDK's
+`clang` on the PATH, every bridge test runs here in about three minutes.
+The emulator stays the place for the on-device tests and for what only
+Android does.)*
 
 ### 8. Three inputs, one path
 
@@ -378,7 +384,11 @@ The bridge now does the same:
 - The cards are read again at once, under the lock: one reading.
 
 The change itself now holds the lock for under a millisecond on the
-emulator, at any length.
+emulator, at any length, with the beat rate on Auto. *(The review of
+2026-12-05: with a beat rate set it grows with the take, 1.0 ms at ten
+minutes to 5.4 ms at four hours on a desktop, 20 to 25 times that on the
+tablet, as each reading does (48); and a new lift angle refits every beat
+under the lock.)*
 
 Two things read differently from before. While listening, a trend read
 again stops at the last second the figures had reached, where it used to
@@ -637,10 +647,13 @@ bench, paper kept still, 30 s of beats, the USB microphone:
   paper changes: the pen sleeps until it is at the next beat. It had been
   woken for every frame of the screen, sixty times a second, to draw twelve
   times. A moving paper is still drawn twelve times a second, since each
-  drawing moves the whole trace.
+  drawing moves the whole trace, and about fourteen with the snapshots.
 - **Two sheets.** The grid and its words are one layer and the trace
-  another, so a beat added costs the drawing of the trace alone; on a still
-  paper with no track the grid's sheet goes by the pen's whole seconds.
+  another, so a beat added costs the drawing of the trace alone, on a
+  still paper with no track, where the grid's sheet goes by the pen's whole
+  seconds. *(The review of 2026-12-05: on the moving paper, the default,
+  and on any strip with its track, every step of the pen draws both sheets
+  again, and every snapshot draws both in every set-up.)*
 - **Lines as straight pieces with square ends**, all of one colour in one
   call, not a curved path made into a picture of itself for every beat; the
   dots of one colour in one call too.

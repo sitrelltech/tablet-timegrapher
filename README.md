@@ -35,13 +35,23 @@ here was a day old.
 | `app/` | The Android app: Kotlin and Jetpack Compose. Captures the microphone, draws the snapshot. |
 | `scripts/` | The bridge's tests and the cross-checks against Open Timegrapher's command-line tool. |
 
-The rule the code keeps to: **core decides; the app draws.** Nothing
-outside `timegrapher-core` works out a reading, a window, a threshold or a
-sentence of fact. Two things are the bridge's own: which steady tones in
-a microphone's sound core's notches are given (`bridge/src/tones.rs`), and
-how many of core's breaks in how long are called a microphone that keeps
-cutting out. The first picks frequencies and the second words one line;
-the filtering, the breaks and every reading stay core's.
+The rule the code keeps to: **core decides; the app draws.** Every
+reading, window, rate lock and caveat comes from `timegrapher-core`. A few
+things that are not readings are the app's own, and DECISIONS says which
+and why:
+- which steady tones in a microphone's sound core's notches are given
+  (`bridge/src/tones.rs`, 36 to 38);
+- how many of core's breaks in how long are called a microphone that keeps
+  cutting out (39);
+- where the strip's two rows are set apart (a median of four minutes of
+  core's readings, and a vote on which side's unlock is earlier, in the
+  bridge) and the line drawn through each row (in Kotlin), 34 and 35;
+- the level meter: the input's peak and RMS in dBFS, worked out in the
+  bridge (`sources.rs`);
+- a few sentences of the app's own, about the app (the room left for a
+  take, 53; a take kept that the app could not stop, 45).
+
+The filtering, the breaks and every reading stay core's.
 [DECISIONS.md](DECISIONS.md) says why things are as they are.
 
 ## What you need
@@ -235,7 +245,10 @@ source), replays each through the bridge on the device with its steady
 tones looked for, has the command-line tool read the same file with those
 tones given to `--notch`, and holds the bridge's figures to it.
 
-What the tests hold the readings to:
+What the tests hold the readings to. "How close here" is what one run
+showed; most tests allow more, by the bounds written in each test, and two
+of the bridge's tests check nothing unless recordings are placed first
+(`cli_files.rs`, `tones.rs`'s crosscheck):
 
 | | Against | How close here |
 |---|---|---|
@@ -322,10 +335,22 @@ Microphone.
   been set against another timegrapher's reading of the same watch. Through
   the tablet's own microphone the watch was heard, but not well.
 - **Slow tablets.** On that Fire the analysis is about thirty times slower
-  than on a desktop's emulator. Listening on the plain bench took 122% of
-  one of its eight processor cores, and after the drawing was made cheaper
-  takes 64% (2026-12-04; DECISIONS.md, 35): about a quarter of a core is
-  core's analysis, which this app does not change. A take left listening
+  than on a desktop's emulator. Listening on the plain bench with Keep the
+  Paper Still on took 122% of one of its eight processor cores, and after
+  the drawing was made cheaper 64% (2026-12-04; DECISIONS.md, 35); the
+  moving paper, the default, costs more (the full bench, 104 to 105%, 38).
+  On 2026-12-05, an hour and a half into a take, the debug copy took about
+  80%, all on the tablet's four slow cores (48). About a quarter to a third
+  of a core is core's analysis, which this app does not change. The bench
+  build (47) is to be measured there.
+- **A long take with its beat rate set costs more each hour.** With a
+  calibre picked or a beat rate typed, core checks every beat since its
+  lock in each reading (the review of 2026-12-05 measured 10.9 ms of work
+  per second of sound at ten minutes and 25.0 at four hours on a desktop;
+  on Auto it stays at 10 for ten hours). The app reads once a second where
+  it read three times (48), which cuts that growth, but it is core's to
+  mend. For a long take, leave the beat rate on Auto and type the lift
+  angle rather than picking a calibre. A take left listening
   for 4 h 23 min there showed what a slow tablet does to anything read
   under the session's lock (DECISIONS.md, 30).
 - **A USB microphone can carry the USB connection's own whine.** On that

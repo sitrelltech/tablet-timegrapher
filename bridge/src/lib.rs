@@ -3,19 +3,20 @@
 //! The Android app's bridge to Peter Hudson's timegrapher-core.
 //!
 //! Core decides; this crate and the Kotlin above it only draw. Every
-//! reading, window, threshold, rate lock, caveat and sentence of fact that
-//! reaches the screen is asked of core here. Nothing in this crate works a
-//! figure out for itself: it chooses which of core's figures go where, as
+//! reading, window, rate lock and caveat that reaches the screen is asked
+//! of core here. This crate chooses which of core's figures go where, as
 //! core's own surfaces do (the CLI's `record --live`, the desktop app's
 //! cards), and hands them to Kotlin as JSON.
 //!
-//! Two things are this crate's own. Which steady tones a microphone
-//! carries in ([`tones`]), so that core's notches can be given them
-//! without anyone typing frequencies: the filtering is core's, and a take
-//! read with the tones found reads as the same take with them typed. And
-//! how many of the breaks core finds, in how long, are said to be a
-//! microphone that keeps cutting out ([`session`]): the breaks are
-//! core's, the line about them this crate's. Neither works out a reading.
+//! A few things are this crate's own, none of them a reading (the repo's
+//! DECISIONS.md says why each is). Which steady tones a microphone carries
+//! in ([`tones`]), so core's notches can be given them without anyone
+//! typing frequencies: the filtering is core's, and a take read with the
+//! tones found reads as the same take with them typed. How many of the
+//! breaks core finds, in how long, are said to be a microphone that keeps
+//! cutting out ([`session`]). And where the strip's two rows are set apart
+//! when they are set by the unlock: a median of four minutes of core's
+//! readings, and a vote on which side's unlock is earlier ([`session`]).
 //!
 //! - [`session`]: one listening session, from sound in to a snapshot out.
 //! - [`overlay`]: the readings drawn over the Paper Strip on their own
