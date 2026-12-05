@@ -153,6 +153,8 @@ pub struct Shared {
     queue: Mutex<Option<LiveQueue>>,
     stop: AtomicBool,
     passes: AtomicU64,
+    /// The clock a microphone's blocks are stamped by ([`Shared::push`]).
+    steady: Steady,
     /// Whether the input has ended, as the session last said: for the app's
     /// poll, which no longer fetches a snapshot while the app is off screen.
     ended: AtomicBool,
@@ -192,6 +194,7 @@ impl Shared {
             stop: AtomicBool::new(false),
             passes: AtomicU64::new(0),
             ended: AtomicBool::new(false),
+            steady: Steady::start(),
             worker: Mutex::new(None),
             feeder: Mutex::new(None),
             failed: Mutex::new(None),
@@ -388,12 +391,13 @@ impl Shared {
     }
 
     /// A microphone's block, stamped with the time it arrived, as core's
-    /// own capture stamps one. Never waits: an audio thread mustn't.
+    /// own capture stamps one, by a clock that only goes forward
+    /// ([`Steady`]). Never waits: an audio thread mustn't.
     pub fn push(&self, samples: Vec<f32>) {
         if let Some(q) = lock(&self.queue).as_mut() {
             q.send(Block {
                 samples,
-                at: SystemTime::now(),
+                at: self.steady.now(),
             });
         }
     }
@@ -560,6 +564,29 @@ impl Shared {
         }
         self.passes
             .store(lock(&self.session).passes(), Ordering::Relaxed);
+    }
+}
+
+/// The wall clock as it read when the take began, moved on by the steady
+/// clock since. A microphone's blocks were stamped by the wall clock, which
+/// steps when the tablet sets it from the network: the step read as a break,
+/// "The sound stopped for 600.0 s" with nothing lost, and the take as long
+/// again (DECISIONS 51).
+struct Steady {
+    wall0: SystemTime,
+    at0: Instant,
+}
+
+impl Steady {
+    fn start() -> Steady {
+        Steady {
+            wall0: SystemTime::now(),
+            at0: Instant::now(),
+        }
+    }
+
+    fn now(&self) -> SystemTime {
+        self.wall0 + self.at0.elapsed()
     }
 }
 

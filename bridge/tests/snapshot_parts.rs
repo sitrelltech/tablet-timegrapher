@@ -159,3 +159,30 @@ fn the_strip_is_sent_only_the_marks_it_can_show() {
     assert_eq!(moves.len(), 1, "{moves:?}");
     assert_eq!(moves[0]["code"], "DU");
 }
+
+/// A stretch skipped for a break holds no sound, and the trend takes no
+/// reading in it. Before, the trend read every second of it, under the
+/// lock the listening needs: after ten minutes skipped (what a step of the
+/// tablet's clock once made of nothing), half a second on a desktop for
+/// one block (DECISIONS 51).
+#[test]
+fn the_trend_reads_nothing_in_a_stretch_skipped_for_a_break() {
+    let audio = watch(40.0);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        average_s: 10.0,
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, true).expect("a session starts");
+    let started = std::time::Instant::now();
+    feed(&mut s, &audio, 40.0, &[20.0], 600.0);
+    let took = started.elapsed();
+    let snap = s.snapshot(30.0);
+    let recorded = snap["recorded_s"].as_f64().expect("its length");
+    assert!(recorded > 600.0, "the take's clock runs on across the break: {recorded}");
+    let t: Vec<f64> = snap["trend"]["t_s"].as_array().expect("a trend").iter().filter_map(Value::as_f64).collect();
+    let inside = t.iter().filter(|&&s| s > 21.0 && s < 619.0).count();
+    println!("{} trend points, {inside} inside the stretch skipped; fed in {took:?}", t.len());
+    assert_eq!(inside, 0, "no reading in the ten minutes with no sound");
+    assert!(t.iter().any(|&s| s < 20.0) && t.iter().any(|&s| s > 620.0), "readings either side: {t:?}");
+}

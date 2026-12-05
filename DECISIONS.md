@@ -1336,3 +1336,22 @@ included, and the copy made under the lock grows with the take (a
 take of hours copies all its beats). A running Positions Test still reads
 its position under the lock each half second, from a log of the whole
 test, which is minutes long.
+
+### 51. A step of the tablet's clock is no break
+
+The bridge stamped each block from the microphone with the wall clock, as
+core's own capture does on a desktop. A tablet's wall clock steps when it is
+set from the network (9). The review stamped blocks with a ten-minute step
+and nothing lost: the take said "The sound stopped for 600.0 s", grew ten
+minutes longer, and the trend then took a reading at each second of the ten
+minutes under the session's lock, half a second on a desktop for one block.
+
+Blocks are now stamped by the wall clock as it read when the take began,
+moved on by the steady clock since (`Steady` in `sources.rs`), so the clock
+being set makes no break. A real break still is one, and the trend no
+longer takes a reading at each second of a stretch skipped for a break,
+where there is no sound to read: it goes on from the stretch's end. Test:
+`snapshot_parts::the_trend_reads_nothing_in_a_stretch_skipped_for_a_break`,
+a block arriving ten minutes late, as the step made one. With the stretch
+not skipped, the trend held 7 readings inside it; with the take read once
+a second (48) it was no longer the 600 the review measured.

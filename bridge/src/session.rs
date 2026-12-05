@@ -520,6 +520,8 @@ pub struct Session {
     trend_newest: Option<TrendPoint>,
     spark: VecDeque<TrendPoint>,
     next_second: f64,
+    /// Stretches of the take's clock skipped for a break, no sound in them: (from, to), s.
+    skipped: Vec<(f64, f64)>,
     /// Counts each change to what the trend's readings rest on: Average
     /// Over, the beat rate, the lift angle, the calibre and the input's
     /// clock. A [`TrendJob`] watches it, so a read made stale stops.
@@ -804,6 +806,7 @@ impl Session {
             trend_newest: None,
             spark: VecDeque::new(),
             next_second: 1.0,
+            skipped: Vec::new(),
             trend_rev: Arc::new(AtomicU64::new(0)),
             trend_read: 0,
             last: None,
@@ -1075,7 +1078,12 @@ impl Session {
                 // The input stalled, glitched or its queue filled: a
                 // break, the time lost left out.
                 let gap = lost.lost_s();
+                let from = self.live.duration_s();
                 self.live.skip(gap);
+                // No sound there: the trend reads nothing in it ([`Session::after_pass`]).
+                if gap > 0.0 {
+                    self.skipped.push((from, from + gap));
+                }
                 if matches!(lost, Live::Break(_)) {
                     // The sound stopped and has come back.
                     let at = self.live.duration_s();
@@ -1152,8 +1160,19 @@ impl Session {
         // the newest of them: one reading a second, where there were three
         // (the newest every pass besides), and each costs more as a take
         // with its beat rate set grows (DECISIONS 48).
+        // Stretches left behind need no more looking at.
+        let from = self.next_second;
+        self.skipped.retain(|&(_, end)| end > from);
         while self.next_second <= self.live.settled_s().floor() {
             let second = self.next_second;
+            // A stretch skipped for a break holds no sound: no reading is
+            // taken at each of its seconds, where one taken under the lock at
+            // each second of ten minutes skipped held the listening up for
+            // half a second on a desktop (DECISIONS 51).
+            if let Some(&(_, end)) = self.skipped.iter().find(|&&(from, end)| from < second && second < end) {
+                self.next_second = end.ceil().max(second + 1.0);
+                continue;
+            }
             let at = self.live.reading_at(second, self.average_s);
             // The figures are read as a file a little behind the sound:
             // until they reach this second, it waits for a later pass.
