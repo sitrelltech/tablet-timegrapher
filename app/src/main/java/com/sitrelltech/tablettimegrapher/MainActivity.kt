@@ -2,6 +2,8 @@
 
 package com.sitrelltech.tablettimegrapher
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import android.Manifest
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -37,6 +39,16 @@ class MainActivity : ComponentActivity() {
         // Before anything is composed: Compose settles how it keeps its layers with the first one.
         Android9Layers.allow()
         super.onCreate(savedInstanceState)
+        // Off screen the take goes on, and nothing is fetched to be drawn.
+        lifecycle.addObserver(
+            LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> vm.engine.setVisible(true)
+                    Lifecycle.Event.ON_STOP -> vm.engine.setVisible(false)
+                    else -> {}
+                }
+            },
+        )
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
             val phase by vm.engine.phase.collectAsStateWithLifecycle()

@@ -60,7 +60,7 @@ object Native {
 
     /** Passes run, seconds taken in, peak dBFS, RMS dBFS, clipped fraction. */
     @JvmStatic external fun meter(handle: Long): DoubleArray
-    @JvmStatic external fun snapshot(handle: Long, stripSeconds: Double, rowsAtUnlock: Boolean): String
+    @JvmStatic external fun snapshot(handle: Long, stripSeconds: Double, rowsAtUnlock: Boolean, wants: Int): String
     @JvmStatic external fun readingOver(handle: Long, endSeconds: Double, measureSeconds: Double): String
 
     /** The Tick Tock Profile: each side's typical sound and the marks core read on it. */

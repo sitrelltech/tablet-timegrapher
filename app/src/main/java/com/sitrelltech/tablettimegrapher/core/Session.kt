@@ -36,6 +36,7 @@ class Session private constructor(handle: Long) : AutoCloseable {
             peakDbfs = m[2],
             rmsDbfs = m[3],
             clippedFraction = m[4],
+            ended = m.getOrNull(5) == 1.0,
         )
     }
 
@@ -43,8 +44,8 @@ class Session private constructor(handle: Long) : AutoCloseable {
      * Everything the screen draws. With [rowsAtUnlock] the strip's two rows of dots are set where each
      * side's unlock came, so they stand the unlock's beat error apart; without, each dot is at its beat.
      */
-    fun snapshot(stripSeconds: Double, rowsAtUnlock: Boolean = false): Snapshot? = use { h ->
-        BridgeJson.decodeFromString(Snapshot.serializer(), Native.snapshot(h, stripSeconds, rowsAtUnlock))
+    fun snapshot(stripSeconds: Double, rowsAtUnlock: Boolean = false, wants: Int = SnapshotParts.ALL): Snapshot? = use { h ->
+        BridgeJson.decodeFromString(Snapshot.serializer(), Native.snapshot(h, stripSeconds, rowsAtUnlock, wants))
     }
 
     fun readingOver(endSeconds: Double, measureSeconds: Double): ReadingOver? = use { h ->

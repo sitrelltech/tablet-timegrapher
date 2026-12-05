@@ -324,6 +324,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_snapsh
     handle: jlong,
     strip_s: jdouble,
     rows_at_unlock: jni::sys::jboolean,
+    wants: jni::sys::jint,
 ) -> jstring {
     doc(&mut env, |_| {
         let s = unsafe { session(handle) }?;
@@ -335,7 +336,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_snapsh
         } else {
             Rows::AtTheBeat
         };
-        let mut snap = lock(&s.session).snapshot_rows(strip_s, rows);
+        let mut snap = lock(&s.session).snapshot_for(strip_s, rows, crate::session::Wants::from_bits(wants as u32));
         if let Some(o) = snap.as_object_mut() {
             o.insert(
                 "source".into(),

@@ -192,7 +192,9 @@ class BridgeTest {
             assertEquals(false, snap.test?.running)
             assertEquals(true, snap.test?.whole)
             assertEquals(6, snap.test?.measured?.size)
-            assertEquals(listOf("DU", "DD", "CD", "CL", "CU", "CR"), snap.strip.moves.map { it.code })
+            // A strip is sent the changes of position it can show; one as long as the take, all six.
+            val whole = s.snapshot(1.0e9)!!
+            assertEquals(listOf("DU", "DD", "CD", "CL", "CU", "CR"), whole.strip.moves.map { it.code })
             val doc = s.positions()!!
             assertNull("no step panel once it has ended", doc.banner)
             assertEquals(6, doc.read)

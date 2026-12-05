@@ -225,8 +225,10 @@ fn a_positions_test_reads_each_position_as_core_reads_the_take() {
     assert_eq!(settles, 6, "{unused:?}");
     assert!(waits >= 5, "{unused:?}");
 
-    // The take's own marks follow the test: six stretches in its order.
-    let moves = snap["strip"]["moves"].as_array().expect("moves");
+    // The take's own marks follow the test: six stretches in its order. A
+    // strip is sent the marks it can show; one as long as the take, all.
+    let whole = s.snapshot(1.0e9);
+    let moves = whole["strip"]["moves"].as_array().expect("moves");
     let codes: Vec<&str> = moves.iter().map(|m| text(&m["code"])).collect();
     assert_eq!(codes, ["DU", "DD", "CD", "CL", "CU", "CR"]);
 

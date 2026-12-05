@@ -66,11 +66,52 @@ const ROWS_OVER_S: f64 = 240.0;
 /// How much of what the readings have said of which side's unlock is the
 /// earlier is kept at each new reading ([`Session::note_sides`]): about a
 /// minute's worth, so a few readings that say the other do not turn the
-/// rows round.
-const SIDES_KEEP: f64 = 0.99;
+/// rows round. One reading a second (`after_pass`); it was 0.99 at two a
+/// second, and is kept as much per second as then.
+const SIDES_KEEP: f64 = 0.99 * 0.99;
 /// The most one reading counts for in that, ms of its unlock's lead: a
 /// reading far out says no more than a sure one.
 const SIDES_MOST_MS: f64 = 2.0;
+
+/// The parts of a snapshot the screen draws now ([`Session::snapshot_for`]);
+/// the others are left out of it. The take's trend alone was four fifths of
+/// every snapshot from ten minutes on, sent and read twice a second to a
+/// screen with no chart (DECISIONS 48).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wants {
+    /// The take's trend, for the Charts.
+    pub trend: bool,
+    /// The last minute's readings, for the line under each reading.
+    pub spark: bool,
+    /// The reading as core writes it, for the rate line over the strip.
+    pub reading: bool,
+    /// Which readings are drawn over the strip, in [`crate::overlay::KINDS`]'s
+    /// order: rate, amplitude, and the beat error by its unlock and its drop.
+    pub overlays: [bool; 4],
+}
+
+impl Wants {
+    /// Every part, as the bridge's own tests and a reader of the whole take ask.
+    pub const ALL: Wants = Wants {
+        trend: true,
+        spark: true,
+        reading: true,
+        overlays: [true; 4],
+    };
+
+    /// From the bits the app sends: 1 the trend, 2 the last minute's, 4 the
+    /// reading, 8 the rate over the strip, 16 the amplitude, 32 the beat
+    /// error.
+    pub fn from_bits(bits: u32) -> Wants {
+        let on = |b: u32| bits & b != 0;
+        Wants {
+            trend: on(1),
+            spark: on(2),
+            reading: on(4),
+            overlays: [on(8), on(16), on(32), on(32)],
+        }
+    }
+}
 
 /// What the app asks of a session when it starts one.
 #[derive(Debug, Clone, Deserialize)]
@@ -1069,19 +1110,25 @@ impl Session {
             }
             None => {}
         }
-        let r = self.live.reading(self.average_s);
         // The trend: the reading at each whole second the figures have
         // reached, as the desktop app keeps its own, so its points are a
-        // second apart however the figures trail the sound.
-        let reached = r.time_s.floor();
-        while self.next_second <= reached {
+        // second apart however the figures trail the sound. The cards show
+        // the newest of them: one reading a second, where there were three
+        // (the newest every pass besides), and each costs more as a take
+        // with its beat rate set grows (DECISIONS 48).
+        while self.next_second <= self.live.settled_s().floor() {
             let second = self.next_second;
             let at = self.live.reading_at(second, self.average_s);
+            // The figures are read as a file a little behind the sound:
+            // until they reach this second, it waits for a later pass.
+            if at.time_s < second - 1e-6 {
+                break;
+            }
             self.keep(second, &at);
             self.next_second += 1.0;
+            self.last = Some(at);
+            self.note_sides();
         }
-        self.last = Some(r);
-        self.note_sides();
     }
 
     /// Put the rates on the correction known for this input, as core's
@@ -1787,6 +1834,13 @@ impl Session {
     /// Everything the screen draws, as one document, with the strip's
     /// rows set as `rows` says.
     pub fn snapshot_rows(&self, strip_s: f64, rows: Rows) -> Value {
+        self.snapshot_for(strip_s, rows, Wants::ALL)
+    }
+
+    /// What the screen draws now, as one document: the strip's rows set as
+    /// `rows` says, and of the parts drawn only by a pane or a switch, those
+    /// `wants` names.
+    pub fn snapshot_for(&self, strip_s: f64, rows: Rows, wants: Wants) -> Value {
         let t = self.live.duration_s();
         let running = self.state == State::Listening;
         let settling = if running { self.settle_left(t) } else { None };
@@ -1841,15 +1895,22 @@ impl Session {
 
         // The reading as core writes it, with the beat rate heard beside
         // its rate, as `record --live` gives it.
-        let reading_doc = r.map(|r| {
+        let reading_doc = r.filter(|_| wants.reading).map(|r| {
             let mut doc = json!(r);
             if let Some(m) = r.measured() {
                 m.write_into(&mut doc);
             }
             doc
         });
+        // What the strip can show: its span, and on a paper kept still the
+        // page before, faded. Breaks, moves and settles before it are not
+        // sent, but for the position the strip begins in (DECISIONS 48).
+        let shown_from = t - 2.0 * span;
+        let breaks: Vec<f64> = self.live.breaks().iter().copied().filter(|&b| b >= shown_from).collect();
+        let first_move = self.moves.iter().rposition(|(at, _)| *at <= shown_from).unwrap_or(0);
+        let settles: Vec<(f64, f64)> = self.settles.iter().copied().filter(|s| s.1 >= shown_from).collect();
 
-        json!({
+        let mut doc = json!({
             "schema": "tablet-timegrapher.snapshot/1",
             "state": if running { "listening" } else { "stopped" },
             "ended": self.ended,
@@ -1889,14 +1950,16 @@ impl Session {
                     Rows::AtTheUnlock => "unlock",
                 },
                 "beats": strip,
-                "breaks": self.live.breaks(),
-                "moves": self.moves.iter().map(|(at, p)| json!({
+                "breaks": breaks,
+                "moves": self.moves[first_move.min(self.moves.len())..].iter().map(|(at, p)| json!({
                     "at_s": at, "code": p.common(), "label": p.display_label(),
                 })).collect::<Vec<_>>(),
-                "settles": self.settles,
-                "overlays": self.overlays(t.max(span) - span, t.max(span)),
+                "settles": settles,
+                "overlays": self.overlays(t.max(span) - span, t.max(span), &wants.overlays),
             },
-            "trend": {
+        });
+        if wants.trend {
+            doc["trend"] = json!({
                 "t_s": points.iter().map(|p| p.t).collect::<Vec<_>>(),
                 "rate": col(|p| p.rate),
                 "amplitude": col(|p| p.amplitude),
@@ -1907,22 +1970,28 @@ impl Session {
                 // Read before the latest change to what it rests on, and
                 // being read again.
                 "behind": self.trend_behind(),
-            },
-            "spark": {
+            });
+        }
+        if wants.spark {
+            doc["spark"] = json!({
                 "span_s": SPARK_S,
                 "t_s": self.spark.iter().map(|p| p.t).collect::<Vec<_>>(),
                 "rate": spark(|p| p.rate),
                 "amplitude": spark(|p| p.amplitude),
                 "beat_error": spark(|p| p.beat_error),
-            },
-        })
+            });
+        }
+        doc
     }
 
     /// The readings drawn over the strip from `from_s` to `to_s`, each on
     /// its own scale: the trend's readings, at each whole second over the
     /// last minute and as the trend keeps them before that. As the
     /// desktop app's `strip_overlays_drawn`.
-    fn overlays(&self, from_s: f64, to_s: f64) -> Vec<Value> {
+    fn overlays(&self, from_s: f64, to_s: f64, wanted: &[bool; 4]) -> Vec<Value> {
+        if !wanted.iter().any(|&w| w) {
+            return Vec::new();
+        }
         let recent_from = self.spark.front().map_or(f64::INFINITY, |p| p.t);
         let points: Vec<&TrendPoint> = self
             .trend
@@ -1961,7 +2030,9 @@ impl Session {
             .iter()
             .zip(&series)
             .zip(&self.overlay_scales)
-            .filter_map(|((kind, points), held)| {
+            .zip(wanted)
+            .filter(|(_, &on)| on)
+            .filter_map(|(((kind, points), held), _)| {
                 crate::overlay::doc(kind, points, from_s, to_s, held)
             })
             .collect()

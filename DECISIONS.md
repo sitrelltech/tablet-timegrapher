@@ -1219,9 +1219,67 @@ installs over a debug copy and keeps the takes. `cmd package compile -m speed
 -f` once after an install compiles it ahead of time. The Rust is built
 optimised in every build, so the bridge is the same in both. Lint's check
 before a non-debuggable build fails inside lint on this project's Gradle
-scripts (lint 9.2.1), so it is off (`checkReleaseBuilds = false`). The bench
+scripts (lint 9.2.1), so it is off (`checkReleaseBuilds = false`), for the
+release build type as well as the bench one; it is to be turned back on
+once lint is mended. The bench
 APK is 21.5 MB, the debug one 28.9 MB. On the emulator it listened, drew and
 kept a take with nothing missing. `run-as` does not work on a copy that is
 not debuggable, so the app's own settings and tones file can no longer be
 read over adb. What it saves on the tablet is to be measured there,
 the same way as before (the screen, settings and take as near as can be).
+
+### 48. What crosses from the bridge: only what is drawn, a reading a second
+
+The review of 2026-12-05 measured what each snapshot carried and cost. On
+the tablet that evening, with the debug build, the snapshot's hand-over to
+the screen took about 12% of a core, its garbage about 5%, and the drawing
+of a new snapshot 25 to 45 ms of the main thread twice a second.
+
+**Only what is drawn is sent.** A snapshot carried the take's whole trend
+(for the Charts), the last minute's readings (for the line under each
+card), the readings drawn over the strip, and the reading as core writes
+it (for the rate line), whatever the screen showed. At ten minutes the
+trend alone was 63.6 KB of a 75.6 KB snapshot. Each is now sent only while
+something on the screen draws it: the trend while the Charts show, the
+last minute while Trend Under Each Reading is on, each reading over the
+strip while its switch is on and the strip shows, the reading while the
+rate line is on and the strip shows. The engine already asked for the
+profile, the Scope and the positions table this way. On the plain bench
+none of them is drawn: a snapshot of 90 s of the demo watch is 5.5 KB in
+place of 22.3 KB, and it does not grow with the take
+(`snapshot_parts::the_parts_no_pane_draws_are_left_out`). The bridge's own
+readers, its tests among them, still get every part.
+
+**A reading a second.** Each half second of sound the session took core's
+newest reading for the cards, and the reading at each whole second for the
+trend: three readings a second. With a beat rate set, core checks every
+beat since its lock in each (the review's B3, core's to fix), so each costs
+more as the take grows. The cards now show the newest of the trend's
+readings, the one at the newest whole second the figures have reached: one
+reading a second. Timed on this PC with the bridge's own code fed an hour
+of the demo watch at 21,600 with its beat rate set (the review's harness):
+the session's work per second of sound went from 10.3 ms at ten minutes
+and 12.7 ms at an hour (11.3 to 14.5 from twenty minutes on) to 8.7 and
+9.2, the hour from 47 s to 37 s, and its growth over the hour from about
+2.5 ms to 0.5 ms. The cards change once a second, not twice. How
+much of what the readings say about which side's unlock is earlier is kept
+at each one is now 0.99² where it was 0.99, so it still holds about a
+minute's worth (`SIDES_KEEP`). Test: `snapshot_parts::the_cards_are_read_once_a_second`;
+before the change the cards' reading was not at a whole second.
+
+**The strip is sent only the marks it can show.** Every break, change of
+position and settle of the whole take went into every snapshot, and the
+strip looked through all of them in every frame. They are now cut to what
+the strip can show (its span, and the page before on a paper kept still),
+with the position the strip begins in. The strip works out its break marks
+once for each snapshot, not in every frame. Test:
+`snapshot_parts::the_strip_is_sent_only_the_marks_it_can_show`.
+
+**Off screen, nothing is fetched to be drawn.** The level the Signal pane
+and Settings draw was collected at the top of the bench, so its 12.5
+changes a second woke the whole bench; it is now collected only where it
+is drawn. While the app is not on screen the engine polls once a second.
+It fetches no snapshot, profile or table then, and still stops a take at
+its end (the bridge now says the input ended beside its count of passes)
+or at its timed length. Back on screen, everything is fetched again. Test:
+`EngineTest`.

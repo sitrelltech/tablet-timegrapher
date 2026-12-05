@@ -237,6 +237,7 @@ fun PaperStrip(
         derivedStateOf { if (still && !track) floor(pen.doubleValue) else pen.doubleValue }
     }
     val strip = snapshot?.strip ?: EmptyStrip
+    val marks = remember(strip, track) { breakMarks(strip, track) }
     // The paper and where things go on it, for the moment it is drawn up to.
     fun DrawScope.laidOut(drawnTo: Double): Pair<Geometry, List<OverlayScale>> {
         // Each overlay's axis takes a column right of the strip lying across, or a row above it upright.
@@ -289,7 +290,7 @@ fun PaperStrip(
             val (g, scales) = laidOut(if (steady) pen.doubleValue else heardS)
             if (g.plot.width <= 0f || g.plot.height <= 0f) return@Canvas
             clipRect(g.plot.left, g.plot.top, g.plot.right, g.plot.bottom) {
-                drawBreaks(g, strip, p, track)
+                drawBreaks(g, marks, p)
                 drawBeats(g, rows, ink, strip.periodS, p, lines)
                 // Over the beats, as the desktop's strip draws them: the overlays, then the rate line.
                 for (s in scales) drawOverlayLine(g, s)
@@ -596,13 +597,20 @@ private fun DrawScope.drawGrid(g: Geometry, p: Palette, measurer: TextMeasurer, 
     drawLine(p.axis, g.plot.bottomLeft, g.plot.bottomRight, hair)
 }
 
-private fun DrawScope.drawBreaks(g: Geometry, strip: Strip, p: Palette, track: Boolean) {
-    // With no position track, a change of position is marked here too, as a break is.
-    val marks = if (track) strip.breaks else (strip.breaks + strip.moves.map { it.atS }).distinct()
+/**
+ * Where the strip marks a break: each break, and with no position track each change of position
+ * too, as a break is; with the track, none it marks already. Worked out once for each snapshot.
+ */
+private fun breakMarks(strip: Strip, track: Boolean): DoubleArray {
+    if (!track) return (strip.breaks + strip.moves.map { it.atS }).distinct().toDoubleArray()
+    return strip.breaks.filterNot { b ->
+        strip.moves.any { abs(it.atS - b) < 1e-6 } || strip.settles.any { it.size >= 2 && abs(it[1] - b) < 1e-6 }
+    }.toDoubleArray()
+}
+
+private fun DrawScope.drawBreaks(g: Geometry, marks: DoubleArray, p: Palette) {
     for (b in marks) {
         if (b <= g.time.oldest || b >= g.time.newest) continue
-        // A break the position track already marks is not drawn twice.
-        if (track && (strip.moves.any { abs(it.atS - b) < 1e-6 } || strip.settles.any { it.size >= 2 && abs(it[1] - b) < 1e-6 })) continue
         val r = g.span(b, b, g.plot)
         if (g.across) {
             drawLine(p.axis, Offset(r.left, g.plot.top), Offset(r.left, g.plot.bottom), 1.dp.toPx())

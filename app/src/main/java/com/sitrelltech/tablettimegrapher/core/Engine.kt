@@ -42,11 +42,13 @@ sealed interface Input {
 class Engine {
     /**
      * Where the engine's work runs. Anything thrown in it is said on the status line rather than
-     * left to end the app.
+     * left to end the app, and a take still listening is stopped and kept as asked: with its poll
+     * gone, the bench would show figures that no longer move while the microphone went on.
      */
     private val work = CoroutineScope(
         SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e ->
             _problem.value = e.message ?: "Something went wrong: ${e.javaClass.simpleName}."
+            if (_phase.value == Phase.Listening) stop()
         },
     )
     private val gate = Mutex()
@@ -93,6 +95,10 @@ class Engine {
     @Volatile private var scopeSpan = "20"
     @Volatile private var scopeRing = 8
     @Volatile private var wantPositions = false
+    @Volatile private var wants = SnapshotParts.ALL
+
+    /** Whether the app is on screen: off it, nothing is fetched to be drawn. */
+    @Volatile private var visible = true
 
     /** Whether this engine has a microphone's take open: listening to it, or finishing its files. */
     @Volatile private var recording = false
@@ -110,6 +116,25 @@ class Engine {
 
     /** Told the folder a microphone's take is written into, as soon as it is made. */
     @Volatile var onRecording: ((String) -> Unit)? = null
+
+    /**
+     * Say whether the app is on screen. Off it, the take goes on, its end and a timed stop are still
+     * watched for, and nothing is fetched to be drawn; back on it, everything is fetched again.
+     */
+    fun setVisible(on: Boolean) {
+        if (on != visible) {
+            visible = on
+            if (on) dirty = true
+        }
+    }
+
+    /** Say which of the snapshot's parts drawn by a pane or a switch are on show ([SnapshotParts]). */
+    fun showParts(bits: Int) {
+        if (bits != wants) {
+            wants = bits
+            dirty = true
+        }
+    }
 
     /** Say whether the Positions Test pane is on show. */
     fun showPositions(on: Boolean) {
@@ -198,7 +223,7 @@ class Engine {
                     open.incrementAndGet()
                     // The take's folder is made as the session starts: said now, so whether it is to
                     // be kept can be written beside it before anything can stop the app.
-                    s.snapshot(stripSeconds, rowsAtUnlock)?.status?.takeDir?.let { dir ->
+                    s.snapshot(stripSeconds, rowsAtUnlock, wants)?.status?.takeDir?.let { dir ->
                         takeFolder = dir
                         onRecording?.invoke(dir)
                     }
@@ -253,14 +278,16 @@ class Engine {
                 val s = session ?: break
                 val m = s.meter() ?: break
                 _meter.value = m
-                if (m.passes != seen || dirty) {
+                // Off screen: no snapshot, but a file's or a timed demo's end still stops the take.
+                if (!visible && m.ended && _phase.value == Phase.Listening) stop()
+                if (visible && (m.passes != seen || dirty)) {
                     seen = m.passes
                     dirty = false
                     try {
                         // The Scope draws the profile's marks, so it asks for both.
                         if (wantProfiles || wantScope) _profiles.value = s.profiles(profileDecibels && wantProfiles)
                         if (wantScope) _scope.value = s.scope(scopeSpan, scopeRing)
-                        s.snapshot(stripSeconds, rowsAtUnlock)?.let { snap ->
+                        s.snapshot(stripSeconds, rowsAtUnlock, wants)?.let { snap ->
                             // A take's own table is read only while its pane shows; a test's as it runs.
                             if (wantPositions || snap.test != null) _positions.value = s.positions()
                             _snapshot.value = snap
@@ -282,7 +309,13 @@ class Engine {
                 if (lengthS > 0 && _phase.value == Phase.Listening && m.seconds >= lengthS) {
                     stop()
                 }
-                delay(if (_phase.value == Phase.Listening) 80 else 250)
+                delay(
+                    when {
+                        !visible -> 1_000
+                        _phase.value == Phase.Listening -> 80
+                        else -> 250
+                    },
+                )
             }
         }
     }
@@ -311,13 +344,15 @@ class Engine {
             }
             // The take as it stands once stopped, then kept or let go as asked.
             val last = try {
-                session?.snapshot(stripSeconds, rowsAtUnlock)
+                session?.snapshot(stripSeconds, rowsAtUnlock, wants)
             } catch (_: IllegalStateException) {
                 null
             } catch (_: IllegalArgumentException) {
                 null
             }
             last?.let { _snapshot.value = it }
+            // An input that failed says why, whether or not the screen saw it end.
+            last?.error?.let { if (last.ended) _problem.value = it }
             try {
                 afterStop?.invoke(last)
             } catch (e: Exception) {

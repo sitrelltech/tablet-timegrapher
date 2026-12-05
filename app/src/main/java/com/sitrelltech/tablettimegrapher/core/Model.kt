@@ -467,6 +467,28 @@ data class PositionsDoc(
 @Serializable
 data class TakeFile(val name: String, val bytes: Long = 0)
 
+/**
+ * The parts of a snapshot drawn only by a pane or a switch, as bits for the bridge (its `Wants`):
+ * each is sent only while something on the screen draws it. The take's trend alone was four fifths
+ * of every snapshot from ten minutes on, to a screen with no chart (DECISIONS 48).
+ */
+object SnapshotParts {
+    /** The take's trend, for the Charts. */
+    const val TREND = 1
+
+    /** The last minute's readings, for the line under each reading. */
+    const val SPARK = 2
+
+    /** The reading as core writes it, for the rate line over the strip. */
+    const val READING = 4
+    const val OVERLAY_RATE = 8
+    const val OVERLAY_AMPLITUDE = 16
+    const val OVERLAY_BEAT_ERROR = 32
+
+    /** Every part, as a reader that draws everything asks. */
+    const val ALL = TREND or SPARK or READING or OVERLAY_RATE or OVERLAY_AMPLITUDE or OVERLAY_BEAT_ERROR
+}
+
 /** A kept take as its session.json records it (bridge/src/catalog.rs, `read_take`). */
 @Serializable
 data class TakeDoc(
@@ -821,6 +843,8 @@ data class Meter(
     val peakDbfs: Double = Double.NEGATIVE_INFINITY,
     val rmsDbfs: Double = Double.NEGATIVE_INFINITY,
     val clippedFraction: Double = 0.0,
+    /** The input has ended: a file or a timed demo at its end, or a failed input. */
+    val ended: Boolean = false,
 )
 
 fun calibreSearch(query: String, limit: Int = 60): CalibreHits =

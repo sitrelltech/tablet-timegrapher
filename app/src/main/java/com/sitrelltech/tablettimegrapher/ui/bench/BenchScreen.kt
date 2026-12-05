@@ -32,6 +32,7 @@ import com.sitrelltech.tablettimegrapher.core.Checked
 import com.sitrelltech.tablettimegrapher.core.Native
 import com.sitrelltech.tablettimegrapher.core.Phase
 import com.sitrelltech.tablettimegrapher.core.Snapshot
+import com.sitrelltech.tablettimegrapher.core.SnapshotParts
 import com.sitrelltech.tablettimegrapher.core.calibreDetail
 import com.sitrelltech.tablettimegrapher.core.checkBph
 import com.sitrelltech.tablettimegrapher.core.checkLift
@@ -88,7 +89,6 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val snapshot by vm.engine.snapshot.collectAsStateWithLifecycle()
     val phase by vm.engine.phase.collectAsStateWithLifecycle()
-    val meter by vm.engine.meter.collectAsStateWithLifecycle()
     val problem by vm.engine.problem.collectAsStateWithLifecycle()
     val opened by vm.engine.opened.collectAsStateWithLifecycle()
     val kept by vm.kept.collectAsStateWithLifecycle()
@@ -101,6 +101,15 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
     var over by remember { mutableStateOf<Over?>(null) }
     val plain = settings.plainBench
     LaunchedEffect(settings.pane, plain) { vm.engine.showPositions(!plain && settings.pane == Pane.PositionsTest) }
+    // Of the snapshot's parts drawn only by a pane or a switch, those on show now are asked for.
+    val stripShown = plain || settings.pane == Pane.PaperStrip
+    val parts = (if (!plain && settings.pane == Pane.Charts) SnapshotParts.TREND else 0) or
+        (if (settings.readingTrends) SnapshotParts.SPARK else 0) or
+        (if (stripShown && settings.rateLine) SnapshotParts.READING else 0) or
+        (if (stripShown && settings.overlayRate) SnapshotParts.OVERLAY_RATE else 0) or
+        (if (stripShown && settings.overlayAmplitude) SnapshotParts.OVERLAY_AMPLITUDE else 0) or
+        (if (stripShown && settings.overlayBeatError) SnapshotParts.OVERLAY_BEAT_ERROR else 0)
+    LaunchedEffect(parts) { vm.engine.showParts(parts) }
     // Stop asks first while a Positions Test runs: what it keeps is said in core's words.
     val test = snapshot?.test?.takeIf { it.running && phase == Phase.Listening }
     val onToggle = {
@@ -163,7 +172,7 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
                 openingOf = opening?.lengthText,
             )
             Card(Modifier.fillMaxWidth().weight(if (lower == Lower.None) 1f else 1.15f), padding = 0.dp) {
-                PaneBody(vm, settings, snapshot, phase, meter, opened, positions, onStartTest = { onListen(true) })
+                PaneBody(vm, settings, snapshot, phase, opened, positions, onStartTest = { onListen(true) })
             }
             if (lower != Lower.None) {
                 Card(Modifier.fillMaxWidth().weight(1f), padding = 0.dp) {

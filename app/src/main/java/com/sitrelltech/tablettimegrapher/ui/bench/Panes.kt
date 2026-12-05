@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -30,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import com.sitrelltech.tablettimegrapher.BenchViewModel
 import com.sitrelltech.tablettimegrapher.audio.Inputs
 import com.sitrelltech.tablettimegrapher.audio.MicCapture
-import com.sitrelltech.tablettimegrapher.core.Meter
 import com.sitrelltech.tablettimegrapher.core.Native
 import com.sitrelltech.tablettimegrapher.core.Phase
 import com.sitrelltech.tablettimegrapher.core.PositionsDoc
@@ -71,7 +71,6 @@ fun PaneBody(
     settings: AppSettings,
     snapshot: Snapshot?,
     phase: Phase,
-    meter: Meter,
     opened: MicCapture.Opened?,
     positions: PositionsDoc?,
     onStartTest: () -> Unit,
@@ -83,7 +82,7 @@ fun PaneBody(
                 Strip(vm, settings, snapshot)
             }
             Pane.Charts -> ChartsPane(vm, settings, snapshot)
-            Pane.Signal -> SignalPane(settings, snapshot, phase, meter, opened)
+            Pane.Signal -> SignalPane(vm, settings, snapshot, phase, opened)
             Pane.PositionsTest -> PositionsPane(vm, snapshot, phase, positions, onStartTest)
             Pane.Takes -> TakesPane(vm, settings, phase)
         }
@@ -259,12 +258,14 @@ internal fun LevelMeter(peakDbfs: Double, modifier: Modifier = Modifier) {
 /** What the microphone is giving: its level, core's signal figure, and what was opened. */
 @Composable
 private fun SignalPane(
+    vm: BenchViewModel,
     settings: AppSettings,
     snapshot: Snapshot?,
     phase: Phase,
-    meter: Meter,
     opened: MicCapture.Opened?,
 ) {
+    // The level, ten times a second and more: collected here, where it is drawn, and nowhere else.
+    val meter by vm.engine.meter.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
         PaneTitle(Pane.Signal.title)
         Row(

@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What a snapshot carries. The app asks for a snapshot twice a second,
+//! and it carried every part whether the screen drew it or not: the take's
+//! trend, four fifths of it from ten minutes on, went to a screen with no
+//! chart. The parts drawn only by a pane or a switch are now sent when
+//! asked for ([`Wants`]), the cards read once a second, and the strip is
+//! sent only the marks it can show (DECISIONS 48).
+
+use std::time::{Duration, SystemTime};
+
+use serde_json::Value;
+use tgbridge::session::{Config, Rows, Session, Wants};
+use timegrapher_core as tg;
+
+use tg::capture::{Block, Event};
+use tg::synth::SynthConfig;
+
+fn watch(seconds: f64) -> tg::Audio {
+    let cfg = SynthConfig {
+        duration_s: seconds,
+        bph: 21_600,
+        rate_s_per_day: 5.0,
+        beat_error_ms: 0.4,
+        ..Default::default()
+    };
+    tg::synth::generate(&cfg, |_| 270.0, |_| 0.0)
+}
+
+/// Feed `audio` up to `to_s`, a tenth of a second at a time, each block
+/// stamped as a microphone's would be: `gap_s` later for each of `stops`
+/// it has passed, so each stop is a break.
+fn feed(s: &mut Session, audio: &tg::Audio, to_s: f64, stops: &[f64], gap_s: f64) {
+    let rate = f64::from(audio.sample_rate);
+    let frames = (audio.sample_rate / 10) as usize;
+    let base = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+    let to = ((to_s * rate) as usize).min(audio.samples.len());
+    let mut fed = 0;
+    while fed < to {
+        let end = (fed + frames).min(to);
+        let end_s = end as f64 / rate;
+        let late = gap_s * stops.iter().filter(|&&at| end_s > at).count() as f64;
+        s.feed(Event::Audio(Block {
+            samples: audio.samples[fed..end].to_vec(),
+            at: base + Duration::from_secs_f64(end_s + late),
+        }));
+        fed = end;
+    }
+}
+
+fn heard(seconds: f64, stops: &[f64]) -> Session {
+    let audio = watch(seconds);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        average_s: 10.0,
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, true).expect("a session starts");
+    feed(&mut s, &audio, seconds, stops, 1.2);
+    s
+}
+
+fn size(v: &Value) -> usize {
+    serde_json::to_string(v).map_or(0, |t| t.len())
+}
+
+#[test]
+fn the_parts_no_pane_draws_are_left_out() {
+    let s = heard(90.0, &[]);
+    let all = s.snapshot_for(30.0, Rows::AtTheBeat, Wants::ALL);
+    let none = s.snapshot_for(30.0, Rows::AtTheBeat, Wants::from_bits(0));
+    println!("whole snapshot {} bytes, with nothing a pane alone draws {} bytes", size(&all), size(&none));
+    // The whole one has them all, and is what the bridge's own readers still get.
+    assert_eq!(all, s.snapshot_rows(30.0, Rows::AtTheBeat));
+    assert!(all["trend"]["t_s"].as_array().is_some_and(|t| t.len() > 60), "a point a second");
+    assert!(all["spark"]["t_s"].as_array().is_some_and(|t| !t.is_empty()));
+    assert!(all["reading"].is_object());
+    let drawn: Vec<&str> = all["strip"]["overlays"]
+        .as_array()
+        .expect("overlays")
+        .iter()
+        .filter_map(|o| o["key"].as_str())
+        .collect();
+    assert!(drawn.contains(&"rate") && drawn.contains(&"amplitude"), "{drawn:?}");
+    // The plain bench: none of them.
+    assert!(none.get("trend").is_none() && none.get("spark").is_none(), "no trend, no line under the cards");
+    assert!(none["reading"].is_null(), "no reading for a rate line not drawn");
+    assert_eq!(none["strip"]["overlays"].as_array().map(Vec::len), Some(0));
+    // What the cards, the strip and the status line draw is the same either way.
+    for key in ["cards", "status", "position", "recorded_s", "beats_heard", "state"] {
+        assert_eq!(all[key], none[key], "{key}");
+    }
+    assert_eq!(all["strip"]["beats"], none["strip"]["beats"]);
+    assert!(size(&none) * 2 < size(&all), "{} of {} bytes", size(&none), size(&all));
+    // Each part comes when asked for, and only the overlays switched on.
+    let charts = s.snapshot_for(30.0, Rows::AtTheBeat, Wants::from_bits(1));
+    assert_eq!(charts["trend"], all["trend"]);
+    assert!(charts.get("spark").is_none());
+    let spark = s.snapshot_for(30.0, Rows::AtTheBeat, Wants::from_bits(2));
+    assert_eq!(spark["spark"], all["spark"]);
+    let line = s.snapshot_for(30.0, Rows::AtTheBeat, Wants::from_bits(4));
+    assert_eq!(line["reading"], all["reading"]);
+    let amplitude = s.snapshot_for(30.0, Rows::AtTheBeat, Wants::from_bits(16));
+    let keys: Vec<&str> = amplitude["strip"]["overlays"]
+        .as_array()
+        .expect("overlays")
+        .iter()
+        .filter_map(|o| o["key"].as_str())
+        .collect();
+    assert_eq!(keys, ["amplitude"]);
+    let beat_error = s.snapshot_for(30.0, Rows::AtTheBeat, Wants::from_bits(32));
+    let keys: Vec<&str> = beat_error["strip"]["overlays"]
+        .as_array()
+        .expect("overlays")
+        .iter()
+        .filter_map(|o| o["key"].as_str())
+        .collect();
+    let of_all: Vec<&str> = drawn.iter().copied().filter(|k| k.starts_with("beat_error")).collect();
+    assert!(!keys.is_empty());
+    assert_eq!(keys, of_all, "the beat error's, by the unlock and by the drop where each was read");
+}
+
+/// The cards show the reading at the newest whole second the figures have
+/// reached, the trend's own newest point: one reading a second.
+#[test]
+fn the_cards_are_read_once_a_second() {
+    let s = heard(45.0, &[]);
+    let snap = s.snapshot(30.0);
+    let at = snap["reading"]["time_s"].as_f64().expect("a reading");
+    assert!((at - at.round()).abs() < 1e-9, "read at a whole second: {at}");
+    let newest = snap["trend"]["t_s"].as_array().and_then(|t| t.last()).and_then(Value::as_f64);
+    assert_eq!(newest, Some(at), "the trend's newest point");
+    assert!(snap["cards"]["rate"]["figure"].is_string(), "{}", snap["cards"]["rate"]);
+}
+
+/// The strip is sent the breaks, moves and settles it can show: its span,
+/// and the page before on a paper kept still. Before, every one of the
+/// take's went in every snapshot, and was walked in every frame.
+#[test]
+fn the_strip_is_sent_only_the_marks_it_can_show() {
+    let stops = [10.0, 25.0, 100.0, 115.0];
+    let s = heard(130.0, &stops);
+    let snap = s.snapshot(30.0);
+    let breaks: Vec<f64> = snap["strip"]["breaks"]
+        .as_array()
+        .expect("breaks")
+        .iter()
+        .filter_map(Value::as_f64)
+        .collect();
+    let recorded = snap["recorded_s"].as_f64().expect("its length");
+    assert!(!breaks.is_empty(), "the late stops are breaks on the strip");
+    assert!(breaks.iter().all(|&b| b >= recorded - 60.0), "{breaks:?} of {recorded} s");
+    // The whole take's are still there to be had.
+    let whole = s.snapshot(1.0e9);
+    let all = whole["strip"]["breaks"].as_array().map_or(0, Vec::len);
+    assert!(all > breaks.len(), "{all} breaks in the whole take, {} on the strip", breaks.len());
+    // The position the strip begins in is sent, though it was set before it.
+    let moves = snap["strip"]["moves"].as_array().expect("moves");
+    assert_eq!(moves.len(), 1, "{moves:?}");
+    assert_eq!(moves[0]["code"], "DU");
+}

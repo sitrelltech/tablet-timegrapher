@@ -153,6 +153,9 @@ pub struct Shared {
     queue: Mutex<Option<LiveQueue>>,
     stop: AtomicBool,
     passes: AtomicU64,
+    /// Whether the input has ended, as the session last said: for the app's
+    /// poll, which no longer fetches a snapshot while the app is off screen.
+    ended: AtomicBool,
     worker: Mutex<Option<JoinHandle<()>>>,
     feeder: Mutex<Option<JoinHandle<()>>>,
     /// What went wrong on the worker's thread, if it failed.
@@ -188,6 +191,7 @@ impl Shared {
             queue: Mutex::new(None),
             stop: AtomicBool::new(false),
             passes: AtomicU64::new(0),
+            ended: AtomicBool::new(false),
             worker: Mutex::new(None),
             feeder: Mutex::new(None),
             failed: Mutex::new(None),
@@ -362,11 +366,12 @@ impl Shared {
                     s.set_position(&code);
                 }
             }
-            s.passes()
+            (s.passes(), s.ended())
         }));
         match fed {
-            Ok(passes) => {
+            Ok((passes, ended)) => {
                 self.passes.store(passes, Ordering::Relaxed);
+                self.ended.store(ended, Ordering::Relaxed);
                 true
             }
             Err(panic) => {
@@ -403,7 +408,7 @@ impl Shared {
 
     /// Passes run, seconds of sound taken in, and the level over the last
     /// second: cheap, for a meter drawn many times a second.
-    pub fn meter(&self) -> [f64; 5] {
+    pub fn meter(&self) -> [f64; 6] {
         let m = lock(&self.meter);
         let (peak, rms, clipped) = m.read();
         [
@@ -412,6 +417,7 @@ impl Shared {
             peak,
             rms,
             clipped,
+            if self.ended.load(Ordering::Relaxed) { 1.0 } else { 0.0 },
         ]
     }
 
