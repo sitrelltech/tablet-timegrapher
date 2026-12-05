@@ -187,10 +187,11 @@ runs the app's own tests on the device: Kotlin through the real JNI
 functions into core (`app/src/androidTest`), including a microphone's
 blocks pushed at a microphone's pace with a stall in the middle, a whole
 Positions Test, a take kept, listed and opened again, and Average Over
-changed while a watch is heard. It runs on every device connected and
-uninstalls the app from each afterwards, so the app's settings and takes
-there go: disconnect a tablet whose takes you want to keep before running
-it.
+changed while a watch is heard; and the status line drawn at a tablet's
+width, where a notice must not be cut short. It runs on every device
+connected and uninstalls the app from each afterwards, so the app's
+settings and takes there go: disconnect a tablet whose takes you want to
+keep before running it.
 
 ```
 ./gradlew :app:testDebugUnitTest
@@ -304,15 +305,26 @@ Microphone.
   wrong place for seconds at a time; the ticks were as loud as before.
   Core's own notch at those tones put the readings right (DECISIONS.md,
   36), and the app now finds them itself (37). What that has not had:
-  - The finding has run on that tablet's recordings, through the bridge
-    and in the app on an emulator, but the app has not yet listened with
-    it on the tablet itself.
+  - On that tablet the app has found the two lines in a take's first
+    seconds, remembered a tone that came up later and begun the next take
+    without it (38). The humps were not there that day, and the readings
+    came out the same with nothing notched: that the finding puts a
+    spoiled reading right rests on that tablet's recordings, read through
+    the bridge and in the app on an emulator.
   - A tone that first comes up part way through a take stays in that take:
     core takes its notches when a take starts. The status line says so,
     and the next Listen takes it out.
   - What counts as a tone worth taking out (3% of the sound between the
     beats, no more than 35 dB under the ticks) was set from one tablet,
     one microphone and one watch.
+- **A USB microphone that keeps dropping out is not named as such.** On
+  that Fire, one morning, the microphone joined and left every 2.6 s for
+  75 minutes until its plug was pulled and put back (Android's own log
+  shows it; DECISIONS.md, 38). The app left each gap out as a break and
+  kept the take, 1,702 breaks in all, but nothing on the bench said that
+  the microphone kept dropping out. If the cards read Waiting for Beats
+  with a watch ticking on the microphone, look at Signal's Breaks, and
+  put the plug in again.
 - **Android 9 only: two hidden platform classes are asked for.** There
   Compose is refused the display lists it keeps its layers in and draws
   every change twice; `Android9Layers` asks the runtime to let this app

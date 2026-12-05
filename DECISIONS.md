@@ -837,7 +837,7 @@ with a hump in it is the weak one, as it must be: 16:38 began before
 
 **What it costs.** A look takes under a millisecond on the emulator's
 computer, which by the Fire's thirty times slower would be some 25 ms
-every ten seconds there; that has not been measured on it. Each notch is
+every ten seconds there; that has not been measured on it (38 does). Each notch is
 another of core's filters over every reading's sound: about 1% of a
 processor core each on the Fire (36).
 
@@ -858,7 +858,7 @@ processor core each on the Fire (36).
 - It has not listened on the Fire itself yet: the tablet's battery was at
   2% when this was finished, with the microphone in its one port. On the
   emulator the app played the 16:48 excerpt, found its four tones and
-  read 1.10 ms.
+  read 1.10 ms. (38: it has now.)
 - The two thresholds come from one tablet, one microphone and one watch.
 - The notches move the unlock's beat error itself by a few hundredths of
   a millisecond: the 17:54 take's first hour reads 1.04 to 1.16 ms with
@@ -868,3 +868,86 @@ processor core each on the Fire (36).
 - Core's `usbclock` could put the rates on the sound card's corrected
   clock from the same USB lines, as the command line does. The app does
   not use it.
+
+## 2026-12-05
+
+### 38. The tone finder listened on the Fire, and its notice was given room
+
+37 was finished with the tablet's battery flat. The next day the owner
+charged it and put the microphone back, and 37's build went on over the
+tablet's copy. 36's four typed tones had come through the update; they
+were cleared, so that the finder stood alone.
+
+**What it did there**, on the same Seiko NH35A, dial up, through the same
+USB microphone. Each row's readings are the take's last, over 20 s:
+
+| Take | Length | Notched, Hz | From | Rate | Amplitude | Beat error (unlock) |
+|---|---|---|---|---|---|---|
+| A, 12:52 | 7 min 23 s | 9010, 9990 | its first 2.4 s | +1.9 s/d | 280.0° | 1.17 ms |
+| B, 13:00 | 2 min 36 s | 9010, 2280, 10000 | what A left remembered | +2.1 | 279.6° | 1.13 |
+| C, 13:04 | 2 min 4 s | 9010, 2280, 10000 | typed, Find Steady Tones off | +2.1 | 278.9° | 1.21 |
+| D, 13:08 | 21 min 7 s | 9010, 10000 | its first 2.4 s, after Forget | +1.5 | 276.5° | 1.21 |
+
+- A's status line read "Notched out 9.01 and 9.99 kHz" five seconds in,
+  with the Tick Tock Profile already drawn, and the cards had their
+  figures by fourteen seconds.
+- A tone near 2.28 kHz (37's 2.27) was not in A's first look and was seen
+  at 0:32. Signal's Came Up row and the status line said so, and it was
+  remembered for the microphone as Android names it ("USB-Audio - USB
+  Audio Device (USB Headset)"). B began with it notched. In D it did not
+  come back in 21 minutes: it comes and goes.
+- Forget, under Settings > Microphone, cleared what was remembered, and D
+  found the two lines again by itself.
+- No sound was lost in any of the four, and each take's `session.json`
+  has its `notch …` note.
+
+**What that does not show.** 37's humps (9.6, 13.5 and 18.2 kHz) were not
+there that afternoon. The released command line reads take A's recording
+the same whatever is notched: +1.360 s/d, 277.8° and 1.192 ms with
+nothing, +1.358, 277.4° and 1.195 with A's two, +1.359, 277.9° and 1.177
+with B's three, +1.357, 277.7° and 1.228 with 36's four. So this is the
+finder working on the tablet and doing no harm. That it puts a spoiled
+reading right still rests on 37's recordings.
+
+**What it costs there.** Core's thread took 29.0% of one processor core
+with the finder on (B) and 29.4% with it off and the same three tones
+typed (C), over a minute each: nothing that can be measured. (27.9% in A,
+with two notches. The whole app took 104% to 105% of a core in each, on
+the full bench with the Tick Tock Profile open.)
+
+**The notice was cut short, and is not now.** On the Fire the status line
+read "Notched out 9.01 and 9.99 kHz · A steady tone came up …" with a
+third of the line empty to its right: what is listened to, the tones and
+the gap before the chip each had a third of what was left, whether they
+used it or not. The words lost were the ones that say what to do. Now
+what is listened to and the tones share all of it, and the tones are
+measured first. At the Fire's 1280 dp both do not fit while a tone has
+come up, and it is "Listening to Microphone at …" that is cut short; with
+only "Notched out …" both are whole, where before the first was cut.
+`StatusBarTest` holds this on the emulator, and fails on the layout as it
+was. The words themselves are unchanged.
+
+**Seen on the way: the microphone joining and leaving.** A take was
+already running on the tablet that morning, started at 11:19 while things
+were being set up. For its first 75 minutes it holds a break every 2.6 s,
+1,702 of them, each about 1.2 s of sound lost after 1.4 s heard. Android's
+own event log, for the last twenty seconds of that, shows the sound's
+route going to the USB device for 1.9 s and back to the tablet's own for
+0.7 s, over and over. It ended when the plug was pulled and put back at
+12:35; the nine minutes after, and the four takes above, have no break.
+A watch was ticking in those pieces of sound, some 13 dB fainter than
+after the plug was put back. What the cards read meanwhile was not kept.
+The app did what it is built to do with each gap (left it out as a break,
+kept the take). Nothing on the bench says plainly that the microphone
+keeps dropping out.
+
+**What this leaves:**
+
+- Nothing tells the bench that sound keeps being lost. A line for it,
+  from the breaks core already finds, is not built.
+- What brought the loop on is not known. It was regular, which a loose
+  plug would not be, and it has been seen once.
+- The tones are remembered for the microphone a take started on. If
+  Android moves a take to another microphone part way, what is seen after
+  that is still remembered for the first.
+- The finder has still to meet 37's humps on the tablet itself.

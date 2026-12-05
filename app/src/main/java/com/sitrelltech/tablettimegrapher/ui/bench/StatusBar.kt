@@ -102,33 +102,36 @@ fun StatusBar(
                 )
             }
             Txt("signal ${status?.signal ?: "—"}", Type.small(), maxLines = 1)
-            val source = snapshot.source
-            if (source != null) {
-                val verb = if (phase == Phase.Listening) "Listening to" else "Heard from"
-                val how = if (source.kind == "microphone" && opened != null) {
-                    ", ${Inputs.sourceName(opened.source)}"
-                } else {
-                    ""
+            // What is listened to and the tones share what is left of the line. The tones are
+            // measured first: where both will not fit, it is the input's words that are cut
+            // short, never the notice that a tone came up.
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                val source = snapshot.source
+                if (source != null) {
+                    val verb = if (phase == Phase.Listening) "Listening to" else "Heard from"
+                    val how = if (source.kind == "microphone" && opened != null) {
+                        ", ${Inputs.sourceName(opened.source)}"
+                    } else {
+                        ""
+                    }
+                    Txt(
+                        "$verb ${source.label} at ${snapshot.sampleRate} Hz$how",
+                        Type.small(),
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
                 }
-                Txt(
-                    "$verb ${source.label} at ${snapshot.sampleRate} Hz$how",
-                    Type.small(),
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
+                // The steady tones the take is read without, and any that came up after they were fixed.
+                val tones = status?.tones
+                val said = listOfNotNull(tones?.text, tones?.cameUpText.takeIf { phase == Phase.Listening })
+                if (said.isNotEmpty()) {
+                    Txt(said.joinToString(" · "), Type.small(), maxLines = 1)
+                }
             }
-            // The steady tones the take is read without, and any that came up after they were fixed.
-            val tones = status?.tones
-            val said = listOfNotNull(tones?.text, tones?.cameUpText.takeIf { phase == Phase.Listening })
-            if (said.isNotEmpty()) {
-                Txt(
-                    said.joinToString(" · "),
-                    Type.small(),
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-            }
-            Spacer(Modifier.weight(1f))
             LimitsChip("About the Readings Shown", status?.limits.orEmpty())
         }
     }
