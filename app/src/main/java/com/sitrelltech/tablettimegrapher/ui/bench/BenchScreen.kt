@@ -381,9 +381,11 @@ private fun ReadingsCards(
         core.positions.sortedBy { order.indexOf(it.code).let { i -> if (i < 0) order.size else i } }
     }
 
+    // While a take is heard, the position it is in; otherwise the one picked for the next take.
+    val shownPosition = if (phase == Phase.Listening) snapshot?.position?.code ?: settings.position else settings.position
+
     @Composable
-    fun position(m: Modifier) =
-        PositionCard(positions, snapshot?.position?.code ?: settings.position, vm::setPosition, m)
+    fun position(m: Modifier) = PositionCard(positions, shownPosition, vm::setPosition, m)
 
     @Composable
     fun calibre(m: Modifier) = CalibreCard(

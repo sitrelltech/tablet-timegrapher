@@ -589,3 +589,36 @@ fn a_takes_table_is_built_off_the_lock_no_oftener_than_it_costs() {
         "a new position builds it at once"
     );
 }
+
+/// A position picked once a take has stopped is the next take's: the take
+/// just heard keeps the positions it was heard in. It was written over the
+/// first stretch of the take (DECISIONS 52). Before any sound, a position
+/// picked is the one the take starts in.
+#[test]
+fn a_position_picked_after_stop_leaves_the_take_as_it_was_heard() {
+    let cfg = Config {
+        sample_rate: RATE,
+        settle_s: SETTLE_S,
+        position: "DU".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    // Before any sound: the take starts in the position picked.
+    s.set_position("DD");
+    let mut fed = Vec::new();
+    feed(&mut s, &watch(30.0, WATCH[1]), &mut fed);
+    s.set_position("CU");
+    feed(&mut s, &watch(30.0, WATCH[4]), &mut fed);
+    let _ = s.stop();
+    let before = s.snapshot(1.0e9);
+    let codes = |v: &Value| -> Vec<String> {
+        v["strip"]["moves"].as_array().expect("moves").iter().map(|m| text(&m["code"]).to_string()).collect()
+    };
+    assert_eq!(codes(&before), ["DD", "CU"]);
+    let table = s.positions_doc();
+    s.set_position("CL");
+    let after = s.snapshot(1.0e9);
+    assert_eq!(codes(&after), ["DD", "CU"], "the take as it was heard");
+    assert_eq!(after["position"], before["position"]);
+    assert_eq!(s.positions_doc(), table, "its table unchanged");
+}

@@ -1506,9 +1506,16 @@ impl Session {
         if pos == self.position {
             return;
         }
+        // A take heard and stopped keeps the positions it was heard in: a
+        // position picked now is the next take's, which the app keeps. It
+        // was written over the first stretch of the take just heard
+        // (DECISIONS 52).
+        if self.state != State::Listening && self.live.duration_s() > 0.0 {
+            return;
+        }
         self.position = pos;
         self.info.position = pos.common().to_string();
-        if self.state != State::Listening || self.live.duration_s() <= 0.0 {
+        if self.live.duration_s() <= 0.0 {
             // Before any sound: the position the take starts in.
             if let Some(first) = self.moves.first_mut() {
                 first.1 = pos;

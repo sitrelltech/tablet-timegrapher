@@ -1355,3 +1355,17 @@ where there is no sound to read: it goes on from the stretch's end. Test:
 a block arriving ten minutes late, as the step made one. With the stretch
 not skipped, the trend held 7 readings inside it; with the take read once
 a second (48) it was no longer the 600 the review measured.
+
+### 52. A position picked after Stop is the next take's
+
+A position picked once a take had stopped was written over the first
+stretch of the take just heard: the take's positions, its strip and its
+table of positions then said it began in the position picked after it.
+The session now leaves a take it has heard and stopped as it was heard,
+and the position picked is the next take's, which the app keeps in its
+settings. The Position card shows the position the take is in while it is
+heard, and the one picked for the next take otherwise. Before any sound,
+the position picked is the one the take starts in, as before. Test:
+`positions::a_position_picked_after_stop_leaves_the_take_as_it_was_heard`;
+on the code before, the take's positions read CL, CU where it was heard in
+DD, CU.
