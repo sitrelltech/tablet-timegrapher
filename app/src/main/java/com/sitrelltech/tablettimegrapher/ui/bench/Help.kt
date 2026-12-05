@@ -157,6 +157,10 @@ object Help {
         "- With all panes shown, the band along the top is the position: solid while the watch settles " +
             "after a move, then fading to a steady level. The plain bench's paper has no band: a change " +
             "of position is a thin line across it. Beats heard while the watch settles are drawn faint.",
+        "- With all panes shown, the scale beside the paper says how many milliseconds early or late a " +
+            "beat came; its lines are the centre and half way to each edge. The plain bench's paper has " +
+            "the lines without the scale: there the rows are read by their slope and their gap, and the " +
+            "figures are on the cards.",
         "## Controls",
         "- Width: how many milliseconds early or late the strip shows either side of its centre line. " +
             "A dot that runs off one edge comes back at the other.",

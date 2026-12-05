@@ -95,9 +95,16 @@ fun PaneBody(
  * Without [track], the paper alone: no position track along it and no wash behind the beats.
  */
 @Composable
-private fun Strip(vm: BenchViewModel, settings: AppSettings, snapshot: Snapshot?, track: Boolean = true) {
+private fun Strip(
+    vm: BenchViewModel,
+    settings: AppSettings,
+    snapshot: Snapshot?,
+    track: Boolean = true,
+    scale: Boolean = true,
+) {
     PaperStrip(
         track = track,
+        scale = scale,
         snapshot = snapshot,
         halfWidthMs = settings.stripHalfWidthMs,
         spanS = vm.stripSeconds(settings),
@@ -122,13 +129,15 @@ private fun Strip(vm: BenchViewModel, settings: AppSettings, snapshot: Snapshot?
  * The Paper Strip alone, for the plain bench: its name, Centre, and the strip as Settings has it,
  * with only its grid and the beats on the paper. The plain bench has no Position card, and its
  * strip has no position track: a bar that grows along the top with the trace makes the trace
- * itself look the slower.
+ * itself look the slower. Nor is the scale written beside it (Early, Late, the marks'
+ * milliseconds): on a bench the two lines are read by their slope and the gap between them, as a
+ * bench timegrapher's are, and the figures are on the cards.
  */
 @Composable
 internal fun PlainStrip(vm: BenchViewModel, settings: AppSettings, snapshot: Snapshot?) {
     Column(Modifier.fillMaxSize()) {
         StripToolbar(vm, settings, plain = true)
-        Strip(vm, settings, snapshot, track = false)
+        Strip(vm, settings, snapshot, track = false, scale = false)
     }
 }
 

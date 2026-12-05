@@ -1005,3 +1005,27 @@ through the app's own boundary, with three stops, say it too.
 - When no sound arrives at all there is no break to count until it comes
   back. The desktop app ends such a take ("No sound is arriving from this
   input"); this app does not.
+
+### 40. The plain bench's strip has no scale beside it
+
+Reading the plain bench with a watch on the microphone, the owner asked
+whether the column at the strip's left showed the rate or the beat error
+(2026-12-05). It showed neither: it was the scale the beats are placed
+on, Early at the top, Late at the bottom, and the milliseconds of the
+marks between. The rate is the rows' slope and the beat error the gap
+between them, and both figures are on the cards above. The owner judged
+the scale not relevant there, and it is gone from the plain bench.
+
+- The marks stay as lines (the centre, and half way to each edge), and
+  the paper has the room the scale took. Time is still written along the
+  paper.
+- With all panes shown the strip keeps its scale, as the desktop app's
+  strip has it: Width there is set in its milliseconds, and the readings
+  drawn over the strip have scales of their own beside it.
+- 35 made the plain bench's paper bare of everything but its grid and the
+  beats; this takes the words off the grid. Which way is early is now in
+  the strip's help only: a watch that gains climbs.
+
+The README's picture of the plain bench is taken again with this, from
+the emulator with the demo watch: the one before still had the position
+band and the wash that 35 took off.

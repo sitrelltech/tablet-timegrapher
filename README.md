@@ -111,10 +111,12 @@ icon in the top row) shows its level and what Android opened.
   row, the readings large, over a Paper Strip the full width of the screen.
   It has no Position card: the position a take starts in is in Settings >
   Watch. Its paper has only its grid and the beats on it, with no position
-  band along the top and no wash behind them, and its readings no trend
-  lines, unless Settings asks for them. **All Panes** in its top row brings
-  everything below; **Plain Bench** there, or in Settings > Display, goes
-  back.
+  band along the top, no wash behind them and no scale written beside it:
+  the two rows are read by their slope and the gap between them, as a
+  bench timegrapher's are, and the figures are on the cards. Its readings
+  have no trend lines unless Settings asks for them. **All Panes** in its
+  top row brings everything below, the strip's scale with it; **Plain
+  Bench** there, or in Settings > Display, goes back.
 - **The bench:** Position, Calibre (core's table, with lift angle and beat
   rate; beat rate Auto unless set), Listen (with Save and Average Over),
   Rate, Amplitude (with Tick and Tock) and Beat Error, each with its ± and

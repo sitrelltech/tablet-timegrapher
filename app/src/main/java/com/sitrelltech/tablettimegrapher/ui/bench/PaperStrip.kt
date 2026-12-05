@@ -199,6 +199,12 @@ fun PaperStrip(
      * has only its grid and the beats on it, and a change of position is a thin line across it.
      */
     track: Boolean = true,
+    /**
+     * Write the scale the beats are placed on beside the paper: Early, Late, and the milliseconds
+     * of its marks. Without it the paper has that room too, and its lines are read as a bench
+     * timegrapher's are, by their slope and the gap between them; the marks stay as lines.
+     */
+    scale: Boolean = true,
 ) {
     val p = LocalPalette.current
     // The axes' words are measured on every frame the pen moves: enough are kept to measure each once.
@@ -244,6 +250,7 @@ fun PaperStrip(
             rows = scales.size,
             still = still,
             hasTrack = track,
+            hasScale = scale,
         )
         return g to scales
     }
@@ -359,6 +366,8 @@ private class Geometry(
     still: Boolean = false,
     /** Whether the position track is drawn: without it the plot has its room. */
     hasTrack: Boolean = true,
+    /** Whether the lead's scale is written beside the plot: without it the plot has its room. */
+    val hasScale: Boolean = true,
 ) {
     val size: Size = scope.size
     private val d = scope.density
@@ -375,7 +384,8 @@ private class Geometry(
         // The room between the track and the plot; with no track, what keeps the top mark's number clear.
         val under = if (hasTrack) dp(4f) else 0f
         if (across) {
-            val left = dp(56f)
+            // The lead's scale is written left of the strip; without it, the room the right has.
+            val left = if (hasScale) dp(56f) else dp(12f)
             // The overlay axes stand right of the strip, each in its column, its name and
             // unit over its top number: the strip starts a line lower to give them room.
             val lift = if (columns.isEmpty()) 0f else dp(14f)
@@ -385,8 +395,9 @@ private class Geometry(
             track = Rect(plot.left, dp(2f) + lift, plot.right, dp(2f) + lift + trackThick)
         } else {
             val left = dp(56f) + trackThick + under
-            // The overlay axes lie above the strip, each in its row.
-            val top = dp(22f) + dp(SCALE_ROW_DP) * rows
+            // The lead's scale is written above the strip, and the overlay axes lie above that,
+            // each in its row.
+            val top = (if (hasScale) dp(22f) else dp(8f)) + dp(SCALE_ROW_DP) * rows
             plot = Rect(left, top, size.width - dp(12f), size.height - dp(6f))
             track = Rect(dp(56f), plot.top, dp(56f) + trackThick, plot.bottom)
         }
@@ -517,7 +528,7 @@ private fun DrawScope.drawGrid(g: Geometry, p: Palette, measurer: TextMeasurer, 
         val a = g.at(0f, ms)
         val b = g.at(1f, ms)
         drawLine(if (ms == 0.0) p.axis else p.grid, a, b, hair)
-        if (ms != 0.0 && !roomy) continue
+        if (!g.hasScale || (ms != 0.0 && !roomy)) continue
         val text = if (ms == 0.0) "0 ms" else leadLabel(ms)
         val t = measurer.measure(text, label)
         if (g.across) {
@@ -526,16 +537,19 @@ private fun DrawScope.drawGrid(g: Geometry, p: Palette, measurer: TextMeasurer, 
             drawText(t, topLeft = Offset(a.x - t.size.width / 2, g.plot.top - t.size.height - 3.dp.toPx()))
         }
     }
-    val early = measurer.measure("Early", label)
-    val late = measurer.measure("Late", label)
-    if (g.across) {
-        if (some) {
-            drawText(early, topLeft = Offset(g.plot.left - early.size.width - 8.dp.toPx(), g.plot.top))
-            drawText(late, topLeft = Offset(g.plot.left - late.size.width - 8.dp.toPx(), g.plot.bottom - late.size.height))
+    // Which way is early: written with the scale, and not without it.
+    if (g.hasScale) {
+        val early = measurer.measure("Early", label)
+        val late = measurer.measure("Late", label)
+        if (g.across) {
+            if (some) {
+                drawText(early, topLeft = Offset(g.plot.left - early.size.width - 8.dp.toPx(), g.plot.top))
+                drawText(late, topLeft = Offset(g.plot.left - late.size.width - 8.dp.toPx(), g.plot.bottom - late.size.height))
+            }
+        } else {
+            drawText(late, topLeft = Offset(g.plot.left, g.plot.top - late.size.height - 3.dp.toPx()))
+            drawText(early, topLeft = Offset(g.plot.right - early.size.width, g.plot.top - early.size.height - 3.dp.toPx()))
         }
-    } else {
-        drawText(late, topLeft = Offset(g.plot.left, g.plot.top - late.size.height - 3.dp.toPx()))
-        drawText(early, topLeft = Offset(g.plot.right - early.size.width, g.plot.top - early.size.height - 3.dp.toPx()))
     }
     // Along the paper: time, at steps far enough apart for every label to show.
     val pxPerSecond = g.alongLength / g.spanS
