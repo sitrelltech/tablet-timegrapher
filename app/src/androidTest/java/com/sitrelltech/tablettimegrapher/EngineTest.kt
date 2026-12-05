@@ -55,4 +55,19 @@ class EngineTest {
         await("a snapshot once on screen", 5_000) { engine.snapshot.value != null }
         engine.close()
     }
+
+    /** A take whose storage is nearly full is stopped, and kept as asked, while it can be finished. */
+    @Test
+    fun aTakeIsStoppedWhenTheTabletIsNearlyFull() {
+        val engine = Engine()
+        engine.start(
+            Input.Demo(DemoWatch(bph = 21_600, seconds = 30.0, speed = 1.0)),
+            SessionConfig(averageS = 20.0),
+            0,
+            room = { 1_000_000L },
+        )
+        await("stopped, nearly full", 10_000) { engine.phase.value == Phase.Stopped }
+        assertTrue("said why: ${engine.problem.value}", engine.problem.value?.contains("nearly full") == true)
+        engine.close()
+    }
 }

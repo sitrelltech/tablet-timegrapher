@@ -45,6 +45,9 @@ import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
+/** A take is not begun with room for fewer minutes of sound than this (DECISIONS 53). */
+private const val ROOM_TO_START_MIN = 10L
+
 /** How many times faster than it was heard a kept take is played when it is opened again. */
 private const val OPEN_SPEED = 16.0
 
@@ -451,13 +454,32 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             InputKind.Demo -> Input.Demo(s.demo)
         }
         engine.setStripSeconds(stripSeconds(s))
+        if (recording) {
+            // Room for the sound: a take that can't be finished is not begun (DECISIONS 53).
+            val minutes = scratchDir.usableSpace / (core.preferredSampleRate.toLong() * 2) / 60
+            if (minutes < ROOM_TO_START_MIN) {
+                engine.report(
+                    "There is room for only $minutes minutes of sound on the tablet. " +
+                        "Delete takes you no longer need, or free some space, then press Listen.",
+                )
+                return
+            }
+        }
+        val roomWarning = if (recording) {
+            val minutes = scratchDir.usableSpace / (core.preferredSampleRate.toLong() * 2) / 60
+            if (minutes < 60) "Room for about $minutes minutes of sound on the tablet: the take stops itself before it runs out." else null
+        } else {
+            null
+        }
         // A test runs until its last position is read, whatever the test length set.
-        engine.start(input, config, if (test) 0 else s.testLengthS) {
+        engine.start(input, config, if (test) 0 else s.testLengthS, room = if (recording) ({ scratchDir.usableSpace }) else null) {
             if (recording) {
                 // The last take that was not kept goes now; one left unstopped and to be kept is kept.
                 val rescued = scratch.tidy(clear = true)
                 if (rescued > 0) _takes.value = listTakes()
             }
+            // Said once the take begins, which clears the status line first.
+            roomWarning?.let { engine.report(it) }
         }
     }
 

@@ -97,6 +97,15 @@ class Engine {
     @Volatile private var wantPositions = false
     @Volatile private var wants = SnapshotParts.ALL
 
+    /**
+     * How many bytes of room are left where a microphone's take is written, asked every
+     * [ROOM_EVERY_MS] while it is heard; null where nothing is written.
+     */
+    @Volatile private var roomLeft: (() -> Long)? = null
+
+    /** Bytes a second the take's sound is written at, as a WAV. */
+    @Volatile private var bytesPerSecond = 96_000L
+
     /** Whether the app is on screen: off it, nothing is fetched to be drawn. */
     @Volatile private var visible = true
 
@@ -186,7 +195,15 @@ class Engine {
      * Start a take. [lengthSeconds] 0 runs until [stop]. [beforeStart] is run first, once the take
      * before has finished and before this one is opened: where the takes are written is tidied then.
      */
-    fun start(input: Input, config: SessionConfig, lengthSeconds: Int, beforeStart: () -> Unit = {}) {
+    fun start(
+        input: Input,
+        config: SessionConfig,
+        lengthSeconds: Int,
+        /** How much room is left where the take is written, for a take written as it is heard. */
+        room: (() -> Long)? = null,
+        beforeStart: () -> Unit = {},
+    ) {
+        roomLeft = room
         work.launch(Dispatchers.IO) {
             gate.withLock { startLocked(input, config, lengthSeconds, beforeStart) }
         }
@@ -219,6 +236,7 @@ class Engine {
                     }
                     session = s
                     mic = capture
+                    bytesPerSecond = got.sampleRate.toLong() * (got.bits / 8).coerceAtLeast(2)
                     recording = true
                     open.incrementAndGet()
                     // The take's folder is made as the session starts: said now, so whether it is to
@@ -274,7 +292,17 @@ class Engine {
     private fun startPolling() {
         poll = work.launch {
             var seen = -1L
+            var roomAsked = 0L
             while (isActive) {
+                // The tablet filling up: the take is stopped and kept while there is room to finish it.
+                val room = roomLeft
+                if (room != null && _phase.value == Phase.Listening && System.currentTimeMillis() - roomAsked >= ROOM_EVERY_MS) {
+                    roomAsked = System.currentTimeMillis()
+                    if (room() < bytesPerSecond * ROOM_LEAST_S) {
+                        _problem.value = "The tablet is nearly full: the take was stopped, and kept as asked."
+                        stop()
+                    }
+                }
                 val s = session ?: break
                 val m = s.meter() ?: break
                 _meter.value = m
@@ -445,6 +473,12 @@ class Engine {
     }
 
     companion object {
+        /** How often the room left for a take is looked at while it is heard, ms. */
+        const val ROOM_EVERY_MS = 30_000L
+
+        /** A take is stopped while this many seconds of its sound still fit, so it can be finished. */
+        const val ROOM_LEAST_S = 120L
+
         /** How many engines in this process have a microphone's take open, listening or finishing. */
         private val open = AtomicInteger(0)
 

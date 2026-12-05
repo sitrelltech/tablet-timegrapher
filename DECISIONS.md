@@ -1369,3 +1369,22 @@ the position picked is the one the take starts in, as before. Test:
 `positions::a_position_picked_after_stop_leaves_the_take_as_it_was_heard`;
 on the code before, the take's positions read CL, CU where it was heard in
 DD, CU.
+
+### 53. The room a take needs is looked at
+
+Nothing looked at how much room was left. A tablet that filled up stopped
+the recording part way through a write, and left the take unfinished. An
+hour of sound takes about 350 MB as it is heard (a WAV at 48 kHz, 16 bits),
+before it is kept as FLAC.
+
+- At Listen, a microphone's take is not begun with room for fewer than 10
+  minutes of its sound (`ROOM_TO_START_MIN`), and the status line says how
+  much room there is and what to do. With room for under an hour, the take
+  begins and the status line says how many minutes fit.
+- While it is heard, the engine looks at the room left every 30 s
+  (`ROOM_EVERY_MS`). With room for fewer than two minutes of its sound
+  (`ROOM_LEAST_S`), it stops the take, which is kept as asked, while there
+  is still room to finish it, and says why.
+
+These three figures are the app's own: room enough to finish a take
+cleanly, with time to spare. Test: `EngineTest.aTakeIsStoppedWhenTheTabletIsNearlyFull`.
