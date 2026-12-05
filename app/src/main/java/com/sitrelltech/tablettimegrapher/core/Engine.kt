@@ -95,6 +95,9 @@ class Engine {
     @Volatile private var scopeSpan = "20"
     @Volatile private var scopeRing = 8
     @Volatile private var wantPositions = false
+
+    /** The positions table being fetched, on its own: a long take's takes seconds on the tablet. */
+    @Volatile private var positionsFetch: Job? = null
     @Volatile private var wants = SnapshotParts.ALL
 
     /**
@@ -316,9 +319,19 @@ class Engine {
                         if (wantProfiles || wantScope) _profiles.value = s.profiles(profileDecibels && wantProfiles)
                         if (wantScope) _scope.value = s.scope(scopeSpan, scopeRing)
                         s.snapshot(stripSeconds, rowsAtUnlock, wants)?.let { snap ->
-                            // A take's own table is read only while its pane shows; a test's as it runs.
-                            if (wantPositions || snap.test != null) _positions.value = s.positions()
                             _snapshot.value = snap
+                            // A take's own table is read only while its pane shows; a test's as it runs.
+                            // Fetched on its own, one at a time: built for a take of hours, it took
+                            // seconds on the tablet, and the cards and strip waited (DECISIONS 50).
+                            if ((wantPositions || snap.test != null) && positionsFetch?.isActive != true) {
+                                positionsFetch = work.launch(Dispatchers.IO) {
+                                    try {
+                                        s.positions()?.let { _positions.value = it }
+                                    } catch (_: IllegalStateException) {
+                                    } catch (_: IllegalArgumentException) {
+                                    }
+                                }
+                            }
                             // A file or a timed demo reached its end.
                             if (snap.ended && _phase.value == Phase.Listening) {
                                 snap.error?.let { _problem.value = it }

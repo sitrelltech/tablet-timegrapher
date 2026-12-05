@@ -622,3 +622,35 @@ fn a_position_picked_after_stop_leaves_the_take_as_it_was_heard() {
     assert_eq!(after["position"], before["position"]);
     assert_eq!(s.positions_doc(), table, "its table unchanged");
 }
+
+/// A report (Copy, Share) takes the take's table as last built, where only
+/// the take's length has moved on since: the app builds it off the lock just
+/// before (`positions_job_for(true)`), so a report never builds it under the
+/// lock, which took seconds on the tablet for a take of hours (DECISIONS 50).
+#[test]
+fn a_report_takes_the_table_built_off_the_lock() {
+    let cfg = Config {
+        sample_rate: RATE,
+        settle_s: SETTLE_S,
+        position: "DU".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    let mut fed = Vec::new();
+    feed(&mut s, &watch(30.0, WATCH[0]), &mut fed);
+    s.set_position("CU");
+    feed(&mut s, &watch(30.0, WATCH[4]), &mut fed);
+    // Built to now for the report, off the lock.
+    let tgbridge::session::PositionsJob::Build(job) = s.positions_job_for(true) else {
+        panic!("a report's table is built to now");
+    };
+    let built = job.run();
+    s.put_take_table(job, built, std::time::Duration::from_secs(10));
+    // Asked again with nothing moved on, it is the table as built.
+    assert!(matches!(s.positions_job_for(true), tgbridge::session::PositionsJob::Ready(_)));
+    let tsv = s.positions_report("tsv");
+    assert!(tsv.contains("Position\t"), "{tsv}");
+    // Two seconds on, the same report, from the table as built.
+    feed(&mut s, &watch(2.0, WATCH[4]), &mut fed);
+    assert_eq!(s.positions_report("tsv"), tsv);
+}

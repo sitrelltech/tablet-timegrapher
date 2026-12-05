@@ -2357,6 +2357,12 @@ impl Session {
     /// [`TAKE_TABLE_EVERY`] times what it took last, and in the meantime the
     /// table last built is given.
     pub fn positions_job(&mut self) -> PositionsJob {
+        self.positions_job_for(false)
+    }
+
+    /// [`Session::positions_job`], or with `fresh` the table read to now,
+    /// as a report asks: built again unless nothing has moved on.
+    pub fn positions_job_for(&mut self, fresh: bool) -> PositionsJob {
         if self.test.is_some() || self.moves.len() < 2 {
             return PositionsJob::Ready(self.positions_doc());
         }
@@ -2368,7 +2374,7 @@ impl Session {
             let due = self.take_table_built.is_none_or(|(at, took)| {
                 at.elapsed() >= (took * TAKE_TABLE_EVERY).max(std::time::Duration::from_secs(1))
             });
-            if *was == of || (only_longer && !due) {
+            if *was == of || (only_longer && !due && !fresh) {
                 return PositionsJob::Ready(self.take_table_doc());
             }
         }
@@ -2445,6 +2451,24 @@ impl Session {
             .map(|t| figure_text::duration_text(t.measure_s)));
     }
 
+    /// The readings a report is written from: the take's table as last
+    /// built where only the take's length has moved on since, as the app
+    /// builds it just before off the lock ([`Session::positions_job_for`]),
+    /// so a report never builds it under the lock (DECISIONS 50).
+    fn report_readings(&mut self) -> (Vec<reading::Reading>, Vec<Position>) {
+        if self.test.is_none() && self.moves.len() >= 2 {
+            let of = self.take_table_of(self.live.duration_s());
+            if let Some((was, _, readings)) = &self.take_table {
+                let only_longer = TakeTableOf { second: of.second, ..was.clone() } == of;
+                if only_longer {
+                    return (readings.clone(), positions::CARD_ORDER.to_vec());
+                }
+            }
+        }
+        let (_, readings, order) = self.position_readings();
+        (readings, order)
+    }
+
     /// The watch and how it was read, for a report's head and a test's
     /// kept results.
     fn about(&self, read_at: Option<u32>) -> positions::About {
@@ -2461,7 +2485,7 @@ impl Session {
     /// The table as text, written by core: "text", "tsv" or "csv". In the
     /// 24 hour half, with the full-wind test it is set against.
     pub fn positions_report(&mut self, format: &str) -> String {
-        let (_, readings, order) = self.position_readings();
+        let (readings, order) = self.report_readings();
         if readings.is_empty() {
             return String::new();
         }

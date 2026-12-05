@@ -1344,6 +1344,17 @@ Copy and Share of the table make core's report off the screen's thread, one
 at a time, the buttons dimmed meanwhile. Test:
 `positions::a_takes_table_is_built_off_the_lock_no_oftener_than_it_costs`.
 
+The review then timed the job on a desktop for a four-hour take with a
+change of position every ten minutes: the copy under the lock 0.2 to 1.1 ms,
+the build off it 65 ms at 30 minutes and 435 ms at four hours, about 11 s on
+the tablet. Two things still waited for that build, and no longer do. The
+engine published the snapshot only after fetching the table, so the cards
+and strip stopped for the build; the table is now fetched on its own, one
+at a time, after the snapshot. And Copy and Share built the table under the
+lock, since a report's table was always a second stale; the table is now
+built to the moment off the lock first, and the report takes it as built
+(`positions::a_report_takes_the_table_built_off_the_lock`).
+
 Left: each build still reads the whole take, the positions finished
 included, and the copy made under the lock grows with the take (a
 take of hours copies all its beats). A running Positions Test still reads
