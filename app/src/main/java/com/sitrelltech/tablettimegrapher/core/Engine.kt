@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +18,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.sitrelltech.tablettimegrapher.audio.InputDevice
 import com.sitrelltech.tablettimegrapher.audio.MicCapture
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Where a take is in its life. */
 enum class Phase { Idle, Starting, Listening, Stopping, Stopped }
@@ -83,6 +85,16 @@ class Engine {
     @Volatile private var scopeRing = 8
     @Volatile private var wantPositions = false
 
+    /** Whether this engine has a microphone's take open: listening to it, or finishing its files. */
+    @Volatile private var recording = false
+
+    /**
+     * What is done with a take once it has stopped and its files are finished, given the take's
+     * snapshot then: kept or let go. Run here, on the engine's own thread, so it is done even when
+     * the screen that started the take has gone (Back, the app closed).
+     */
+    @Volatile var afterStop: ((Snapshot?) -> Unit)? = null
+
     /** Say whether the Positions Test pane is on show. */
     fun showPositions(on: Boolean) {
         if (on != wantPositions) {
@@ -129,18 +141,22 @@ class Engine {
         _problem.value = problem
     }
 
-    /** Start a take. [lengthSeconds] 0 runs until [stop]. */
-    fun start(input: Input, config: SessionConfig, lengthSeconds: Int) {
+    /**
+     * Start a take. [lengthSeconds] 0 runs until [stop]. [beforeStart] is run first, once the take
+     * before has finished and before this one is opened: where the takes are written is tidied then.
+     */
+    fun start(input: Input, config: SessionConfig, lengthSeconds: Int, beforeStart: () -> Unit = {}) {
         work.launch(Dispatchers.IO) {
-            gate.withLock { startLocked(input, config, lengthSeconds) }
+            gate.withLock { startLocked(input, config, lengthSeconds, beforeStart) }
         }
     }
 
-    private suspend fun startLocked(input: Input, config: SessionConfig, lengthSeconds: Int) {
+    private suspend fun startLocked(input: Input, config: SessionConfig, lengthSeconds: Int, beforeStart: () -> Unit) {
         if (_phase.value == Phase.Listening || _phase.value == Phase.Starting) return
         _phase.value = Phase.Starting
         _problem.value = null
         closeSession()
+        beforeStart()
         _profiles.value = null
         _scope.value = null
         _positions.value = null
@@ -161,6 +177,8 @@ class Engine {
                     }
                     session = s
                     mic = capture
+                    recording = true
+                    open.incrementAndGet()
                     capture.start(
                         onBlock = { block, n -> s.push(block, n) },
                         onShortBlock = { block, n -> s.push(block, n) },
@@ -187,6 +205,17 @@ class Engine {
             }
         } catch (e: IllegalStateException) {
             _problem.value = e.message ?: "The take could not be started."
+            if (recording) {
+                // A take begun and not started: its files are finished, and it is no longer open.
+                mic?.stop()
+                mic = null
+                try {
+                    session?.stop()
+                } catch (_: IllegalStateException) {
+                }
+                recording = false
+                open.decrementAndGet()
+            }
             _phase.value = if (_snapshot.value == null) Phase.Idle else Phase.Stopped
             return
         }
@@ -238,19 +267,52 @@ class Engine {
     /** Stop the take: the microphone is let go and core finishes the take's files. */
     fun stop() {
         work.launch(Dispatchers.IO) {
-            gate.withLock {
-                if (_phase.value != Phase.Listening) return@withLock
-                _phase.value = Phase.Stopping
-                mic?.stop()
-                mic = null
-                try {
-                    session?.stop()
-                } catch (e: IllegalStateException) {
-                    _problem.value = e.message ?: "The take could not be finished."
-                }
-                dirty = true
-                _phase.value = Phase.Stopped
+            gate.withLock { stopLocked() }
+        }
+    }
+
+    private fun stopLocked() {
+        if (_phase.value != Phase.Listening) return
+        _phase.value = Phase.Stopping
+        mic?.stop()
+        mic = null
+        try {
+            session?.stop()
+        } catch (e: IllegalStateException) {
+            _problem.value = e.message ?: "The take could not be finished."
+        }
+        // The take as it stands once stopped, then kept or let go as asked.
+        val last = try {
+            session?.snapshot(stripSeconds, rowsAtUnlock)
+        } catch (_: IllegalStateException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+        last?.let { _snapshot.value = it }
+        try {
+            afterStop?.invoke(last)
+        } finally {
+            if (recording) {
+                recording = false
+                open.decrementAndGet()
             }
+        }
+        dirty = true
+        _phase.value = Phase.Stopped
+    }
+
+    /**
+     * Let the engine go, when the screen it served has gone: a take still listening is stopped
+     * and kept as asked, then nothing more is polled or held.
+     */
+    fun close() {
+        work.launch(Dispatchers.IO) {
+            gate.withLock {
+                stopLocked()
+                closeSession()
+            }
+            work.cancel()
         }
     }
 
@@ -314,5 +376,16 @@ class Engine {
                 _phase.value = Phase.Idle
             }
         }
+    }
+
+    companion object {
+        /** How many engines in this process have a microphone's take open, listening or finishing. */
+        private val open = AtomicInteger(0)
+
+        /**
+         * Whether an engine in this process has a take open: one left running by a screen that
+         * has gone, or still finishing its files. Its folder is not to be touched meanwhile.
+         */
+        fun recordingNow(): Boolean = open.get() > 0
     }
 }

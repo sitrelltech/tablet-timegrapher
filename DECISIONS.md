@@ -1105,3 +1105,46 @@ the tones remembered were kept under already (38). Tests: `TypedNotchesTest`;
 `tones::a_tone_typed_near_half_the_rate_is_not_notched`, which before kept
 23,500, 24,000 and 30,000 Hz at 48 kHz.
 
+### 45. A take the app could not stop is kept
+
+A take is written into a scratch folder while it is heard, and moved into
+Takes at Stop when it is kept. A take the app could not stop (the app
+closed or killed while it listened, Back pressed on the bench, or the
+tablet run flat, which it does at about 18% an hour with the microphone in
+its only port) stayed in the scratch folder, was not listed, and was
+deleted at the next Listen, though Keep Each Take was on. The keeping ran
+in a collector of the screen's, which Back ended before the take was
+finished, and the old engine went on polling for the life of the app. Six
+of the review's eight reports found it.
+
+Now:
+
+- Whether a take is to be kept is written beside it (a `keep` file in the
+  scratch folder): at Listen with Keep Each Take on, and when Save is
+  pressed.
+- At the app's start and at each Listen, a take left there with that mark
+  and holding sound is brought up to its sound by core and moved into
+  Takes: `recorder::mend_stopped` sets its `session.json`'s length and
+  list of hours from the sound on disk, as the desktop app does for a
+  folder its program left, and its lock and clock log go as at Stop. The
+  status line says a take was kept. A take not to be kept goes at Listen,
+  as before.
+- A folder still recorded into (core's `recorder::in_use`, its lock held)
+  is left as it is, and nothing is touched while an engine of the app has
+  a take open or is finishing one.
+- The keeping is done by the engine, on its own thread, as soon as the
+  take's files are finished, so it is done even when the screen has gone.
+  When the screen goes, the engine stops a take still listening, keeps it
+  as asked, and polls no more.
+- Back while a take is heard asks first: "Stop the Take and Leave?".
+
+Tests: `left_behind.rs` in the bridge, a take let go without Stop as a
+killed app leaves it, its record saying under 12.4 s of the 12.5 s heard;
+brought up to its sound, it opens with all of it. `ScratchTakesTest`: a take
+to keep is kept at the start and at Listen, one not to keep goes at Listen,
+one still heard is left alone. Before the change, Listen deleted the
+scratch folder whole.
+
+Left: a take cut off part way through an hour keeps that hour as WAV, which
+core opens as well as FLAC. Turning it into FLAC belongs with Stop's own
+conversion, which is to move off Stop's path (the review's S4).

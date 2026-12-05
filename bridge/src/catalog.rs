@@ -358,6 +358,33 @@ pub fn full_winds(dir: &str) -> Value {
     })
 }
 
+/// A take's folder left where takes are written as they are heard, by an
+/// app closed or killed before its Stop, or a tablet that ran flat:
+/// whether it is still being recorded into (its lock held), and how many
+/// seconds of sound it holds, read from the sound (core's
+/// `recorder::sound_on_disk_s`). With `mend`, for one that is to be kept,
+/// its `session.json` is brought up to that sound as the desktop app brings
+/// up a folder its program left (core's `recorder::mend_stopped`), its lock
+/// file goes, and its clock log goes as Stop takes it out
+/// ([`crate::sources::Shared::stop`]). A folder still recorded into is
+/// left as it is.
+pub fn left_behind(dir: &std::path::Path, mend: bool) -> Value {
+    if tg::recorder::in_use(dir) {
+        return json!({ "in_use": true, "length_s": null });
+    }
+    let length_s = if mend {
+        tg::recorder::remove_stale_lock(dir);
+        let length_s = tg::recorder::mend_stopped(dir).unwrap_or_else(|_| tg::recorder::sound_on_disk_s(dir));
+        if length_s.is_some() {
+            let _ = std::fs::remove_file(dir.join(tg::take::CLOCK_LOG));
+        }
+        length_s
+    } else {
+        tg::recorder::sound_on_disk_s(dir)
+    };
+    json!({ "in_use": false, "length_s": length_s })
+}
+
 /// The takes kept in `dir`, newest first: each folder with a
 /// `session.json`, as core's recorder leaves one.
 pub fn takes(dir: &str) -> Value {

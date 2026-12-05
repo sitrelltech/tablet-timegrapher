@@ -2,6 +2,8 @@
 
 package com.sitrelltech.tablettimegrapher.ui.bench
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,7 +67,7 @@ private val LiftPresets = listOf(44.0, 49.0, 50.0, 52.0, 53.0, 55.0)
 private const val PLAIN_READINGS = 1.5f
 
 /** What can lie over the bench, one at a time. */
-private enum class Over { Settings, TypeLift, TypeRate, StopTest }
+private enum class Over { Settings, TypeLift, TypeRate, StopTest, Leave }
 
 /** The menus that drop from the cards' fields, one at a time. */
 private enum class Menu { Calibre, Lift, Rate, Average }
@@ -105,6 +107,10 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
             else -> onListen(false)
         }
     }
+    // Back while a take is heard asks first: the app can't listen once it is left, and a take not
+    // stopped in it was lost before.
+    val activity = LocalActivity.current
+    BackHandler(enabled = phase == Phase.Listening || phase == Phase.Starting) { over = Over.Leave }
 
     // The sound panes sit under the Paper Strip; core is asked for them only while they show.
     val lower = if (!plain && settings.pane == Pane.PaperStrip) settings.lower else Lower.None
@@ -211,6 +217,32 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
                     },
                 ) {
                     Txt(test.stopText, Type.body(), modifier = Modifier.padding(20.dp))
+                }
+            }
+        }
+        Over.Leave -> {
+            if (phase != Phase.Listening && phase != Phase.Starting) {
+                over = null
+            } else {
+                Sheet(
+                    title = "Stop the Take and Leave?",
+                    onDismiss = { over = null },
+                    maxWidth = 600.dp,
+                    buttons = {
+                        WordButton("Stop and Leave", {
+                            over = null
+                            vm.stop()
+                            activity?.finish()
+                        })
+                        WordButton("Keep Listening", { over = null }, primary = true)
+                    },
+                ) {
+                    Txt(
+                        "The app can't listen once it is left, so the take stops here. " +
+                            if (kept) "It is kept in Takes." else "It is not kept: press Save first to keep it.",
+                        Type.body(),
+                        modifier = Modifier.padding(20.dp),
+                    )
                 }
             }
         }

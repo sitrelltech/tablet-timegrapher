@@ -517,6 +517,19 @@ fun fullWindsIn(dir: String): FullWinds =
 fun takesIn(dir: String): List<TakeDoc> =
     BridgeJson.decodeFromString(TakesDoc.serializer(), Native.takes(dir)).takes
 
+/** A take's folder left unfinished where takes are written as they are heard (bridge `catalog::left_behind`). */
+@Serializable
+data class LeftBehind(
+    /** Still recorded into: its lock is held. */
+    @SerialName("in_use") val inUse: Boolean = false,
+    /** Seconds of sound it holds, read from the sound; null where that can't be read. */
+    @SerialName("length_s") val lengthS: Double? = null,
+)
+
+/** Whether the take's folder [dir] is still recorded into, and its sound's length; with [mend], made ready to keep. */
+fun leftBehind(dir: String, mend: Boolean): LeftBehind =
+    BridgeJson.decodeFromString(LeftBehind.serializer(), Native.leftBehind(dir, mend))
+
 /** What the Positions Test's menus offer and say (the desktop app's). */
 @Serializable
 data class PositionsChoices(

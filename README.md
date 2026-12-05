@@ -280,6 +280,10 @@ sound. A take of more than an hour is kept an hour to a file
 (`audio-002.flac` and on, which its `session.json` lists in order), and
 the app opens it again with every hour, played one after the other as one
 sound.
+A take the app could not stop (the app closed or killed while it listened,
+or the tablet run flat) is kept at the next start, up to where its sound
+ends, when it was to be kept; Back asks first while a take is heard
+(DECISIONS 45).
 
 A take read without steady tones says so among its notes
 (`notch 9000,10000,13510`): give the same to `timegrapher analyze --notch`

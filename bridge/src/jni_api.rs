@@ -508,6 +508,22 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_tonesK
     })
 }
 
+/// A take's folder left unfinished where takes are written as they are
+/// heard: whether it is still recorded into, and its sound's length; with
+/// `mend`, brought up to its sound to be kept ([`catalog::left_behind`]).
+#[no_mangle]
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_leftBehind<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    dir: JString<'l>,
+    mend: jni::sys::jboolean,
+) -> jstring {
+    doc(&mut env, |env| {
+        let dir = text(env, &dir);
+        Ok(catalog::left_behind(Path::new(&dir), mend != 0))
+    })
+}
+
 /// The takes kept in a folder, newest first.
 #[no_mangle]
 pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_takes<'l>(

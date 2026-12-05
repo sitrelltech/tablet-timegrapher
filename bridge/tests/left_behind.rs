@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A take's folder left unfinished where takes are written as they are
+//! heard: the app closed or killed before its Stop, or the tablet run flat.
+//! Such a take was deleted at the next Listen though it was to be kept.
+//! `catalog::left_behind` says whether a folder is still recorded into, and
+//! brings one that is not up to its sound, with core's own calls.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+use tgbridge::catalog;
+use tgbridge::session::{Config, Session};
+use tgbridge::sources::{lock, Shared};
+use timegrapher_core as tg;
+
+use tg::capture::{Block, Event};
+use tg::synth::SynthConfig;
+
+const RATE: u32 = 48_000;
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("tgbridge-left-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn watch(seconds: f64) -> Vec<f32> {
+    let cfg = SynthConfig {
+        sample_rate: RATE,
+        duration_s: seconds,
+        bph: 21_600,
+        rate_s_per_day: 4.0,
+        beat_error_ms: 0.6,
+        ..Default::default()
+    };
+    tg::synth::generate(&cfg, |_| 270.0, |_| 0.0).samples
+}
+
+/// Feed `samples` in tenths of a second, each stamped as a microphone's.
+fn feed(s: &mut Session, samples: &[f32], start: SystemTime) {
+    let block = (RATE / 10) as usize;
+    let mut fed = 0;
+    for b in samples.chunks(block) {
+        fed += b.len();
+        s.feed(Event::Audio(Block {
+            samples: b.to_vec(),
+            at: start + Duration::from_secs_f64(fed as f64 / f64::from(RATE)),
+        }));
+    }
+}
+
+fn record(dir: &Path) -> serde_json::Value {
+    serde_json::from_slice(&std::fs::read(dir.join(tg::take::RECORD)).unwrap()).unwrap()
+}
+
+/// A microphone's take heard for 12.5 s, its session then let go without a
+/// Stop, as when the app is killed: its folder, still holding its sound.
+fn left_unstopped(scratch_dir: &Path) -> PathBuf {
+    let cfg = Config {
+        sample_rate: RATE,
+        average_s: 20.0,
+        save_dir: Some(scratch_dir.to_string_lossy().into_owned()),
+        software: "tgbridge test".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, true).expect("a session starts");
+    feed(&mut s, &watch(12.5), SystemTime::now());
+    let dir = PathBuf::from(s.snapshot(30.0)["status"]["take_dir"].as_str().expect("its folder").to_string());
+    // While it is heard, its folder is in use, and is left as it is.
+    let live = catalog::left_behind(&dir, true);
+    assert_eq!(live["in_use"], true, "{live}");
+    assert!(dir.join(tg::take::CLOCK_LOG).is_file(), "the clock log is left while it is heard");
+    drop(s);
+    dir
+}
+
+#[test]
+fn a_take_left_unstopped_is_brought_up_to_its_sound_to_keep() {
+    let dir = left_unstopped(&scratch("mend"));
+    let said = record(&dir)["duration_s"].as_f64().unwrap_or(0.0);
+    assert!(said < 12.4, "its record lags its sound, as one left unstopped does: {said} s");
+    // Looked at only: nothing is changed.
+    let looked = catalog::left_behind(&dir, false);
+    assert_eq!(looked["in_use"], false, "{looked}");
+    let length = looked["length_s"].as_f64().expect("the length of its sound");
+    assert!((length - 12.5).abs() < 0.11, "12.5 s of sound: {length}");
+    assert_eq!(record(&dir)["duration_s"].as_f64().unwrap_or(0.0), said, "looking changes nothing");
+    // Made ready to keep: its record says what its sound holds, and its clock log goes, as at Stop.
+    let mended = catalog::left_behind(&dir, true);
+    assert_eq!(mended["in_use"], false);
+    let now = record(&dir)["duration_s"].as_f64().expect("a length");
+    assert!((now - length).abs() < 1e-6, "{now} s written, {length} s heard");
+    assert!(!dir.join(tg::take::CLOCK_LOG).exists(), "no clock log");
+    let mut lock_file = dir.clone().into_os_string();
+    lock_file.push(".lock");
+    assert!(!Path::new(&lock_file).exists(), "no lock file left beside it");
+    // And it reads as a take, and opens again with all its sound.
+    let kept = catalog::read_take(&dir).expect("it reads as a take");
+    assert!(!kept.sound.is_empty());
+    let shared = Shared::take(&Config::default(), &dir, 50.0).expect("it opens");
+    let started = std::time::Instant::now();
+    while !lock(&shared.session).ended() {
+        assert!(started.elapsed().as_secs() < 60, "the opened take never ended");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let heard = shared.meter()[1];
+    assert!((heard - length).abs() < 0.11, "{heard} s heard again of {length} s");
+    shared.stop();
+}
+
+#[test]
+fn a_folder_with_no_sound_has_no_length() {
+    let dir = scratch("empty").join("2026-12-05T10-00-00_DU");
+    std::fs::create_dir_all(&dir).unwrap();
+    let looked = catalog::left_behind(&dir, true);
+    assert_eq!(looked["in_use"], false);
+    assert!(looked["length_s"].is_null(), "{looked}");
+}

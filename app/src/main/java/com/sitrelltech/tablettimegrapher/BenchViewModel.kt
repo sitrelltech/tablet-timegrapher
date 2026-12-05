@@ -25,7 +25,9 @@ import com.sitrelltech.tablettimegrapher.core.FullWinds
 import com.sitrelltech.tablettimegrapher.core.fullWindsIn
 import com.sitrelltech.tablettimegrapher.core.Input
 import com.sitrelltech.tablettimegrapher.core.Phase
+import com.sitrelltech.tablettimegrapher.core.ScratchTakes
 import com.sitrelltech.tablettimegrapher.core.SessionConfig
+import com.sitrelltech.tablettimegrapher.core.Snapshot
 import com.sitrelltech.tablettimegrapher.core.TakeDoc
 import com.sitrelltech.tablettimegrapher.core.TonesKnown
 import com.sitrelltech.tablettimegrapher.core.takesIn
@@ -87,15 +89,15 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             settings.collect { engine.setRowsAtUnlock(it.stripRowsAtUnlock) }
         }
-        // A take that is to be kept moves into Takes once core has finished its files.
-        viewModelScope.launch {
-            engine.phase.collect { phase -> if (phase == Phase.Stopped) keepIfAsked() }
-        }
+        // A take that is to be kept moves into Takes once core has finished its files: done by the
+        // engine itself, so it is done even if this screen has gone by then.
+        engine.afterStop = { snap -> keepIfAsked(snap) }
     }
 
     override fun onCleared() {
         audio.unregisterAudioDeviceCallback(plugged)
-        engine.stop()
+        // A take still listening is stopped and kept as asked; then the engine polls nothing more.
+        engine.close()
     }
 
     /** Look for microphones again, after plugging one in. */
@@ -117,6 +119,9 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
      * [takesDir]; not kept, it goes when the next take starts.
      */
     private val scratchDir: File get() = File(storage, "scratch").apply { mkdirs() }
+
+    /** What is left where takes are written as they are heard, and what becomes of it. */
+    private val scratch: ScratchTakes get() = ScratchTakes(scratchDir, takesDir)
 
     /** Where the steady tones each microphone was found to carry are remembered: beside the settings. */
     private val tonesFile: File get() = File(getApplication<Application>().filesDir, "tones.json")
@@ -270,7 +275,11 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     /** Save was pressed: keep the take on the bench, now or at Stop. */
     fun keepTake() {
         _kept.value = true
-        if (engine.phase.value == Phase.Stopped) keepIfAsked()
+        viewModelScope.launch(Dispatchers.IO) {
+            // Said on the take's own folder too, so it is kept even if the app can't stop it.
+            scratch.markKeep()
+            if (engine.phase.value == Phase.Stopped) keepIfAsked(engine.snapshot.value)
+        }
     }
 
     /** Why Save has nothing to keep, when it hasn't; null when it has. */
@@ -285,23 +294,20 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         else -> null
     }
 
-    private fun keepIfAsked() {
+    /** Keep the take [snap] is of, if it is to be kept: it moves into Takes. On a thread that may wait. */
+    private fun keepIfAsked(snap: Snapshot?) {
         if (!_kept.value) return
-        viewModelScope.launch(Dispatchers.IO) {
-            val dir = engine.snapshot.value?.status?.takeDir?.let(::File) ?: return@launch
-            // Already in Takes, or not there to move.
-            if (!dir.exists() || dir.parentFile?.canonicalPath != scratchDir.canonicalPath) return@launch
-            var to = File(takesDir, dir.name)
-            var n = 2
-            while (to.exists()) to = File(takesDir, "${dir.name}-${n++}")
-            if (dir.renameTo(to)) {
-                benchTake = to
-            } else {
-                _kept.value = false
-                engine.report("The take could not be moved into Takes.")
-            }
-            _takes.value = listTakes()
+        val dir = snap?.status?.takeDir?.let(::File) ?: return
+        // Already in Takes, or not there to move.
+        if (!dir.exists() || dir.parentFile?.canonicalPath != scratchDir.canonicalPath) return
+        val to = scratch.moveIntoTakes(dir)
+        if (to != null) {
+            benchTake = to
+        } else {
+            _kept.value = false
+            engine.report("The take could not be moved into Takes.")
         }
+        _takes.value = listTakes()
     }
 
     fun update(change: (AppSettings) -> AppSettings) = store.update(change)
@@ -390,11 +396,8 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         val s = settings.value
         val app = getApplication<Application>()
         val recording = s.input == InputKind.Microphone
-        if (recording) {
-            // The last take that was not kept goes now.
-            scratchDir.deleteRecursively()
-        }
-        _kept.value = recording && s.saveTakes
+        val keep = recording && s.saveTakes
+        _kept.value = keep
         benchTake = null
         benchTakeDeleted = false
         val config = SessionConfig(
@@ -430,7 +433,14 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         }
         engine.setStripSeconds(stripSeconds(s))
         // A test runs until its last position is read, whatever the test length set.
-        engine.start(input, config, if (test) 0 else s.testLengthS)
+        engine.start(input, config, if (test) 0 else s.testLengthS) {
+            if (recording) {
+                // The last take that was not kept goes now; one left unstopped and to be kept is kept.
+                val rescued = scratch.tidy(clear = true)
+                if (rescued > 0) _takes.value = listTakes()
+                if (keep) scratch.markKeep()
+            }
+        }
     }
 
     fun stop() = engine.stop()
@@ -519,5 +529,20 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     fun setStripSpan(seconds: Double) {
         update { it.copy(stripSpanS = seconds) }
         engine.setStripSeconds(seconds)
+    }
+
+    // Last, once everything above is in place: a take an earlier run could not stop, and was to be
+    // kept, is kept now.
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            val kept = scratch.tidy(clear = false)
+            if (kept > 0) {
+                _takes.value = listTakes()
+                engine.report(
+                    if (kept == 1) "A take the app could not stop was kept in Takes, up to where its sound ends."
+                    else "$kept takes the app could not stop were kept in Takes, up to where their sound ends.",
+                )
+            }
+        }
     }
 }
