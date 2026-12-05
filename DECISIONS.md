@@ -1413,3 +1413,22 @@ hours is most of a gigabyte to copy, and nothing said it was being done.
 Now one take is packed at a time: a press while one is packed packs
 nothing, Share and Save a Copy are dimmed meanwhile, and the Takes pane
 says "Packing a take…". Test: `PackingTest`.
+
+### 55. No tone is taken while no watch is heard
+
+The tone finder looks at the sound every ten seconds (38). A look made with
+no watch on the stand, in a quiet room, took the faint lines it found as
+steady tones: they were notched out of the take, remembered for the input
+for 30 days, and notched out of its next takes too, each notch costing
+about 1% of a core. A look no longer takes a tone while core's newest
+reading says no watch is heard. The first look, which sets the take's
+notches as it starts, comes before any reading and counts as before; a
+tone is remembered only once three looks running have found it, so it
+alone remembers nothing.
+
+The 6.01 kHz tone remembered on the tablet on 2026-12-05 came while the
+owner's watch was on the stand, so this does not drop it. The finder tells
+a watch's own ring from a steady tone only by its level; whether that one
+is the watch's is still to be looked at. Test:
+`tones::with_no_watch_heard_no_tone_is_remembered`, a steady tone and no
+watch for 45 s; before the change its input had the tone remembered.

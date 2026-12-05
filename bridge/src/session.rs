@@ -925,6 +925,13 @@ impl Session {
                 self.watch = None;
                 return;
             }
+            // A look made while core reads no watch heard (none on the
+            // stand, a quiet room) takes no tone: faint lines were notched
+            // out of the next takes and remembered for 30 days (DECISIONS
+            // 55). The first look comes before any reading, and counts.
+            if self.last.as_ref().is_some_and(|r| !r.watch_heard) {
+                continue;
+            }
             let new = self.follow.take(at_s, &found);
             self.saw(&new);
         }
