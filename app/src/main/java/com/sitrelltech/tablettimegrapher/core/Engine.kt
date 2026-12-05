@@ -168,6 +168,8 @@ class Engine {
                             _problem.value = why
                             stop()
                         },
+                        // What this microphone was found to carry before is notched out of this take too.
+                        onRouted = { key, name -> s.setInput(key, name) },
                     )
                 }
                 is Input.File -> {

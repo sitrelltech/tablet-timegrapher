@@ -76,6 +76,11 @@ data class AppSettings(
     val deviceKey: String = "",
     val source: SourceChoice = SourceChoice.Auto,
     val notchHz: List<Double> = emptyList(),
+    /**
+     * Listen to a take's first sound for steady tones (a USB connection's whine, say) and notch
+     * those out too, and remember what each microphone was found to carry.
+     */
+    val findTones: Boolean = true,
     /** Each input's known clock error, ppm, by the input's key. */
     val clockPpm: Map<String, Double> = emptyMap(),
     val filePath: String = "",

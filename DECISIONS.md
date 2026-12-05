@@ -709,4 +709,162 @@ What this leaves: the tones are this tablet's and this USB device's, found
 by hand from recordings. Another device will have others, and nothing in
 the app finds them yet. A take does not record which tones were notched
 while it was listened to; opened again, it is read with whatever Notch Out
-holds then.
+holds then. (37 builds both.)
+
+### 37. The steady tones are found, and core takes them out
+
+36 ended with tones found by hand and typed in. The owner asked for the
+app to find them itself (2026-12-04, evening). It does now, and what it
+finds it gives to core's own notch. This is the one place where something
+outside core has thresholds of its own, so what it does and what holds it
+to core is set down here.
+
+**What the sound holds**, looked at again on the afternoon's takes and on
+an 81 minute take recorded that evening with 36's four notches on:
+
+- *Lines* at whole multiples of 1 kHz: 9 kHz all afternoon (10% to 60% of
+  the power in the quiet between beats, -51 to -43 dBFS), 10 kHz and
+  8 kHz beside it (1% to 10%). Core knows them: its `usbclock` says a USB
+  microphone "hears its own bus", and the command line reads the sound
+  card's clock from the same lines ("from 8 USB lines in the recording").
+- *Humps* of noise a few hundred hertz wide, at 13.5 kHz (up to 23% of
+  the quiet), 9.6 kHz and 18.2 kHz (up to 9% and 7%), that come and go
+  together over minutes. In the 81 minute take they were not there for
+  its first five minutes (13.5 kHz at -60 dBFS, the level around it),
+  were there from ten minutes to twenty-five (-47 to -51), and were gone
+  by forty. In the 16:48 take the 13.5 kHz one rose 10 dB in the take's
+  first five seconds. What 36 called the background rising through the
+  afternoon was mostly these coming; what brings them is still not known.
+- Both stand at one level all through the quiet between two beats. The
+  watch's own sound does not: its ring at 6.4 kHz falls 13 dB from one
+  beat to the next.
+
+**What matters**, by the released command line on the 16:48 take, counting
+each whole second's unlock beat error over 4 s that lies within 0.3 ms of
+1.12 ms (one middle for every row, so the first row is not 36's figure):
+
+| Notched, Hz | Right |
+|---|---|
+| nothing | 26% |
+| 9000 | 55% |
+| 9000, 10000 | 74% |
+| 9000, 13500 | 73% |
+| 9000, 10000, 13500 | 98% |
+| 8000, 9000, 10000, 13500 (36's four) | 96% |
+| those and 9610 | 99% |
+
+Three places carry it. One more notch on the third row, at each of ten
+places from 2.5 to 22 kHz where there is no tone, left it between 97% and
+99%. At 7 kHz, where there is a line too faint to matter, it fell to 91%,
+for a reason not found (a notch at 6.38 kHz, on the watch's own ring, did
+not). So a notch is not always free: a tone is taken out when it holds a
+real share of the quiet, and otherwise left.
+
+**What was built** (`bridge/src/tones.rs`):
+
+- *A look* is 2.4 s of sound in three parts. In each, the spectrum of
+  frames of about 21 ms; the quiet in each bin is the level that runs of three
+  frames fall under a fifth of the time, so the ticks and what rings on
+  after them are not in it; the look's quiet is the least of its three
+  parts', so a passing sound is not in it either. Notches are then picked
+  one at a time: the frequency whose notch (core's own, Q 30, run both
+  ways, reckoned from its formula) takes the most of what stands over the
+  level around it. One is kept while it takes at least 3% of the quiet's
+  power and stands no more than 35 dB under the ticks; six at the most.
+- *Core takes its notches when a take starts*, and its `LiveAnalyzer` has
+  no way to change them after. So a take's first 2.4 s are held back from
+  core while the first look is taken, core is then started with what was
+  found, and the held sound is given to it. Core's first reading waits for
+  3 s of sound in any case, so this costs a take nothing. The take's
+  length runs on meanwhile.
+- *A tone that comes up later* cannot be taken out of that take. A look
+  is taken every ten seconds; a tone three looks running find is seen. It
+  is remembered for the microphone it came in on (a file beside the
+  settings, by the microphone Android routed to), the status line says it
+  came up and to Listen again, and that microphone's later takes are read
+  without it from their first sample, whether or not it is there yet. A
+  tone not seen for 30 days is forgotten; Settings > Microphone lists what
+  is remembered, and forgets it when asked.
+- *A take notes its notches* in its `session.json`, as one of core's notes
+  (`notch 9000,10000,13510`: what the command line's `--notch` takes).
+  Opened again, it is read without those, whatever is typed or remembered
+  by then. A take with no such note is read as before.
+- The typed Notch Out stays, and is always used. Find Steady Tones, on to
+  begin with, is beside it.
+
+**What holds it to core.** The module picks frequencies; core does the
+filtering and every reading.
+
+- A take whose tones were found reads as the same take with those tones
+  typed: the same reading and the same beats, to the last digit
+  (`a_take_whose_tones_are_found_reads_as_one_with_them_typed`).
+- Core's synthetic watch at four beat rates has nothing found in it, and
+  reads as it does with nothing looked for, to the last digit.
+- The notch reckoned with is core's: a tone through core's own filter
+  comes out as the formula says, within 1%.
+- Five one-minute excerpts of the tablet's takes, replayed through the
+  bridge with their tones looked for, against the released command line
+  reading the same file with the same tones given to `--notch`
+  (`scripts/tones-crosscheck.sh`; the recordings are not in the
+  repository):
+
+| Excerpt | Found, Hz | Command line with `--notch` | The app |
+|---|---|---|---|
+| 14:39, its start | 9010 | +6.059 s/d, 285.31°, 1.035 ms | +6.059, 285.29°, 1.035 |
+| 16:48, its start | 9000, 10000, 8000 | +2.830, 286.01°, 1.111 | +2.830, 286.28°, 1.111 |
+| 16:48, ten minutes in | 9020, 9960, 13510, 9610 | +0.673, 278.29°, 1.092 | +0.673, 278.29°, 1.092 |
+| 17:54, fifteen minutes in | 9020, 9620, 13510, 10010 | +2.721, 282.43°, 1.048 | +2.721, 281.59°, 1.051 |
+| a take with a quiet background | none | -32.919, 304.11°, 0.124 | -32.919, 304.22°, 0.124 |
+
+**What it would have done that afternoon**, worked out before it was
+built: a prototype of the look (in Python, not kept here; the bridge finds
+the same tones on the excerpts above) run over the takes in the order they
+were made, remembering as it went, and each take then read whole by the
+command line with what it would have been given.
+
+| Take | As recorded | Would have notched, Hz | Right | With 36's four |
+|---|---|---|---|---|
+| 14:39 | 100% | 9000 | 100% | 100% |
+| 15:39 | 100% | 9030, 13530 | 97% | 97% |
+| 16:38 | 26% | 9010, 9990, 13530, 18200 | 79% | 87% |
+| 16:48 | 26% | 9000, 10000, 8000, 13530, 18200 | 94% | 96% |
+| 17:22 | 45% | 9000, 10000, 8000, 2270, 13510, 9600 | 98% | 91% |
+| 17:54, its first hour | 68% | 9000, 8000, 10000, 2270, 13510, 9600 | 97% | 93% |
+
+About what the hand-picked four did, with nothing typed. The first take
+with a hump in it is the weak one, as it must be: 16:38 began before
+9.6 kHz had been seen.
+
+**What it costs.** A look takes under a millisecond on the emulator's
+computer, which by the Fire's thirty times slower would be some 25 ms
+every ten seconds there; that has not been measured on it. Each notch is
+another of core's filters over every reading's sound: about 1% of a
+processor core each on the Fire (36).
+
+**Not done, and why:**
+
+- *A filter of the bridge's own ahead of core*, which could take a tone
+  out the moment it comes up. The sound core read would then be the
+  bridge's work, with nothing of core's or the command line's to hold a
+  reading to. Core's notch, fixed for the take, was kept.
+- *Starting core again part way through a take* with more notches. It
+  would lose the take's beats and everything read of them.
+- *Asking upstream* for a way to change the notches of a `LiveAnalyzer`
+  that is listening, which would settle it. Nothing is posted there
+  without the owner's say.
+
+**What this leaves:**
+
+- It has not listened on the Fire itself yet: the tablet's battery was at
+  2% when this was finished, with the microphone in its one port. On the
+  emulator the app played the 16:48 excerpt, found its four tones and
+  read 1.10 ms.
+- The two thresholds come from one tablet, one microphone and one watch.
+- The notches move the unlock's beat error itself by a few hundredths of
+  a millisecond: the 17:54 take's first hour reads 1.04 to 1.16 ms with
+  different sets of them. Which is nearest the watch is not known.
+- A steady component near 2.27 kHz, at times a quarter of the quiet, is
+  found and notched like the rest. What it is has not been found out.
+- Core's `usbclock` could put the rates on the sound card's corrected
+  clock from the same USB lines, as the command line does. The app does
+  not use it.

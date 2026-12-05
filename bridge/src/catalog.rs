@@ -207,6 +207,9 @@ pub struct Kept {
     pub first_position: String,
     /// Each change of position after that: its second, and the position.
     pub moves: Vec<(f64, String)>,
+    /// The tones the take was read without as it was heard, Hz, where it
+    /// notes them ([`crate::tones::NOTE`]).
+    pub notch_hz: Option<Vec<f64>>,
     /// The take's sound, in the order it was recorded.
     pub sound: Vec<std::path::PathBuf>,
     pub doc: Value,
@@ -233,6 +236,13 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
             Some((n["audio_s"].as_f64()?, Position::parse(code)?.common().to_string()))
         })
         .collect();
+    // The take's own note of its notches: the last, were there two.
+    let notch_hz = s["notes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|n| crate::tones::noted(n["text"].as_str()?))
+        .last();
     // The positions in the order the watch was in them, each once.
     let mut positions: Vec<Position> = Vec::new();
     for code in std::iter::once(first.as_str()).chain(moves.iter().map(|m| m.1.as_str())) {
@@ -302,6 +312,7 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
         "lift_deg": s["lift_deg"],
         "breaks": s["breaks"].as_array().map_or(0, Vec::len),
         "figures": figures.flatten(),
+        "notch_hz": notch_hz,
         // A Positions Test's results kept beside it, as its list names them.
         "test": crate::positions::Kept::in_take(dir).map(|k| match k.wind_h {
             Some(h) => format!("Positions Test, {h:.1} h after full wind"),
@@ -319,6 +330,7 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
         lift_deg: s["lift_deg"].as_f64(),
         first_position: first,
         moves,
+        notch_hz,
         sound,
         doc,
     })

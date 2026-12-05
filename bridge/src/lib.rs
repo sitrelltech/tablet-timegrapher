@@ -9,6 +9,12 @@
 //! core's own surfaces do (the CLI's `record --live`, the desktop app's
 //! cards), and hands them to Kotlin as JSON.
 //!
+//! One thing is this crate's own: which steady tones a microphone carries
+//! in ([`tones`]), so that core's notches can be given them without
+//! anyone typing frequencies. It works out no reading by that. The
+//! filtering is core's, and a take read with the tones found reads as the
+//! same take with them typed.
+//!
 //! - [`session`]: one listening session, from sound in to a snapshot out.
 //! - [`overlay`]: the readings drawn over the Paper Strip on their own
 //!   scales, as the desktop app's strip draws them.
@@ -16,6 +22,9 @@
 //!   leads and reads it, with core's session figures for its table.
 //! - [`sources`]: the three inputs (microphone, a replayed file, core's
 //!   synthetic watch), all feeding one path.
+//! - [`tones`]: the steady tones a microphone carries in, found so that
+//!   core's notches can be given them. It picks frequencies; the notches
+//!   and every reading are core's.
 //! - [`catalog`]: what core knows that never changes while the app runs:
 //!   its palette, positions, averaging times, beat rates and calibre table.
 //! - [`jni_api`]: the functions Kotlin calls.
@@ -26,6 +35,7 @@ pub mod overlay;
 pub mod positions;
 pub mod session;
 pub mod sources;
+pub mod tones;
 
 /// The version of timegrapher-core built in, from Cargo.lock.
 pub const CORE_VERSION: &str = env!("TG_CORE_VERSION");

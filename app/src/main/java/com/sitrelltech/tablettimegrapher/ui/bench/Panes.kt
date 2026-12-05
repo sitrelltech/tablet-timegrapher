@@ -306,6 +306,27 @@ private fun SignalPane(
                     SettingsRow("Sample Rate", null) {
                         Txt(snapshot?.sampleRate?.takeIf { it > 0 }?.let { "$it Hz" } ?: "—", Type.body())
                     }
+                    val tones = snapshot?.status?.tones
+                    SettingsRow(
+                        "Notched Out",
+                        "Steady tones core takes out of the sound before it reads it: those typed in Settings, " +
+                            "those found in this take's first seconds, and those this microphone was found to carry before.",
+                    ) {
+                        Txt(
+                            tones?.text?.removePrefix("Notched out ") ?: if (tones?.finding == true) "Listening for them" else "Nothing",
+                            Type.body(),
+                            maxLines = 2,
+                        )
+                    }
+                    tones?.cameUp?.forEach { tone ->
+                        SettingsRow(
+                            "Came Up at ${axisTime(tone.atS, 1.0)}",
+                            "A steady tone that was not there when the take started. It stays in this take's sound: " +
+                                "core fixes its notches as a take starts.",
+                        ) {
+                            Txt("Near ${tone.text}", Type.body())
+                        }
+                    }
                     if (opened != null && source?.kind == "microphone") {
                         SettingsRow("Android Source", "How Android treats the sound before the app gets it.") {
                             Txt(Inputs.sourceName(opened.source), Type.body())

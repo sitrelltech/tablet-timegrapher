@@ -37,8 +37,10 @@ here was a day old.
 
 The rule the code keeps to: **core decides; the app draws.** Nothing
 outside `timegrapher-core` works out a reading, a window, a threshold or a
-sentence of fact. [DECISIONS.md](DECISIONS.md) says why things are as they
-are.
+sentence of fact. One thing is the bridge's own: which steady tones in a
+microphone's sound core's notches are given (`bridge/src/tones.rs`). It
+picks frequencies; the filtering and every reading stay core's.
+[DECISIONS.md](DECISIONS.md) says why things are as they are.
 
 ## What you need
 
@@ -135,7 +137,17 @@ icon in the top row) shows its level and what Android opened.
 - **Scope** under the strip: the latest beats' sound over 5 to 400 ms or
   one beat, 1 to 16 beats drawn over each other.
 - **Charts** of rate, amplitude and beat error over the take.
-- **Signal:** the input's level and what was opened.
+- **Signal:** the input's level, what was opened, and the tones notched
+  out.
+- **Steady tones taken out by themselves.** A take's first 2.4 seconds are
+  listened to for a steady whine in the sound, such as the lines a USB
+  microphone carries in from its own connection, and core's notches are
+  given what is found, before core has read anything. What a microphone
+  is found to carry is remembered for it and taken out of its later takes
+  from their start. The status line says what is notched out, and when a
+  tone has come up that the take on the bench is not read without.
+  Settings > Microphone has the switch (Find Steady Tones), the tones
+  remembered, and Notch Out for typing frequencies in.
 - **Positions Test:** the watch led through the six positions, with the
   table, the position lines, Copy and Share. Run again 24 hours after
   winding, it is set against the full-wind test: both tables, and the two
@@ -196,6 +208,15 @@ has Open Timegrapher's command-line tool read a take the bridge kept: the
 first leaves one on the device, the second pulls it and runs
 `timegrapher analyze` on its sound.
 
+```
+scripts/tones-crosscheck.sh "/path/to/timegrapher" take1.flac take2.wav
+```
+
+takes recordings of your own (a minute each is plenty; none comes with the
+source), replays each through the bridge on the device with its steady
+tones looked for, has the command-line tool read the same file with those
+tones given to `--notch`, and holds the bridge's figures to it.
+
 What the tests hold the readings to:
 
 | | Against | How close here |
@@ -207,6 +228,8 @@ What the tests hold the readings to:
 | A 24 hour half beside its full-wind test | core's `session::comparison` of the same figures | the same |
 | The strip's overlays | the trend's own readings, on core's round scales | the same |
 | The profile's sounds and dB scale | core's `tick_profiles` of the same sound | 0.05 ms; the dB as computed |
+| A take whose steady tones were found | the same take with those tones typed in | the same, to the last digit |
+| Five minutes of a tablet's recordings, their tones found | `timegrapher analyze --notch` 1.1.0 with the same tones | 0.001 s/d, 0.9°, 0.004 ms; run by hand (DECISIONS.md, 37) |
 | A real watch's recording, second by second | the trend `timegrapher analyze --trend` writes for the same file | on average 0.05 s/d and 0.8° apart; see below |
 
 The last row is not like the others, and was run once by hand (the
@@ -244,6 +267,11 @@ They are kept on the tablet under
 computer sees over USB. `timegrapher analyze audio-001.flac` reads a take's
 sound.
 
+A take read without steady tones says so among its notes
+(`notch 9000,10000,13510`): give the same to `timegrapher analyze --notch`
+to read it as the app did. Opened again in the app, it is read without
+those, whatever the settings hold by then.
+
 The tablet's clock is not steady enough to correct a sound card's clock by
 (Android steps it when it syncs), so a take carries no clock log, and its
 rates are on the input's own clock, with core's "input clock not corrected"
@@ -271,12 +299,20 @@ Microphone.
   for 4 h 23 min there showed what a slow tablet does to anything read
   under the session's lock (DECISIONS.md, 30).
 - **A USB microphone can carry the USB connection's own whine.** On that
-  Fire, steady tones at 8, 9 and 10 kHz and a band at 13.5 kHz grew
-  through an afternoon until core found a beat's unlock in the wrong place
-  for seconds at a time; the ticks were as loud as before. Typing those
-  tones into Settings > Microphone > Notch Out (core's own notch) put the
-  readings right (DECISIONS.md, 36). The tones were found by hand from
-  recordings: the app does not find them itself yet.
+  Fire, steady tones at 8, 9 and 10 kHz and humps of noise near 9.6, 13.5
+  and 18.2 kHz that come and go made core find a beat's unlock in the
+  wrong place for seconds at a time; the ticks were as loud as before.
+  Core's own notch at those tones put the readings right (DECISIONS.md,
+  36), and the app now finds them itself (37). What that has not had:
+  - The finding has run on that tablet's recordings, through the bridge
+    and in the app on an emulator, but the app has not yet listened with
+    it on the tablet itself.
+  - A tone that first comes up part way through a take stays in that take:
+    core takes its notches when a take starts. The status line says so,
+    and the next Listen takes it out.
+  - What counts as a tone worth taking out (3% of the sound between the
+    beats, no more than 35 dB under the ticks) was set from one tablet,
+    one microphone and one watch.
 - **Android 9 only: two hidden platform classes are asked for.** There
   Compose is refused the display lists it keeps its layers in and draws
   every change twice; `Android9Layers` asks the runtime to let this app

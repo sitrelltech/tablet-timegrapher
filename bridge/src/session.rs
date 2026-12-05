@@ -34,6 +34,12 @@ use tg::session::{self as reading, BeatErrorSource, Position};
 use tg::timing::Anchor;
 
 use crate::positions::{self, Phase as TestPhase};
+use crate::tones::{self, Notch};
+
+/// The most of a take's first sound held for its tones to be found in,
+/// seconds: a look and as much again, for one begun again after sound
+/// was lost. Past it core is given the sound with what is known by then.
+const HOLD_MOST_S: f64 = 2.0 * tones::LOOK_S;
 
 /// Most points kept in the trend over a whole take; older ones are thinned
 /// by core's [`keep_trend_point`], as `record --live` thins its own.
@@ -86,6 +92,16 @@ pub struct Config {
     pub clock_ppm: Option<f64>,
     /// Steady tones to notch out of the sound, Hz, as the CLI's `--notch`.
     pub notch_hz: Vec<f64>,
+    /// Look for steady tones in the take's first sound, and notch those
+    /// out too ([`crate::tones`]).
+    pub find_tones: bool,
+    /// The file the tones found on each input are remembered in, for a
+    /// microphone's takes. None remembers none.
+    pub tones_file: Option<String>,
+    /// The input's key in that file, where it is known as the take
+    /// starts. A microphone Android picks is named once it has picked
+    /// ([`Session::set_input`]).
+    pub input_key: String,
     /// Where the take's folder is made. None keeps no sound.
     pub save_dir: Option<String>,
     /// The program and version that made the take, for `session.json`.
@@ -113,6 +129,9 @@ impl Default for Config {
             settle_s: tg::take::SETTLE_S,
             clock_ppm: None,
             notch_hz: Vec::new(),
+            find_tones: false,
+            tones_file: None,
+            input_key: String::new(),
             save_dir: None,
             software: String::new(),
             test_measure_s: None,
@@ -479,6 +498,36 @@ pub struct Session {
     /// The scale each strip overlay was last drawn on, so it holds still
     /// while the readings move inside it (core's `steady_ends`).
     overlay_scales: [std::cell::Cell<Option<crate::overlay::Scale>>; 4],
+
+    /// The take's first sound, kept from core until the steady tones in
+    /// it are found ([`Self::release`]): core takes its notches when it
+    /// starts. None once core has the sound.
+    hold: Option<Vec<Live>>,
+    /// The samples held.
+    held: u64,
+    /// The look-out for steady tones; None where none is kept.
+    watch: Option<tones::Watch>,
+    /// Whether the first look has been taken.
+    looked: bool,
+    /// The tones the first look found.
+    found: Vec<tones::Tone>,
+    /// Whether the looks after the first are followed: a microphone's,
+    /// whose next take can be read without what this one saw.
+    follows: bool,
+    follow: tones::Follow,
+    /// The file the tones found on each input are remembered in.
+    tones_file: Option<PathBuf>,
+    /// What is remembered of this take's input, once the app has said
+    /// which it is ([`Self::set_input`]).
+    memory: Option<tones::Memory>,
+    /// The tones typed into the settings.
+    typed: Vec<f64>,
+    /// The notches the take is read with.
+    notches: Vec<Notch>,
+    /// The tones seen since those were fixed that the take is not read
+    /// without: each one's frequency, when it was seen, and whether the
+    /// input's next take is read without it.
+    came_up: Vec<(f64, f64, bool)>,
 }
 
 /// What a take's positions table was read of: a table of the same is the
@@ -560,7 +609,13 @@ impl Session {
         if cfg.sample_rate == 0 {
             return Err("the input gave no sample rate".into());
         }
-        let resolved = resolve(cfg.bph, cfg.lift_deg, &cfg.calibre, &cfg.notch_hz);
+        let notches = tones::typed(&cfg.notch_hz);
+        let typed: Vec<f64> = notches.iter().map(|n| n.hz).collect();
+        let resolved = resolve(cfg.bph, cfg.lift_deg, &cfg.calibre, &typed);
+        // The look-out listens above core's high-pass, where core does.
+        let watch = cfg
+            .find_tones
+            .then(|| tones::Watch::new(cfg.sample_rate, resolved.live.analysis.envelope.highpass_hz));
         let given_settle = if cfg.settle_s.is_finite() {
             cfg.settle_s.max(0.0)
         } else {
@@ -620,7 +675,7 @@ impl Session {
             None => None,
         };
         let take_dir = rec.as_ref().map(|r| r.dir().to_path_buf());
-        Ok(Session {
+        let mut session = Session {
             live,
             gaps: live_input.then(|| GapWatch::new(cfg.sample_rate)),
             rec,
@@ -669,7 +724,144 @@ impl Session {
             test_live_next: 0.0,
             take_table: None,
             overlay_scales: Default::default(),
-        })
+            hold: watch.is_some().then(Vec::new),
+            held: 0,
+            watch,
+            looked: false,
+            found: Vec::new(),
+            follows: live_input,
+            follow: tones::Follow::default(),
+            // Only a microphone's tones are an input's to remember.
+            tones_file: cfg.tones_file.as_ref().filter(|_| live_input).map(PathBuf::from),
+            memory: None,
+            typed,
+            notches,
+            came_up: Vec::new(),
+        };
+        session.set_input(&cfg.input_key, &cfg.device);
+        if session.hold.is_none() {
+            // Nothing to look for: the notches are the typed ones, now.
+            session.note_notches();
+        }
+        Ok(session)
+    }
+
+    /// Name the input the take is heard from, by the key the tones found
+    /// on each input are remembered under and the name the app gives it.
+    /// What is remembered of it is taken out of this take too, where its
+    /// first sound is still held ([`Self::release`]), and what this take
+    /// sees is remembered for it.
+    pub fn set_input(&mut self, key: &str, name: &str) {
+        let file = self.tones_file.as_ref().filter(|_| self.watch.is_some());
+        if let (Some(file), false) = (file, key.is_empty()) {
+            self.memory = Some(tones::Memory::open(file, key, name, tones::today()));
+        }
+    }
+
+    /// Note in the take which tones it is read without, where there are
+    /// any: one of core's notes, which opening the take again reads back
+    /// ([`tones::noted`]).
+    fn note_notches(&mut self) {
+        if self.notches.is_empty() {
+            return;
+        }
+        if let Some(rec) = self.rec.as_mut() {
+            if let Err(e) = rec.note(&tones::note_text(&self.notches)) {
+                self.rec_error = Some(format!("The take's notches could not be noted in it: {e}"));
+            }
+        }
+    }
+
+    /// The seconds of the take's first sound held back from core.
+    fn held_s(&self) -> f64 {
+        self.held as f64 / f64::from(self.live.sample_rate().max(1))
+    }
+
+    /// Give core the take's first sound, its notches fixed first: the
+    /// tones typed, then those the first look found and those remembered
+    /// of the input ([`tones::choose`]). Core takes its notches when it
+    /// starts, so where there are more than the typed it is started
+    /// again with them: it has been given no sound yet.
+    fn release(&mut self) {
+        let Some(held) = self.hold.take() else {
+            return;
+        };
+        let known = self.memory.as_ref().map_or(&[][..], tones::Memory::tones);
+        let rate = self.live.sample_rate();
+        let notches = tones::choose(&self.typed, &self.found, known, rate);
+        if notches.len() > self.notches.len() {
+            let hz: Vec<f64> = notches.iter().map(|n| n.hz).collect();
+            self.resolved = resolve(self.given_bph, self.given_lift, &self.calibre_name, &hz);
+            let mut live = LiveAnalyzer::new(rate, self.resolved.live.clone()).with_figures_as_file();
+            live.set_known(self.resolved.live.analysis.lift_known, false);
+            self.live = live;
+        }
+        self.notches = notches;
+        self.note_notches();
+        self.held = 0;
+        for l in held {
+            self.give(l);
+        }
+        self.passes += 1;
+    }
+
+    /// Hear `l` for steady tones: the take's first look, and for a
+    /// microphone the looks after it.
+    fn look_out(&mut self, l: &Live) {
+        let looks = match (self.watch.as_mut(), l) {
+            (None, _) => return,
+            (Some(watch), Live::Block(b)) => watch.hear(&b.samples),
+            (Some(watch), _) => {
+                // Sound was lost, or jumped: no look is taken across it.
+                watch.lost();
+                return;
+            }
+        };
+        for (at_s, found) in looks {
+            if !self.looked {
+                self.looked = true;
+                self.found.clone_from(&found);
+            }
+            if !self.follows {
+                // A file's tones are found once, as it starts.
+                self.watch = None;
+                return;
+            }
+            let new = self.follow.take(at_s, &found);
+            self.saw(&new);
+        }
+    }
+
+    /// The take saw the tones `new` for the first time: they are
+    /// remembered for its input, and one the take is not read without is
+    /// kept to be said ([`Self::tones_doc`]), with what becomes of it.
+    fn saw(&mut self, new: &[tones::Seen]) {
+        if new.is_empty() {
+            return;
+        }
+        let today = tones::today();
+        if let Some(memory) = self.memory.as_mut() {
+            // Now, not only at Stop: a take can end without one.
+            let _ = memory.remember(self.follow.seen(), today);
+        }
+        if self.hold.is_some() {
+            return;
+        }
+        let rate = self.live.sample_rate();
+        let next = self
+            .memory
+            .as_ref()
+            .map(|m| tones::choose(&self.typed, &[], m.tones(), rate));
+        for seen in new {
+            if self.notches.iter().any(|n| tones::same(seen.hz, n.hz)) {
+                continue;
+            }
+            let next = next
+                .as_ref()
+                .is_some_and(|next| next.iter().any(|n| tones::same(seen.hz, n.hz)));
+            self.came_up.push((seen.hz, self.live.duration_s(), next));
+        }
+        self.passes += 1;
     }
 
     pub fn passes(&self) -> u64 {
@@ -685,8 +877,10 @@ impl Session {
         self.ended
     }
 
+    /// The seconds of sound taken in: what core has, and what is held
+    /// for it while the take's tones are found.
     pub fn duration_s(&self) -> f64 {
-        self.live.duration_s()
+        self.live.duration_s() + self.held_s()
     }
 
     /// Take what an input sent, as `record`'s loop takes it.
@@ -720,18 +914,58 @@ impl Session {
         for l in came {
             self.take(l);
         }
+        if self.ended {
+            // Nothing more comes: what is held is all there is to read.
+            self.release();
+        }
     }
 
+    /// Take what the input gave: written to the take as it comes, heard
+    /// for steady tones, and given to core, at once or, while the take's
+    /// first sound is held, when its tones are found.
     fn take(&mut self, l: Live) {
+        self.write_down(&l);
+        self.look_out(&l);
+        let Some(hold) = self.hold.as_mut() else {
+            self.give(l);
+            return;
+        };
+        let before = self.held;
+        if let Live::Block(b) = &l {
+            self.held += b.samples.len() as u64;
+        }
+        hold.push(l);
+        // The take's length on the screen runs on while its sound is held.
+        let rate = u64::from(self.live.sample_rate().max(1));
+        if 2 * before / rate != 2 * self.held / rate {
+            self.passes += 1;
+        }
+        if self.looked || self.held as f64 >= HOLD_MOST_S * rate as f64 {
+            self.release();
+        }
+    }
+
+    /// Write `l` into the take, as `record`'s loop writes it.
+    fn write_down(&mut self, l: &Live) {
+        let Some(rec) = self.rec.as_mut() else {
+            return;
+        };
         match l {
             Live::Block(b) => {
-                if let Some(rec) = self.rec.as_mut() {
-                    if let Err(e) = rec.write(&b) {
-                        // Listening carries on; the take keeps what it has.
-                        self.rec_error = Some(format!("The sound could not be written: {e}"));
-                        self.rec = None;
-                    }
+                if let Err(e) = rec.write(b) {
+                    // Listening carries on; the take keeps what it has.
+                    self.rec_error = Some(format!("The sound could not be written: {e}"));
+                    self.rec = None;
                 }
+            }
+            lost => rec.lost_at(lost),
+        }
+    }
+
+    /// Give `l` to core.
+    fn give(&mut self, l: Live) {
+        match l {
+            Live::Block(b) => {
                 // As the app's feed: never held up by a read as a file.
                 if self.live.push_without_waiting(&b.samples) {
                     self.passes += 1;
@@ -742,9 +976,6 @@ impl Session {
                 // The input stalled, glitched or its queue filled: a
                 // break, the time lost left out.
                 let gap = lost.lost_s();
-                if let Some(rec) = self.rec.as_mut() {
-                    rec.lost_at(&lost);
-                }
                 self.live.skip(gap);
                 let text = match lost {
                     Live::Dropped(gap) => Some(format!(
@@ -1181,6 +1412,13 @@ impl Session {
         for l in held {
             self.take(l);
         }
+        // A take stopped inside its first look is read with what was
+        // known by then.
+        self.release();
+        if let Some(memory) = self.memory.as_mut() {
+            // What the take saw, with the most each tone came to hold.
+            let _ = memory.remember(self.follow.seen(), tones::today());
+        }
         self.state = State::Stopped;
         self.settle_to = None;
         // A test stopped part way keeps the positions measured so far.
@@ -1432,6 +1670,47 @@ impl Session {
         facts(&take, lift, if heard { r.beats_used } else { 0 })
     }
 
+    /// The tones the take is read without, for the status line: their
+    /// frequencies and the words for them, none where there are none.
+    /// `finding` while the take's first sound is held for them to be
+    /// found in. And the tones that have come up since, which it is not
+    /// read without: core's notches are fixed for the take.
+    fn tones_doc(&self) -> Value {
+        let hz: Vec<f64> = self.notches.iter().map(|n| n.hz).collect();
+        // Why each is one: typed, found in this take, or known of its input.
+        let why = |why: tones::Why| -> Vec<f64> {
+            self.notches.iter().filter(|n| n.why == why).map(|n| n.hz).collect()
+        };
+        let came: Vec<f64> = self.came_up.iter().map(|c| c.0).collect();
+        let came_text = (!came.is_empty()).then(|| {
+            let near = tones::list_text(&came);
+            // Whether the input's next take is read without them all.
+            match (came.len(), self.came_up.iter().all(|c| c.2)) {
+                (1, true) => format!("A steady tone came up near {near}: Listen again to take it out"),
+                (1, false) => format!("A steady tone came up near {near} and is not taken out"),
+                (_, true) => format!("Steady tones came up near {near}: Listen again to take them out"),
+                (_, false) => format!("Steady tones came up near {near} and are not taken out"),
+            }
+        });
+        json!({
+            "finding": self.hold.is_some(),
+            "notched_hz": hz,
+            "text": (!hz.is_empty()).then(|| format!("Notched out {}", tones::list_text(&hz))),
+            "typed_hz": why(tones::Why::Typed),
+            "found_hz": why(tones::Why::Found),
+            "known_hz": why(tones::Why::Known),
+            "came_up": self.came_up.iter().map(|(hz, at_s, _)| json!({
+                "hz": hz, "at_s": at_s, "text": tones::hz_text(*hz),
+            })).collect::<Vec<_>>(),
+            "came_up_text": came_text,
+        })
+    }
+
+    /// The notches the take is read with, Hz: what core was given.
+    pub fn notch_hz(&self) -> Vec<f64> {
+        self.resolved.live.analysis.envelope.notch_hz.clone()
+    }
+
     /// Everything the screen draws, as one document, each dot of the
     /// strip at its beat.
     pub fn snapshot(&self, strip_s: f64) -> Value {
@@ -1522,8 +1801,9 @@ impl Session {
             "state": if running { "listening" } else { "stopped" },
             "ended": self.ended,
             "error": self.error,
-            "recorded_s": t,
-            "recorded_text": tg::take_length::length_text(t),
+            // With the sound held while the take's tones are found.
+            "recorded_s": t + self.held_s(),
+            "recorded_text": tg::take_length::length_text(t + self.held_s()),
             "sample_rate": self.live.sample_rate(),
             "average_s": self.average_s,
             "settle_s": self.settle_s,
@@ -1544,6 +1824,7 @@ impl Session {
                 "take_dir": self.take_dir.as_ref().map(|d| d.to_string_lossy().into_owned()),
                 "saving": self.rec.is_some(),
                 "record_error": self.rec_error,
+                "tones": self.tones_doc(),
             },
             "strip": {
                 "span_s": span,

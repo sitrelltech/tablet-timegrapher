@@ -28,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -402,6 +403,26 @@ private fun MicrophoneSection(vm: BenchViewModel, settings: AppSettings) {
                         Modifier.width(210.dp),
                         placeholder = "None",
                     )
+                }
+                SettingsRow(
+                    "Find Steady Tones",
+                    "Listens to a take's first seconds for a steady whine in the sound, such as a USB " +
+                        "connection's, and notches it out too. What a microphone is found to carry is notched " +
+                        "out of its later takes from their start. Used from the next Listen.",
+                ) {
+                    Switch(settings.findTones, { v -> vm.update { it.copy(findTones = v) } })
+                }
+                val known by vm.tonesKnown.collectAsStateWithLifecycle()
+                // Read again whenever a take ends: it may have found more.
+                LaunchedEffect(busy) { vm.refreshTones() }
+                if (known.inputs.isNotEmpty()) {
+                    SettingsRow(
+                        "Tones Found",
+                        known.inputs.joinToString(" ") { "${it.name}: ${it.text}." } +
+                            " One not heard for 30 days is forgotten.",
+                    ) {
+                        WordButton("Forget", vm::forgetTones, enabled = !busy)
+                    }
                 }
             }
             ClockGroup(vm, settings)

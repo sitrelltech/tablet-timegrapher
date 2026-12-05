@@ -44,6 +44,9 @@ object Inputs {
     /** The key of "whichever microphone Android picks". */
     const val DEFAULT_KEY = ""
 
+    /** The key a microphone's steady tones are remembered under where Android does not say which it is. */
+    const val UNNAMED_KEY = "unnamed"
+
     private fun kindOf(type: Int): String? = when (type) {
         AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Built In"
         AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_ACCESSORY -> "USB"

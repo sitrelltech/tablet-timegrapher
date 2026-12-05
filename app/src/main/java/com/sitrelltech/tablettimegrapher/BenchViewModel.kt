@@ -27,7 +27,9 @@ import com.sitrelltech.tablettimegrapher.core.Input
 import com.sitrelltech.tablettimegrapher.core.Phase
 import com.sitrelltech.tablettimegrapher.core.SessionConfig
 import com.sitrelltech.tablettimegrapher.core.TakeDoc
+import com.sitrelltech.tablettimegrapher.core.TonesKnown
 import com.sitrelltech.tablettimegrapher.core.takesIn
+import com.sitrelltech.tablettimegrapher.core.tonesKnownIn
 import com.sitrelltech.tablettimegrapher.settings.AppSettings
 import com.sitrelltech.tablettimegrapher.settings.InputKind
 import com.sitrelltech.tablettimegrapher.settings.Pane
@@ -115,6 +117,35 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
      * [takesDir]; not kept, it goes when the next take starts.
      */
     private val scratchDir: File get() = File(storage, "scratch").apply { mkdirs() }
+
+    /** Where the steady tones each microphone was found to carry are remembered: beside the settings. */
+    private val tonesFile: File get() = File(getApplication<Application>().filesDir, "tones.json")
+
+    private val _tonesKnown = MutableStateFlow(TonesKnown())
+
+    /** The steady tones remembered, microphone by microphone, as the file had them when last read. */
+    val tonesKnown: StateFlow<TonesKnown> = _tonesKnown.asStateFlow()
+
+    /** Read what is remembered again. */
+    fun refreshTones() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _tonesKnown.value = try {
+                tonesKnownIn(tonesFile.absolutePath)
+            } catch (_: IllegalStateException) {
+                TonesKnown()
+            } catch (_: IllegalArgumentException) {
+                TonesKnown()
+            }
+        }
+    }
+
+    /** Forget every tone found: the next take of each microphone starts from what its own sound holds. */
+    fun forgetTones() {
+        viewModelScope.launch(Dispatchers.IO) {
+            tonesFile.delete()
+            _tonesKnown.value = TonesKnown()
+        }
+    }
 
     private val _takes = MutableStateFlow<List<TakeDoc>>(emptyList())
 
@@ -376,6 +407,9 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             settleS = settleS,
             clockPpm = if (s.input == InputKind.Microphone) s.clockPpm[clockKey(s)] else null,
             notchHz = s.notchHz,
+            findTones = s.findTones,
+            // Only a microphone's tones are its own to remember.
+            tonesFile = if (recording) tonesFile.absolutePath else null,
             // Only what a microphone heard is a take: it is written as it is heard, and kept at Stop or let go.
             saveDir = if (recording) scratchDir.absolutePath else null,
             software = software,

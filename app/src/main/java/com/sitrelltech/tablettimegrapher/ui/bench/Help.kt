@@ -106,6 +106,13 @@ object Help {
         "- Average Over: how many seconds of beats each reading is worked out over. Longer is steadier, " +
             "shorter follows changes sooner.",
         "- The time is how long the take has run; with a Test Length set, it shows that too.",
+        "## Steady Tones",
+        "- A take's first seconds are listened to for a steady whine in the sound, such as a USB " +
+            "connection's. What is found is notched out of the take, with what the microphone was found " +
+            "to carry in earlier takes: the status line says which.",
+        "- A tone that comes up later stays in that take, and the status line says so: Stop and Listen " +
+            "again to take it out.",
+        "- Settings > Microphone > Find Steady Tones turns this off.",
     )
 
     val calibre: List<String> by lazy {

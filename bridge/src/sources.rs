@@ -233,7 +233,9 @@ impl Shared {
     /// Open a kept take again: its sound replayed by core as a file is,
     /// with the watch, calibre, beat rate, lift angle and positions its
     /// `session.json` records, each change of position made at the second
-    /// it was made. Nothing is recorded again.
+    /// it was made. It is read without the tones it notes it was heard
+    /// without, and no others are looked for; a take with no such note is
+    /// read without the tones typed now. Nothing is recorded again.
     pub fn take(cfg: &Config, dir: &Path, speed: f64) -> Result<Arc<Shared>, String> {
         let kept = crate::catalog::read_take(dir)
             .ok_or_else(|| "This folder holds no take: it has no session.json.".to_string())?;
@@ -257,6 +259,9 @@ impl Shared {
             bph: kept.bph,
             lift_deg: kept.lift_deg.filter(|l| (l - from_calibre).abs() > 1e-9),
             position: kept.first_position.clone(),
+            notch_hz: kept.notch_hz.clone().unwrap_or_else(|| cfg.notch_hz.clone()),
+            find_tones: false,
+            tones_file: None,
             save_dir: None,
             test_measure_s: None,
             ..cfg.clone()
@@ -379,6 +384,13 @@ impl Shared {
                 at: SystemTime::now(),
             });
         }
+    }
+
+    /// Name the microphone the take is heard from, once Android has
+    /// picked it: what it was found to carry in earlier takes is taken
+    /// out of this one too ([`Session::set_input`]).
+    pub fn set_input(&self, key: &str, name: &str) {
+        lock(&self.session).set_input(key, name);
     }
 
     /// Passes run, seconds of sound taken in, and the level over the last

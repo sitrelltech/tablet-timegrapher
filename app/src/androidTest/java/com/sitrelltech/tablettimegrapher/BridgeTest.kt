@@ -19,6 +19,7 @@ import com.sitrelltech.tablettimegrapher.core.checkBph
 import com.sitrelltech.tablettimegrapher.core.checkClockPpm
 import com.sitrelltech.tablettimegrapher.core.checkLift
 import com.sitrelltech.tablettimegrapher.core.takesIn
+import com.sitrelltech.tablettimegrapher.core.tonesKnownIn
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -379,5 +380,67 @@ class BridgeTest {
         }
         assertNotNull("a missing file is refused", refused)
         assertTrue(refused!!.isNotBlank())
+    }
+
+    /**
+     * A steady tone in a microphone's sound, as a USB connection's whine: found in the take's first
+     * seconds and notched out, said in the status, noted in the take, and remembered for the
+     * microphone it came in on.
+     */
+    @Test
+    fun aMicrophonesSteadyToneIsFoundAndRemembered() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val takes = File(context.cacheDir, "tone-takes").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val remembered = File(context.cacheDir, "tones-test.json").apply { delete() }
+        val rate = 48_000
+        val sound = Native.demoSound(BridgeJson.encodeToString(DemoWatch.serializer(), DemoWatch()), rate, 10.0)
+        val config = SessionConfig(
+            sampleRate = rate,
+            device = "Test Microphone",
+            saveDir = takes.absolutePath,
+            software = "BridgeTest",
+            findTones = true,
+            tonesFile = remembered.absolutePath,
+        )
+        val frames = rate / 10
+        val block = FloatArray(frames)
+        Session.microphone(config).use { s ->
+            // As the reader's thread names the microphone Android routed to, before its first block.
+            s.setInput("test:usb", "Test USB Microphone")
+            val started = System.nanoTime()
+            var n = 0L
+            // 25 s: a tone is remembered once three looks running, ten seconds apart, have found it.
+            for (sent in 1..250) {
+                for (i in 0 until frames) {
+                    val tone = 0.02 * kotlin.math.sin(2.0 * Math.PI * 9000.0 * (n + i) / rate)
+                    block[i] = sound[((n + i) % sound.size).toInt()] + tone.toFloat()
+                }
+                n += frames
+                s.push(block, frames)
+                val wait = (started + (sent / 10.0 * 1e9).toLong() - System.nanoTime()) / 1_000_000
+                if (wait > 0) Thread.sleep(wait)
+            }
+            s.stop()
+            val snap = s.snapshot(30.0)!!
+            val tones = snap.status.tones
+            assertEquals(listOf(9000.0), tones.notchedHz)
+            assertEquals(listOf(9000.0), tones.foundHz)
+            assertEquals("Notched out 9 kHz", tones.text)
+            assertFalse(tones.finding)
+            assertNull("it was notched from the start: ${tones.cameUpText}", tones.cameUpText)
+            assertEquals(5.0, figure(snap.cards.rate.figure), 0.5)
+            // The take notes it, as the CLI's --notch would be given it.
+            val record = File(assertNotNullValue(snap.status.takeDir), "session.json").readText()
+            assertTrue("the take's note of its notch: $record", record.contains("\"notch 9000\""))
+        }
+        val known = tonesKnownIn(remembered.absolutePath)
+        assertEquals(listOf("Test USB Microphone"), known.inputs.map { it.name })
+        assertEquals(listOf(9000.0), known.inputs[0].hz)
+        assertEquals("9 kHz", known.inputs[0].text)
+        // A file that is not there remembers nothing, and says so without failing.
+        assertTrue(tonesKnownIn(File(context.cacheDir, "no-such-tones.json").absolutePath).inputs.isEmpty())
     }
 }

@@ -473,6 +473,39 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setPos
     })
 }
 
+/// Name the microphone a take is heard from, once Android has picked it:
+/// the key the tones found on it are remembered under, and its name.
+#[no_mangle]
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setInput<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    key: JString<'l>,
+    name: JString<'l>,
+) {
+    guard(&mut env, (), |env| {
+        let s = unsafe { session(handle) }?;
+        let key = text(env, &key);
+        let name = text(env, &name);
+        s.set_input(&key, &name);
+        Ok(())
+    })
+}
+
+/// The tones remembered in the file at `path`, input by input, for the
+/// settings to show.
+#[no_mangle]
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_tonesKnown<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    path: JString<'l>,
+) -> jstring {
+    doc(&mut env, |env| {
+        let path = text(env, &path);
+        Ok(crate::tones::known_doc(Path::new(&path), crate::tones::today()))
+    })
+}
+
 /// The takes kept in a folder, newest first.
 #[no_mangle]
 pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_takes<'l>(

@@ -76,6 +76,12 @@ object Native {
     /** [ppm] not a number for no correction. */
     @JvmStatic external fun setClockPpm(handle: Long, ppm: Double)
     @JvmStatic external fun setPosition(handle: Long, position: String)
+
+    /** Names the microphone a take is heard from, once Android has picked it: its key, and its name. */
+    @JvmStatic external fun setInput(handle: Long, key: String, name: String)
+
+    /** The steady tones remembered in the file at [path], microphone by microphone. */
+    @JvmStatic external fun tonesKnown(path: String): String
     @JvmStatic external fun recentre(handle: Long)
 
     /** A button of the Positions Test's step panel: "next", "redo", "pause" or "resume". */

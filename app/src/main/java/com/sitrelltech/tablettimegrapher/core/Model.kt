@@ -109,6 +109,26 @@ data class Cards(
 @Serializable
 data class Notice(@SerialName("at_s") val atS: Double, val text: String)
 
+/** A steady tone that came up after a take's notches were fixed. */
+@Serializable
+data class ToneSeen(val hz: Double = 0.0, @SerialName("at_s") val atS: Double = 0.0, val text: String = "")
+
+/** The steady tones a take is read without, and those that have come up in it since (bridge/src/tones.rs). */
+@Serializable
+data class Tones(
+    /** The take's first sound is still held for them to be found in. */
+    val finding: Boolean = false,
+    @SerialName("notched_hz") val notchedHz: List<Double> = emptyList(),
+    /** "Notched out 9, 10 and 13.5 kHz"; null where the take is read with every tone left in. */
+    val text: String? = null,
+    @SerialName("typed_hz") val typedHz: List<Double> = emptyList(),
+    @SerialName("found_hz") val foundHz: List<Double> = emptyList(),
+    @SerialName("known_hz") val knownHz: List<Double> = emptyList(),
+    @SerialName("came_up") val cameUp: List<ToneSeen> = emptyList(),
+    /** What to do about those, in a line; null where none has come up. */
+    @SerialName("came_up_text") val cameUpText: String? = null,
+)
+
 @Serializable
 data class Status(
     val limits: List<Fact> = emptyList(),
@@ -117,6 +137,7 @@ data class Status(
     @SerialName("take_dir") val takeDir: String? = null,
     val saving: Boolean = false,
     @SerialName("record_error") val recordError: String? = null,
+    val tones: Tones = Tones(),
 )
 
 /** The strip's beats, flat: each beat's time (s), lead (ms, positive early) and side (0 Tick, 1 Tock). */
@@ -745,6 +766,12 @@ data class SessionConfig(
     @SerialName("settle_s") val settleS: Double = 20.0,
     @SerialName("clock_ppm") val clockPpm: Double? = null,
     @SerialName("notch_hz") val notchHz: List<Double> = emptyList(),
+    /** Look for steady tones in the take's first sound, and notch those out too. */
+    @SerialName("find_tones") val findTones: Boolean = false,
+    /** The file the tones found on each microphone are remembered in. */
+    @SerialName("tones_file") val tonesFile: String? = null,
+    /** The microphone's key in that file, where it is known as the take starts. */
+    @SerialName("input_key") val inputKey: String = "",
     @SerialName("save_dir") val saveDir: String? = null,
     val software: String = "",
     /** A Positions Test to run from the take's start: how long each position is measured, seconds. */
@@ -784,6 +811,23 @@ fun calibreDetail(name: String): CalibreDetail? {
     if (text == "null") return null
     return BridgeJson.decodeFromString(CalibreDetail.serializer(), text)
 }
+
+/** What one microphone was found to carry, as the settings list it. */
+@Serializable
+data class KnownInput(
+    val key: String = "",
+    val name: String = "",
+    val hz: List<Double> = emptyList(),
+    /** "9, 10 and 13.5 kHz". */
+    val text: String = "",
+)
+
+/** The steady tones remembered, microphone by microphone. */
+@Serializable
+data class TonesKnown(val inputs: List<KnownInput> = emptyList())
+
+fun tonesKnownIn(path: String): TonesKnown =
+    BridgeJson.decodeFromString(TonesKnown.serializer(), Native.tonesKnown(path))
 
 fun checkBph(typed: String): Checked = BridgeJson.decodeFromString(Checked.serializer(), Native.checkBph(typed))
 fun checkLift(deg: Double): Checked = BridgeJson.decodeFromString(Checked.serializer(), Native.checkLift(deg))

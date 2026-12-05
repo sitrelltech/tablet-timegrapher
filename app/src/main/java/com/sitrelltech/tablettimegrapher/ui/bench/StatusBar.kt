@@ -117,6 +117,17 @@ fun StatusBar(
                     modifier = Modifier.weight(1f, fill = false),
                 )
             }
+            // The steady tones the take is read without, and any that came up after they were fixed.
+            val tones = status?.tones
+            val said = listOfNotNull(tones?.text, tones?.cameUpText.takeIf { phase == Phase.Listening })
+            if (said.isNotEmpty()) {
+                Txt(
+                    said.joinToString(" · "),
+                    Type.small(),
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
             Spacer(Modifier.weight(1f))
             LimitsChip("About the Readings Shown", status?.limits.orEmpty())
         }
