@@ -1371,8 +1371,11 @@ minutes longer, and the trend then took a reading at each second of the ten
 minutes under the session's lock, half a second on a desktop for one block.
 
 Blocks are now stamped by the wall clock as it read when the take began,
-moved on by the steady clock since (`Steady` in `sources.rs`), so the clock
-being set makes no break. A real break still is one, and the trend no
+moved on by a steady clock since (`Steady` in `sources.rs`), so the clock
+being set makes no break. On Android that steady clock is CLOCK_BOOTTIME,
+which counts the tablet's sleep, as `SystemClock.elapsedRealtime` does:
+Rust's `Instant` is CLOCK_MONOTONIC there, which stops while it sleeps, so
+a stall over a sleep would not have shown as a break (the review's point). A real break still is one, and the trend no
 longer takes a reading at each second of a stretch skipped for a break,
 where there is no sound to read: it goes on from the stretch's end. Test:
 `snapshot_parts::the_trend_reads_nothing_in_a_stretch_skipped_for_a_break`,

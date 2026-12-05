@@ -7,7 +7,7 @@ which is given beside this file.
 
 Written by `./gradlew :app:thirdPartyNotices` from bridge/Cargo.lock and
 the app's release runtime classpath, whose SHA-256 sums were:
-    Cargo.lock 314111fb26904fe57cf68d99e0bb7d5a341636ca393be63f471955e9a33a2b1c
+    Cargo.lock f6dddad8b0e67736ccb516a82949f20702ff39c092e70ebc2cc7eb4330f11636
     classpath  a63953fbe194da09660de5a278ca4e87ffa72dd86a36e8bbdcbddca897b9496b
 
 ========================================================================

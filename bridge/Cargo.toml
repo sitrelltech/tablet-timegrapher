@@ -23,6 +23,11 @@ realfft = "3.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
+# The steady clock that counts the tablet's sleep (sources.rs, `Steady`):
+# already in the lock file through other crates, so no package is added.
+[target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
+libc = "0.2"
+
 [profile.release]
 opt-level = 3
 # Asked for, but it does not reach the library the app ships: thin LTO is

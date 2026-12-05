@@ -567,27 +567,47 @@ impl Shared {
     }
 }
 
-/// The wall clock as it read when the take began, moved on by the steady
-/// clock since. A microphone's blocks were stamped by the wall clock, which
-/// steps when the tablet sets it from the network: the step read as a break,
-/// "The sound stopped for 600.0 s" with nothing lost, and the take as long
-/// again (DECISIONS 51).
+/// The wall clock as it read when the take began, moved on by a steady
+/// clock since that counts the tablet's sleep ([`boot_s`]). A microphone's
+/// blocks were stamped by the wall clock, which steps when the tablet sets
+/// it from the network: the step read as a break, "The sound stopped for
+/// 600.0 s" with nothing lost, and the take as long again (DECISIONS 51).
 struct Steady {
     wall0: SystemTime,
-    at0: Instant,
+    boot0: f64,
 }
 
 impl Steady {
     fn start() -> Steady {
         Steady {
             wall0: SystemTime::now(),
-            at0: Instant::now(),
+            boot0: boot_s(),
         }
     }
 
     fn now(&self) -> SystemTime {
-        self.wall0 + self.at0.elapsed()
+        self.wall0 + Duration::from_secs_f64((boot_s() - self.boot0).max(0.0))
     }
+}
+
+/// Seconds on the clock that only goes forward and counts the time the
+/// tablet sleeps: CLOCK_BOOTTIME, Android's `SystemClock.elapsedRealtime`.
+/// Rust's `Instant` there is CLOCK_MONOTONIC, which stops while it sleeps,
+/// so a stall over a sleep would not show as the break it is.
+#[cfg(any(target_os = "android", target_os = "linux"))]
+fn boot_s() -> f64 {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: `t` is a valid timespec for clock_gettime to fill.
+    unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut t) };
+    t.tv_sec as f64 + t.tv_nsec as f64 * 1e-9
+}
+
+/// [`boot_s`] where there is no CLOCK_BOOTTIME: the steady clock, from the
+/// first time it is asked.
+#[cfg(not(any(target_os = "android", target_os = "linux")))]
+fn boot_s() -> f64 {
+    static FIRST: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    FIRST.get_or_init(Instant::now).elapsed().as_secs_f64()
 }
 
 impl Drop for Shared {
