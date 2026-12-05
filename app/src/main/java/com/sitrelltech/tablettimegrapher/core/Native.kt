@@ -77,8 +77,8 @@ object Native {
     @JvmStatic external fun setClockPpm(handle: Long, ppm: Double)
     @JvmStatic external fun setPosition(handle: Long, position: String)
 
-    /** Names the microphone a take is heard from, once Android has picked it: its key, and its name. */
-    @JvmStatic external fun setInput(handle: Long, key: String, name: String)
+    /** Names the microphone a take is heard from, once Android has picked it: its key, its name, and whether it plugs in. */
+    @JvmStatic external fun setInput(handle: Long, key: String, name: String, plugsIn: Boolean)
 
     /** The steady tones remembered in the file at [path], microphone by microphone. */
     @JvmStatic external fun tonesKnown(path: String): String

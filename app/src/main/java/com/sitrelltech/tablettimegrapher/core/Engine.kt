@@ -169,7 +169,7 @@ class Engine {
                             stop()
                         },
                         // What this microphone was found to carry before is notched out of this take too.
-                        onRouted = { key, name -> s.setInput(key, name) },
+                        onRouted = { key, name, plugsIn -> s.setInput(key, name, plugsIn) },
                     )
                 }
                 is Input.File -> {

@@ -594,6 +594,113 @@ fn a_gap_in_a_live_input_is_a_break_as_record_takes_it() {
     assert!(record.rate_s_per_day.is_some(), "and it is a reading");
 }
 
+/// A live input whose sound stops for `gap_s` each time its own time
+/// passes one of `stops`, fed to `s` from where `fed` left off up to
+/// `to_s` of sound: each block stamped with when it would arrive.
+fn feed_with_stops(s: &mut Session, audio: &tg::Audio, fed: &mut usize, to_s: f64, stops: &[f64], gap_s: f64) {
+    use std::time::Duration;
+    let rate = f64::from(audio.sample_rate);
+    let frames = (audio.sample_rate / 10) as usize;
+    let base = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+    let to = ((to_s * rate) as usize).min(audio.samples.len());
+    while *fed < to {
+        let end = (*fed + frames).min(to);
+        let end_s = end as f64 / rate;
+        let late = gap_s * stops.iter().filter(|&&at| end_s > at).count() as f64;
+        s.feed(Event::Audio(Block {
+            samples: audio.samples[*fed..end].to_vec(),
+            at: base + Duration::from_secs_f64(end_s + late),
+        }));
+        *fed = end;
+    }
+}
+
+/// A microphone whose plug does not hold: its sound stops for 1.2 s after
+/// every 1.4 s, as a USB microphone's did on a tablet for an hour and a
+/// quarter (DECISIONS.md, 38). One stop is a break and no more. With the
+/// third in half a minute the status says that the microphone keeps
+/// cutting out, how often, and what to do about one that plugs in. Once
+/// the sound has held for half a minute it says so no longer, and a
+/// stopped take does not say it at all.
+#[test]
+fn a_microphone_that_keeps_cutting_out_is_said_to() {
+    let audio = watch(60.0, 21_600, 270.0, 5.0, 0.4);
+    let stops = [5.0, 6.4, 7.8];
+    let gap_s = 1.2;
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        average_s: 20.0,
+        ..Default::default()
+    };
+    let said = |s: &Session| s.snapshot(30.0)["status"]["cutting_out"].clone();
+
+    let mut s = Session::new(&cfg, true).expect("a session starts");
+    s.set_input("usb", "USB microphone", true);
+    let mut fed = 0;
+    // Core judges a stop once as much sound again has come after it.
+    feed_with_stops(&mut s, &audio, &mut fed, 7.0, &stops, gap_s);
+    assert_eq!(s.snapshot(30.0)["status"]["notices"].as_array().unwrap().len(), 1);
+    assert!(said(&s).is_null(), "one stop is not said: {}", said(&s));
+    feed_with_stops(&mut s, &audio, &mut fed, 12.0, &stops, gap_s);
+    let third = said(&s);
+    assert_eq!(third["times"], 3, "{third}");
+    assert_eq!(num(&third["over_s"]), 30.0);
+    assert_eq!(
+        third["text"],
+        "The microphone keeps cutting out, 3 times in the last 30 s: unplug it and plug it in again"
+    );
+    // Each is still a break of its own, said where it was and left out.
+    let snap = s.snapshot(30.0);
+    let notices = snap["status"]["notices"].as_array().unwrap();
+    assert_eq!(notices.len(), 3, "{notices:?}");
+    assert!(notices.iter().all(|n| n["text"].as_str().is_some_and(|t| t.starts_with("The sound stopped for 1.2 s"))));
+    // The take's clock has the 3.6 s lost in it, and the first stop ended
+    // at 6.2 s of it. At 31 s of sound (34.6 s of the take) all three lie
+    // within half a minute; at 34 s (37.6 s), two.
+    feed_with_stops(&mut s, &audio, &mut fed, 31.0, &stops, gap_s);
+    assert_eq!(said(&s)["times"], 3, "{}", said(&s));
+    feed_with_stops(&mut s, &audio, &mut fed, 34.0, &stops, gap_s);
+    assert!(said(&s).is_null(), "the sound has held: {}", said(&s));
+    assert!(s.snapshot(30.0)["reading"]["rate_s_per_day"].is_number(), "and the watch is read");
+
+    // An input that does not plug in is not told to be plugged in again;
+    // and a stopped take says nothing of it.
+    let mut s = Session::new(&cfg, true).expect("a session starts");
+    let mut fed = 0;
+    feed_with_stops(&mut s, &audio, &mut fed, 12.0, &stops, gap_s);
+    assert_eq!(said(&s)["text"], "The sound keeps cutting out, 3 times in the last 30 s");
+    let _ = s.stop();
+    assert!(said(&s).is_null(), "{}", said(&s));
+}
+
+/// The same from a take's first second, with the take's steady tones
+/// looked for: no look can be finished in 1.4 s of sound, the sound held
+/// for one is given to core when it has waited long enough, and the
+/// stops in it are counted then.
+#[test]
+fn cutting_out_from_the_first_second_is_said_with_tones_looked_for() {
+    let audio = watch(30.0, 21_600, 270.0, 5.0, 0.4);
+    let stops: Vec<f64> = (0..21).map(|i| 1.0 + 1.4 * f64::from(i)).collect();
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        average_s: 20.0,
+        find_tones: true,
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, true).expect("a session starts");
+    s.set_input("usb", "USB microphone", true);
+    let mut fed = 0;
+    feed_with_stops(&mut s, &audio, &mut fed, 8.0, &stops, 1.2);
+    let snap = s.snapshot(30.0);
+    assert_eq!(snap["status"]["tones"]["finding"], false, "{}", snap["status"]["tones"]);
+    let said = &snap["status"]["cutting_out"];
+    assert!(said["times"].as_u64().is_some_and(|n| n >= 3), "{said}");
+    feed_with_stops(&mut s, &audio, &mut fed, 30.0, &stops, 1.2);
+    // 2.6 s from one stop to the next: eleven or twelve in half a minute.
+    let said = s.snapshot(30.0)["status"]["cutting_out"].clone();
+    assert!(matches!(said["times"].as_u64(), Some(11 | 12)), "{said}");
+}
+
 /// The Tick Tock Profile and the Scope are core's: each side's typical
 /// sound with the marks the engine read on it, and the latest beats'
 /// sound in a window round each.

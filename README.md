@@ -37,9 +37,11 @@ here was a day old.
 
 The rule the code keeps to: **core decides; the app draws.** Nothing
 outside `timegrapher-core` works out a reading, a window, a threshold or a
-sentence of fact. One thing is the bridge's own: which steady tones in a
-microphone's sound core's notches are given (`bridge/src/tones.rs`). It
-picks frequencies; the filtering and every reading stay core's.
+sentence of fact. Two things are the bridge's own: which steady tones in
+a microphone's sound core's notches are given (`bridge/src/tones.rs`), and
+how many of core's breaks in how long are called a microphone that keeps
+cutting out. The first picks frequencies and the second words one line;
+the filtering, the breaks and every reading stay core's.
 [DECISIONS.md](DECISIONS.md) says why things are as they are.
 
 ## What you need
@@ -137,8 +139,8 @@ icon in the top row) shows its level and what Android opened.
 - **Scope** under the strip: the latest beats' sound over 5 to 400 ms or
   one beat, 1 to 16 beats drawn over each other.
 - **Charts** of rate, amplitude and beat error over the take.
-- **Signal:** the input's level, what was opened, and the tones notched
-  out.
+- **Signal:** the input's level, what was opened, the tones notched out,
+  and each break in the sound.
 - **Steady tones taken out by themselves.** A take's first 2.4 seconds are
   listened to for a steady whine in the sound, such as the lines a USB
   microphone carries in from its own connection, and core's notches are
@@ -148,6 +150,12 @@ icon in the top row) shows its level and what Android opened.
   tone has come up that the take on the bench is not read without.
   Settings > Microphone has the switch (Find Steady Tones), the tones
   remembered, and Notch Out for typing frequencies in.
+- **A microphone that keeps cutting out is said to.** Sound that stops and
+  comes back is a break, as core finds it. When that has happened three
+  times in half a minute the status line says so under a warning mark,
+  with how often, and of a microphone that plugs in, to unplug it and
+  plug it in again. It says so until the sound has held for half a
+  minute.
 - **Positions Test:** the watch led through the six positions, with the
   table, the position lines, Copy and Share. Run again 24 hours after
   winding, it is set against the full-wind test: both tables, and the two
@@ -317,14 +325,15 @@ Microphone.
   - What counts as a tone worth taking out (3% of the sound between the
     beats, no more than 35 dB under the ticks) was set from one tablet,
     one microphone and one watch.
-- **A USB microphone that keeps dropping out is not named as such.** On
+- **A USB microphone that keeps cutting out has only been seen once.** On
   that Fire, one morning, the microphone joined and left every 2.6 s for
   75 minutes until its plug was pulled and put back (Android's own log
   shows it; DECISIONS.md, 38). The app left each gap out as a break and
-  kept the take, 1,702 breaks in all, but nothing on the bench said that
-  the microphone kept dropping out. If the cards read Waiting for Beats
-  with a watch ticking on the microphone, look at Signal's Breaks, and
-  put the plug in again.
+  kept the take, 1,702 breaks in all, and nothing on the bench said that
+  the microphone kept cutting out. The status line says it now (39): that
+  is held by tests that stop a microphone's sound as it stopped then, and
+  has not yet met a plug that does not hold. What sets such a loop off is
+  not known.
 - **Android 9 only: two hidden platform classes are asked for.** There
   Compose is refused the display lists it keeps its layers in and draws
   every change twice; `Android9Layers` asks the runtime to let this app

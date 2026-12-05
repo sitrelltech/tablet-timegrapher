@@ -282,10 +282,15 @@ private fun SignalPane(
                     }
                 }
                 val notices = snapshot?.status?.notices.orEmpty()
+                // While the sound keeps cutting out, that is said over the breaks themselves.
+                val cuttingOut = snapshot?.status?.cuttingOut?.takeIf { phase == Phase.Listening }
                 if (notices.isNotEmpty()) {
                     SettingsGroup("Breaks") {
+                        if (cuttingOut != null) {
+                            SettingsRow("Cutting Out", cuttingOut.text, first = true) {}
+                        }
                         notices.asReversed().forEachIndexed { i, n ->
-                            SettingsRow(axisTime(n.atS, 1.0), n.text, first = i == 0) {}
+                            SettingsRow(axisTime(n.atS, 1.0), n.text, first = i == 0 && cuttingOut == null) {}
                         }
                     }
                 }

@@ -82,10 +82,11 @@ class Session private constructor(handle: Long) : AutoCloseable {
 
     /**
      * Names the microphone the take is heard from, by the [key] its steady tones are remembered under:
-     * what it was found to carry in earlier takes is notched out of this one too.
+     * what it was found to carry in earlier takes is notched out of this one too. [plugsIn] says
+     * whether it has a plug: what to try is said of one whose sound keeps cutting out.
      */
-    fun setInput(key: String, name: String) {
-        use { Native.setInput(it, key, name) }
+    fun setInput(key: String, name: String, plugsIn: Boolean) {
+        use { Native.setInput(it, key, name, plugsIn) }
     }
 
     fun recentre() {

@@ -50,6 +50,14 @@ const SPARK_S: f64 = 60.0;
 const ANCHOR_BEATS: usize = 16;
 /// Breaks said in the status line: the newest of them.
 const MAX_NOTICES: usize = 20;
+/// An input keeps cutting out when its sound has stopped and come back
+/// this many times ([`Live::Break`], as core's gap rule finds each) within
+/// this many seconds of the take. One is a knock on a cable; three in half
+/// a minute is a plug that does not hold. What a break is stays core's;
+/// only when to say that they keep coming is settled here (DECISIONS.md,
+/// 39).
+const CUTS_TIMES: usize = 3;
+const CUTS_OVER_S: f64 = 30.0;
 /// The strip's rows are set by the middle of the readings of this long
 /// before each beat, seconds ([`steady_aheads`]): long enough that a
 /// stretch of readings whose unlock was found in the wrong place (on a
@@ -483,6 +491,12 @@ pub struct Session {
     last: Option<LiveReading>,
     passes: u64,
     notices: VecDeque<(f64, String)>,
+    /// When the sound last stopped and came back, in the take's own time:
+    /// those [`Self::cutting_out`] can still count.
+    cuts: VecDeque<f64>,
+    /// Whether the input is one that plugs in, as the app says of it
+    /// ([`Self::set_input`]): what to do about one that keeps cutting out.
+    plugs_in: bool,
 
     /// The Positions Test on the bench, running or finished.
     test: Option<positions::Test>,
@@ -719,6 +733,8 @@ impl Session {
             last: None,
             passes: 0,
             notices: VecDeque::new(),
+            cuts: VecDeque::new(),
+            plugs_in: false,
             test,
             test_live: None,
             test_live_next: 0.0,
@@ -738,7 +754,8 @@ impl Session {
             notches,
             came_up: Vec::new(),
         };
-        session.set_input(&cfg.input_key, &cfg.device);
+        // Whether it plugs in is not known until Android has routed to it.
+        session.set_input(&cfg.input_key, &cfg.device, false);
         if session.hold.is_none() {
             // Nothing to look for: the notches are the typed ones, now.
             session.note_notches();
@@ -747,11 +764,12 @@ impl Session {
     }
 
     /// Name the input the take is heard from, by the key the tones found
-    /// on each input are remembered under and the name the app gives it.
-    /// What is remembered of it is taken out of this take too, where its
-    /// first sound is still held ([`Self::release`]), and what this take
-    /// sees is remembered for it.
-    pub fn set_input(&mut self, key: &str, name: &str) {
+    /// on each input are remembered under and the name the app gives it,
+    /// and say whether it is one that plugs in. What is remembered of it
+    /// is taken out of this take too, where its first sound is still held
+    /// ([`Self::release`]), and what this take sees is remembered for it.
+    pub fn set_input(&mut self, key: &str, name: &str, plugs_in: bool) {
+        self.plugs_in = plugs_in;
         let file = self.tones_file.as_ref().filter(|_| self.watch.is_some());
         if let (Some(file), false) = (file, key.is_empty()) {
             self.memory = Some(tones::Memory::open(file, key, name, tones::today()));
@@ -977,6 +995,14 @@ impl Session {
                 // break, the time lost left out.
                 let gap = lost.lost_s();
                 self.live.skip(gap);
+                if matches!(lost, Live::Break(_)) {
+                    // The sound stopped and has come back.
+                    let at = self.live.duration_s();
+                    self.cuts.push_back(at);
+                    while self.cuts.front().is_some_and(|&was| was <= at - CUTS_OVER_S) {
+                        self.cuts.pop_front();
+                    }
+                }
                 let text = match lost {
                     Live::Dropped(gap) => Some(format!(
                         "{} of sound was lost (the input's queue filled). It is left out as a break.",
@@ -1706,6 +1732,29 @@ impl Session {
         })
     }
 
+    /// Whether the input keeps cutting out, for the status line: its
+    /// sound has stopped and come back [`CUTS_TIMES`] times or more in
+    /// the take's last [`CUTS_OVER_S`] seconds. Said while the take
+    /// listens, and no longer once the sound has held that long. Each
+    /// break is still said by itself among the notices.
+    fn cutting_out(&self) -> Value {
+        if self.state != State::Listening {
+            return Value::Null;
+        }
+        let from = self.live.duration_s() - CUTS_OVER_S;
+        let times = self.cuts.iter().filter(|&&at| at > from).count();
+        if times < CUTS_TIMES {
+            return Value::Null;
+        }
+        let over = format!("{times} times in the last {CUTS_OVER_S:.0} s");
+        let text = if self.plugs_in {
+            format!("The microphone keeps cutting out, {over}: unplug it and plug it in again")
+        } else {
+            format!("The sound keeps cutting out, {over}")
+        };
+        json!({ "times": times, "over_s": CUTS_OVER_S, "text": text })
+    }
+
     /// The notches the take is read with, Hz: what core was given.
     pub fn notch_hz(&self) -> Vec<f64> {
         self.resolved.live.analysis.envelope.notch_hz.clone()
@@ -1825,6 +1874,7 @@ impl Session {
                 "saving": self.rec.is_some(),
                 "record_error": self.rec_error,
                 "tones": self.tones_doc(),
+                "cutting_out": self.cutting_out(),
             },
             "strip": {
                 "span_s": span,

@@ -129,6 +129,10 @@ data class Tones(
     @SerialName("came_up_text") val cameUpText: String? = null,
 )
 
+/** An input whose sound keeps stopping and coming back: how often of late, and the line to say so. */
+@Serializable
+data class CuttingOut(val times: Int = 0, @SerialName("over_s") val overS: Double = 0.0, val text: String = "")
+
 @Serializable
 data class Status(
     val limits: List<Fact> = emptyList(),
@@ -138,6 +142,8 @@ data class Status(
     val saving: Boolean = false,
     @SerialName("record_error") val recordError: String? = null,
     val tones: Tones = Tones(),
+    /** Null while the sound holds, and once a take has stopped. */
+    @SerialName("cutting_out") val cuttingOut: CuttingOut? = null,
 )
 
 /** The strip's beats, flat: each beat's time (s), lead (ms, positive early) and side (0 Tick, 1 Tock). */

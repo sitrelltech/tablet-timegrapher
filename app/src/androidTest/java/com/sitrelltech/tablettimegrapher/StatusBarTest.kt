@@ -14,6 +14,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sitrelltech.tablettimegrapher.audio.MicCapture
+import com.sitrelltech.tablettimegrapher.core.CuttingOut
 import com.sitrelltech.tablettimegrapher.core.DemoWatch
 import com.sitrelltech.tablettimegrapher.core.Fact
 import com.sitrelltech.tablettimegrapher.core.Phase
@@ -47,7 +48,7 @@ class StatusBarTest {
     private val cameUp = "A steady tone came up near 2.28 kHz: Listen again to take it out"
 
     /** A take's snapshot as a microphone's reads while it listens, with these tones and limits. */
-    private fun listening(tones: Tones, limits: List<Fact>): Snapshot {
+    private fun listening(tones: Tones, limits: List<Fact>, cuttingOut: CuttingOut? = null): Snapshot {
         val watch = DemoWatch(bph = 21_600, seconds = 6.0, speed = 25.0)
         val real = Session.demo(SessionConfig(averageS = 20.0), watch).use { s ->
             val until = System.currentTimeMillis() + 60_000
@@ -62,7 +63,13 @@ class StatusBarTest {
             sampleRate = 48_000,
             calibre = "Seiko NH35A",
             source = SourceDoc("microphone", "Microphone", 48_000),
-            status = real.status.copy(tones = tones, limits = limits, signal = "29.7×", takeDir = "/takes/kept"),
+            status = real.status.copy(
+                tones = tones,
+                limits = limits,
+                signal = "29.7×",
+                takeDir = "/takes/kept",
+                cuttingOut = cuttingOut,
+            ),
         )
     }
 
@@ -103,6 +110,17 @@ class StatusBarTest {
         show(listening(Tones(text = notched, cameUpText = cameUp), limits))
         assertFalse("the tones", cutShort(cameUp))
         compose.onNodeWithText("1 Faint Side Left Out +1").assertExists()
+    }
+
+    /** A microphone that keeps cutting out is said before the take's other facts, whole. */
+    @Test
+    fun aMicrophoneThatKeepsCuttingOutIsSaidInFull() {
+        val words = "The microphone keeps cutting out, 11 times in the last 30 s: unplug it and plug it in again"
+        val limits = listOf(Fact("1 Faint Side Left Out", "One side's sound was too faint to read."))
+        show(listening(Tones(text = notched), limits, CuttingOut(11, 30.0, words)))
+        assertFalse(cutShort(words))
+        compose.onNodeWithText("Keeping the Take").assertExists()
+        compose.onNodeWithText("1 Faint Side Left Out").assertExists()
     }
 
     @Test

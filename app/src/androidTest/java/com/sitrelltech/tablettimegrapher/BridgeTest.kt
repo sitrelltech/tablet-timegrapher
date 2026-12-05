@@ -326,6 +326,60 @@ class BridgeTest {
     }
 
     /**
+     * A microphone whose sound stops for 1.2 s after every 1.4 s, as one's did on a tablet whose
+     * plug did not hold: pushed at a microphone's pace, three stops running. The status then says
+     * that it keeps cutting out, and of one that plugs in, what to do; a stopped take says nothing.
+     */
+    @Test
+    fun aMicrophoneThatKeepsCuttingOutIsSaidSo() {
+        val rate = 48_000
+        val sound = Native.demoSound(BridgeJson.encodeToString(DemoWatch.serializer(), DemoWatch()), rate, 10.0)
+        val frames = rate / 10
+        val block = FloatArray(frames)
+        var at = 0
+        Session.microphone(SessionConfig(sampleRate = rate, device = "Test Microphone")).use { s ->
+            s.setInput("test:usb", "Test USB Microphone", true)
+            val started = System.nanoTime()
+            var sent = 0
+            var stoppedS = 0.0
+            fun pushFor(seconds: Double) {
+                val until = sent + (seconds * 10).toInt()
+                while (sent < until) {
+                    for (i in 0 until frames) block[i] = sound[(at + i) % sound.size]
+                    at = (at + frames) % sound.size
+                    s.push(block, frames)
+                    sent++
+                    val due = started + ((sent / 10.0 + stoppedS) * 1e9).toLong()
+                    val wait = (due - System.nanoTime()) / 1_000_000
+                    if (wait > 0) Thread.sleep(wait)
+                }
+            }
+            pushFor(4.0)
+            repeat(2) {
+                Thread.sleep(1_200)
+                stoppedS += 1.2
+                pushFor(1.4)
+            }
+            // Core judges a stop once as much sound again has come after it: two are known by now, at most.
+            assertNull("two stops are not said", s.snapshot(30.0)!!.status.cuttingOut)
+            Thread.sleep(1_200)
+            stoppedS += 1.2
+            pushFor(3.0)
+            val status = s.snapshot(30.0)!!.status
+            val said = assertNotNullValue(status.cuttingOut)
+            assertTrue("three stops: ${said.times}", said.times >= 3)
+            assertEquals(30.0, said.overS, 0.0)
+            assertTrue(
+                said.text,
+                Regex("The microphone keeps cutting out, \\d+ times in the last 30 s: unplug it and plug it in again").matches(said.text),
+            )
+            assertTrue("each is a break of its own: ${status.notices}", status.notices.count { it.text.startsWith("The sound stopped for 1.") } >= 3)
+            s.stop()
+            assertNull("a stopped take says nothing of it", s.snapshot(30.0)!!.status.cuttingOut)
+        }
+    }
+
+    /**
      * Average Over changed while a watch is heard: the cards take it at once, the take goes on,
      * the trend is read again behind it, and Stop does not wait for that. (Read under the
      * session's lock, a take of some hours held all three up for minutes on a tablet.)
@@ -409,7 +463,7 @@ class BridgeTest {
         val block = FloatArray(frames)
         Session.microphone(config).use { s ->
             // As the reader's thread names the microphone Android routed to, before its first block.
-            s.setInput("test:usb", "Test USB Microphone")
+            s.setInput("test:usb", "Test USB Microphone", true)
             val started = System.nanoTime()
             var n = 0L
             // 25 s: a tone is remembered once three looks running, ten seconds apart, have found it.

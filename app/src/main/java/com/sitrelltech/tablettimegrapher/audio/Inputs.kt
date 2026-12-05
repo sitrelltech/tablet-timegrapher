@@ -38,7 +38,10 @@ data class InputDevice(
     val sampleRates: List<Int>,
     val bits: Int,
     val info: AudioDeviceInfo,
-)
+) {
+    /** Whether it has a plug to pull and put back: what to try when its sound keeps cutting out. */
+    val plugsIn: Boolean get() = usb || kind == "Wired Headset" || kind == "Line In"
+}
 
 object Inputs {
     /** The key of "whichever microphone Android picks". */

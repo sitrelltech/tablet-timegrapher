@@ -113,6 +113,11 @@ object Help {
         "- A tone that comes up later stays in that take, and the status line says so: Stop and Listen " +
             "again to take it out.",
         "- Settings > Microphone > Find Steady Tones turns this off.",
+        "## A Microphone That Cuts Out",
+        "- Sound that stops and comes back is left out of the take as a break; Signal lists each one.",
+        "- When it has happened three times in half a minute the status line says that the microphone " +
+            "keeps cutting out. Pull its plug and put it back: the line goes once the sound has held " +
+            "for half a minute.",
     )
 
     val calibre: List<String> by lazy {

@@ -30,13 +30,16 @@ import com.sitrelltech.tablettimegrapher.settings.AppSettings
 import com.sitrelltech.tablettimegrapher.ui.theme.Dimens
 import com.sitrelltech.tablettimegrapher.ui.theme.LocalPalette
 import com.sitrelltech.tablettimegrapher.ui.theme.Type
+import com.sitrelltech.tablettimegrapher.ui.widgets.Icon
+import com.sitrelltech.tablettimegrapher.ui.widgets.Icons
 import com.sitrelltech.tablettimegrapher.ui.widgets.Txt
 
 /**
  * The status line: one line, always the same height. At the left the
- * take's state; then the facts about it (whether it is being kept, the
- * signal, what is listened to); then what limits the readings shown. It
- * never repeats a card.
+ * take's state; then, while an input's sound keeps cutting out, that; then
+ * the facts about the take (whether it is being kept, the signal, what is
+ * listened to, the tones it is read without); then what limits the
+ * readings shown. It never repeats a card.
  */
 @Composable
 fun StatusBar(
@@ -82,6 +85,16 @@ fun StatusBar(
             return@Row
         }
         val status = snapshot?.status
+        // The input's sound keeps stopping and coming back: said first of all, under a warning's
+        // triangle, for as long as it goes on. Listening carries on, so it is no failure.
+        val cuttingOut = status?.cuttingOut?.takeIf { phase == Phase.Listening }
+        if (cuttingOut != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.warning, p.text, size = 15.dp)
+                Spacer(Modifier.width(5.dp))
+                Txt(cuttingOut.text, Type.small(), color = p.text, maxLines = 1)
+            }
+        }
         if (snapshot != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (phase == Phase.Listening) {

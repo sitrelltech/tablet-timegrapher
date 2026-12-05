@@ -135,13 +135,13 @@ class MicCapture(
      * [onShortBlock] (16-bit) on the reader's own thread; the array is
      * reused, so take what you need before returning. Before the first
      * block, [onRouted] is told which microphone Android routed to: its
-     * key ([InputDevice.key]) and its name.
+     * key ([InputDevice.key]), its name, and whether it plugs in.
      */
     fun start(
         onBlock: (FloatArray, Int) -> Unit,
         onShortBlock: (ShortArray, Int) -> Unit,
         onError: (String) -> Unit,
-        onRouted: (String, String) -> Unit = { _, _ -> },
+        onRouted: (String, String, Boolean) -> Unit = { _, _, _ -> },
     ) {
         val rec = checkNotNull(record) { "open the microphone first" }
         check(reader == null) { "the microphone is already being read" }
@@ -170,7 +170,11 @@ class MicCapture(
                     waited++
                 }
                 val named = routed?.let(Inputs::describe)
-                onRouted(named?.key ?: device?.key ?: Inputs.UNNAMED_KEY, named?.name ?: device?.name ?: "Microphone")
+                onRouted(
+                    named?.key ?: device?.key ?: Inputs.UNNAMED_KEY,
+                    named?.name ?: device?.name ?: "Microphone",
+                    (named ?: device)?.plugsIn ?: false,
+                )
                 while (running) {
                     val n = if (floats != null) {
                         rec.read(floats, 0, frames, AudioRecord.READ_BLOCKING)

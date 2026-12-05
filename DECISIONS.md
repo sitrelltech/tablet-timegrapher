@@ -944,10 +944,64 @@ keeps dropping out.
 **What this leaves:**
 
 - Nothing tells the bench that sound keeps being lost. A line for it,
-  from the breaks core already finds, is not built.
+  from the breaks core already finds, is not built. (39 builds it.)
 - What brought the loop on is not known. It was regular, which a loose
   plug would not be, and it has been seen once.
 - The tones are remembered for the microphone a take started on. If
   Android moves a take to another microphone part way, what is seen after
   that is still remembered for the first.
 - The finder has still to meet 37's humps on the tablet itself.
+
+### 39. A microphone that keeps cutting out is said to, on the status line
+
+38 found a take in which the microphone had joined and left every 2.6 s
+for 75 minutes with nothing on the bench to say so. The owner asked for
+the app to say it plainly (2026-12-05).
+
+**What counts.** What a break is stays core's: its gap rule finds each
+stretch with no sound (`Live::Break`), and the bridge already leaves it
+out of the take and lists it under Signal. Only when to say that they
+keep coming is settled here: three such breaks within the last 30 s of
+the take's own clock. One is a knock on a cable, and a take is no worse
+for hearing no more of it; three in half a minute is a plug that does
+not hold. 38's loop is eleven in half a minute, and would be said from
+its third stop, within the take's first ten seconds. Sound lost because
+the tablet fell behind (`Live::Dropped`, a glitch) is not counted:
+unplugging nothing mends that, and none has been seen on the Fire.
+
+**What is said.** "The microphone keeps cutting out, 11 times in the last
+30 s: unplug it and plug it in again", which is what put 38's right. Of
+an input with no plug to pull (the tablet's own microphone, Bluetooth) it
+is "The sound keeps cutting out, 11 times in the last 30 s". Whether an
+input plugs in comes from Android's name for its kind, with the name the
+tones are remembered under.
+
+**Where.** On the status line, straight after the take's state and before
+its other facts, so that it is whole at the Fire's width when the rest is
+cut short; and at the head of Signal's Breaks. It stands under the
+warning's triangle, in the text colour: listening carries on, so it is
+not a failure, and the Bad colour stays a failure's. The desktop app has
+no such line (it says each break as it comes, and ends a take when no
+sound arrives at all), so the words and the place are this app's own.
+
+**When it goes.** Once fewer than three breaks lie within the last 30 s,
+which is half a minute after the plug holds; and a stopped take does not
+say it. The breaks themselves stay listed.
+
+**What holds it.** The bridge's tests stop a synthetic watch's sound as
+38's was stopped (1.2 s after every 1.4 s): one stop and two are not
+said, three are, with the words above; the line goes when the sound has
+held; it is said with the take's tones looked for from its first second,
+where no look can finish; and a microphone's blocks pushed in real time
+through the app's own boundary, with three stops, say it too.
+`StatusBarTest` holds the line whole at 1280 dp.
+
+**What this leaves:**
+
+- It has not met a plug that does not hold: 38's loop has been seen once,
+  and cannot be brought on.
+- The line is about the microphone a take started on. Android moving a
+  take to another microphone part way is still not followed (38).
+- When no sound arrives at all there is no break to count until it comes
+  back. The desktop app ends such a take ("No sound is arriving from this
+  input"); this app does not.

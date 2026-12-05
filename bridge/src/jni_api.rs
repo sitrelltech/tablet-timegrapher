@@ -474,7 +474,8 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setPos
 }
 
 /// Name the microphone a take is heard from, once Android has picked it:
-/// the key the tones found on it are remembered under, and its name.
+/// the key the tones found on it are remembered under, its name, and
+/// whether it is one that plugs in.
 #[no_mangle]
 pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setInput<'l>(
     mut env: JNIEnv<'l>,
@@ -482,12 +483,13 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setInp
     handle: jlong,
     key: JString<'l>,
     name: JString<'l>,
+    plugs_in: jni::sys::jboolean,
 ) {
     guard(&mut env, (), |env| {
         let s = unsafe { session(handle) }?;
         let key = text(env, &key);
         let name = text(env, &name);
-        s.set_input(&key, &name);
+        s.set_input(&key, &name, plugs_in != 0);
         Ok(())
     })
 }

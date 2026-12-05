@@ -330,7 +330,7 @@ fn what_a_take_saw_is_taken_out_of_the_inputs_next_take() {
         ..on("usb")
     };
     let mut s = Session::new(&config(late), true).expect("a session starts");
-    s.set_input("usb", "usb microphone");
+    s.set_input("usb", "usb microphone", true);
     feed(&mut s, &sound[..5 * RATE as usize], SystemTime::now());
     assert_eq!(s.notch_hz(), vec![9000.0, 13_330.0]);
 

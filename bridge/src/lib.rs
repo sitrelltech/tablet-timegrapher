@@ -9,11 +9,13 @@
 //! core's own surfaces do (the CLI's `record --live`, the desktop app's
 //! cards), and hands them to Kotlin as JSON.
 //!
-//! One thing is this crate's own: which steady tones a microphone carries
-//! in ([`tones`]), so that core's notches can be given them without
-//! anyone typing frequencies. It works out no reading by that. The
-//! filtering is core's, and a take read with the tones found reads as the
-//! same take with them typed.
+//! Two things are this crate's own. Which steady tones a microphone
+//! carries in ([`tones`]), so that core's notches can be given them
+//! without anyone typing frequencies: the filtering is core's, and a take
+//! read with the tones found reads as the same take with them typed. And
+//! how many of the breaks core finds, in how long, are said to be a
+//! microphone that keeps cutting out ([`session`]): the breaks are
+//! core's, the line about them this crate's. Neither works out a reading.
 //!
 //! - [`session`]: one listening session, from sound in to a snapshot out.
 //! - [`overlay`]: the readings drawn over the Paper Strip on their own
