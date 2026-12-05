@@ -230,11 +230,29 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val _packing = MutableStateFlow(false)
+
+    /**
+     * Whether a take is being packed into a zip, to share or save a copy of: one at a time. Two at
+     * once wrote into one folder, each emptying it first, and mixed the two (DECISIONS 54).
+     */
+    val packing: StateFlow<Boolean> = _packing.asStateFlow()
+
     /**
      * The take's folder as one zip file in the app's cache, to share or to
      * save a copy of: its sound and its session.json, as they are kept.
+     * Null while another is being packed.
      */
-    suspend fun zipTake(take: TakeDoc): File? = withContext(Dispatchers.IO) {
+    suspend fun zipTake(take: TakeDoc): File? {
+        if (!_packing.compareAndSet(expect = false, update = true)) return null
+        return try {
+            packTake(take)
+        } finally {
+            _packing.value = false
+        }
+    }
+
+    private suspend fun packTake(take: TakeDoc): File? = withContext(Dispatchers.IO) {
         val dir = kept(take) ?: return@withContext null
         val out = File(getApplication<Application>().cacheDir, "exports").apply {
             deleteRecursively()

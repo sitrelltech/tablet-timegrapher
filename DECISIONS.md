@@ -1388,3 +1388,15 @@ before it is kept as FLAC.
 
 These three figures are the app's own: room enough to finish a take
 cleanly, with time to spare. Test: `EngineTest.aTakeIsStoppedWhenTheTabletIsNearlyFull`.
+
+### 54. One take is packed at a time
+
+Share and Save a Copy pack a take into a zip in the app's cache, in one
+export folder that each packing emptied first. Pressed twice, or for two
+takes in turn before the first was done, the second emptied the folder
+under the first and the two mixed, or one was cut short. A take of four
+hours is most of a gigabyte to copy, and nothing said it was being done.
+
+Now one take is packed at a time: a press while one is packed packs
+nothing, Share and Save a Copy are dimmed meanwhile, and the Takes pane
+says "Packing a take…". Test: `PackingTest`.

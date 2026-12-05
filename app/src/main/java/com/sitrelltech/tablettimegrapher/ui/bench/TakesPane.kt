@@ -81,6 +81,8 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
     var deleting by remember { mutableStateOf<TakeDoc?>(null) }
     var copying by remember { mutableStateOf<File?>(null) }
     val busy = phase == Phase.Listening || phase == Phase.Starting || phase == Phase.Stopping
+    // One take is packed at a time, and a long one takes a while: said, and the buttons wait.
+    val packing by vm.packing.collectAsStateWithLifecycle()
     // The list follows the folder: read as the pane opens, and as a take stops.
     LaunchedEffect(phase) { vm.refreshTakes() }
 
@@ -93,6 +95,7 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
     Column(Modifier.fillMaxSize()) {
         ToolRow(Modifier.fillMaxWidth().height(Dimens.topRow).padding(horizontal = Dimens.gap12)) {
             Txt(Pane.Takes.title, Type.caption(), color = p.text, modifier = Modifier.padding(end = 8.dp))
+            if (packing) Txt("Packing a take…", Type.small(), color = p.textSecondary, modifier = Modifier.padding(end = 8.dp))
             ToolSeparator()
             Txt("Keep Each Take", Type.small())
             Switch(settings.saveTakes, { on -> vm.update { it.copy(saveTakes = on) } })
@@ -164,6 +167,7 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
                                 }
                             }
                         },
+                        enabled = !packing,
                     )
                     IconButton(
                         Icons.save,
@@ -176,6 +180,7 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
                                 }
                             }
                         },
+                        enabled = !packing,
                     )
                     IconButton(Icons.trash, "Delete…", { deleting = take })
                 }
