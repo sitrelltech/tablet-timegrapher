@@ -57,6 +57,7 @@ import com.sitrelltech.tablettimegrapher.core.checkClockPpm
 import com.sitrelltech.tablettimegrapher.settings.AppSettings
 import com.sitrelltech.tablettimegrapher.settings.InputKind
 import com.sitrelltech.tablettimegrapher.settings.ThemeChoice
+import com.sitrelltech.tablettimegrapher.settings.typedNotches
 import com.sitrelltech.tablettimegrapher.ui.bench.LevelMeter
 import com.sitrelltech.tablettimegrapher.ui.bench.below
 import com.sitrelltech.tablettimegrapher.ui.theme.Dimens
@@ -397,8 +398,7 @@ private fun MicrophoneSection(vm: BenchViewModel, settings: AppSettings) {
                         notch,
                         { typed ->
                             notch = typed
-                            val tones = typed.split(',', ' ').mapNotNull { it.trim().toDoubleOrNull() }.filter { it > 0 }
-                            vm.update { it.copy(notchHz = tones) }
+                            vm.update { it.copy(notchHz = typedNotches(typed)) }
                         },
                         Modifier.width(210.dp),
                         placeholder = "None",

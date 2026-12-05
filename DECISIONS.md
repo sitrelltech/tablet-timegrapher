@@ -1093,3 +1093,15 @@ its paper, and draws nothing on a paper of no size. Test: `PaperStripTest`.
 On the code before, three of its cases threw ("maximum 19.0 is less than
 minimum 44.0" for Down at 30 dp high).
 
+### 44. Notch Out keeps only tones that can be notched
+
+"Infinity" or "1e999" typed into Notch Out read as a number, and the
+settings could not then be written (no such values in their JSON): the app
+fell over as the field was typed in. Notch Out now keeps only finite
+numbers above nothing (`typedNotches`). A tone typed at or near half the
+sample rate left core's filter unstable and the take with no readings: a
+typed tone above half the rate less 700 Hz is no longer notched, the bound
+the tones remembered were kept under already (38). Tests: `TypedNotchesTest`;
+`tones::a_tone_typed_near_half_the_rate_is_not_notched`, which before kept
+23,500, 24,000 and 30,000 Hz at 48 kHz.
+

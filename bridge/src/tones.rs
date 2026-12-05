@@ -615,11 +615,21 @@ pub struct Notch {
     pub why: Why,
 }
 
-/// The tones typed that core can notch: each once, as typed.
-pub fn typed(notch_hz: &[f64]) -> Vec<Notch> {
+/// The highest tone a take at `rate` is notched at: a remembered tone
+/// above it is not taken ([`choose`]), nor one typed ([`typed`]). A notch at
+/// or near half the rate leaves core's filter unstable, and the take with
+/// no readings.
+fn highest_hz(rate: u32) -> f64 {
+    f64::from(rate) / 2.0 - 700.0
+}
+
+/// The tones typed that core can notch at `rate`: each once, as typed, and
+/// none above [`highest_hz`].
+pub fn typed(notch_hz: &[f64], rate: u32) -> Vec<Notch> {
+    let highest = highest_hz(rate);
     let mut out: Vec<Notch> = Vec::new();
     for &hz in notch_hz {
-        if hz.is_finite() && hz > 0.0 && !out.iter().any(|n| n.hz == hz) {
+        if hz.is_finite() && hz > 0.0 && hz <= highest && !out.iter().any(|n| n.hz == hz) {
             out.push(Notch { hz, why: Why::Typed });
         }
     }
@@ -631,8 +641,8 @@ pub fn typed(notch_hz: &[f64]) -> Vec<Notch> {
 /// [`MOST`] that hold the most. A tone both found and known is where it
 /// was found now.
 pub fn choose(typed_hz: &[f64], found: &[Tone], known: &[Kept], rate: u32) -> Vec<Notch> {
-    let mut out = typed(typed_hz);
-    let highest = f64::from(rate) / 2.0 - 700.0;
+    let mut out = typed(typed_hz, rate);
+    let highest = highest_hz(rate);
     let mut pool: Vec<(f64, f64, Why)> = found.iter().map(|t| (t.hz, t.share, Why::Found)).collect();
     for k in known {
         match pool.iter_mut().find(|p| same(k.hz, p.0)) {

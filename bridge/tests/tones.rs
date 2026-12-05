@@ -455,3 +455,16 @@ fn recordings_read_as_the_cli_reads_them_with_the_same_notches() {
         }
     }
 }
+
+/// A tone typed at or near half the sample rate is not notched: core's
+/// filter there is unstable, and the take would have no readings. What is
+/// not a number of hertz above nothing is left out too.
+#[test]
+fn a_tone_typed_near_half_the_rate_is_not_notched() {
+    let cfg = Config {
+        notch_hz: vec![9000.0, 23_500.0, 24_000.0, 30_000.0, f64::INFINITY, f64::NAN, -5.0],
+        ..Default::default()
+    };
+    let s = Session::new(&config(cfg), false).expect("a session starts");
+    assert_eq!(s.notch_hz(), vec![9000.0]);
+}

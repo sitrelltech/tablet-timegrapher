@@ -165,6 +165,14 @@ data class AppSettings(
     val testMeasureS: Double? = null,
 )
 
+/**
+ * The tones typed into Notch Out, in hertz: each a number above nothing and finite. "Infinity" and
+ * "1e999" read as numbers too, and the settings could not then be written: the app fell over as the
+ * field was typed in. Which of them the take's sample rate can notch is core's to say, at Listen.
+ */
+fun typedNotches(typed: String): List<Double> =
+    typed.split(',', ' ').mapNotNull { it.trim().toDoubleOrNull() }.filter { it.isFinite() && it > 0 }
+
 /** The settings, kept in the app's private preferences as one document. */
 class SettingsStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)

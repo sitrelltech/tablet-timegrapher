@@ -623,7 +623,7 @@ impl Session {
         if cfg.sample_rate == 0 {
             return Err("the input gave no sample rate".into());
         }
-        let notches = tones::typed(&cfg.notch_hz);
+        let notches = tones::typed(&cfg.notch_hz, cfg.sample_rate);
         let typed: Vec<f64> = notches.iter().map(|n| n.hz).collect();
         let resolved = resolve(cfg.bph, cfg.lift_deg, &cfg.calibre, &typed);
         // The look-out listens above core's high-pass, where core does.
