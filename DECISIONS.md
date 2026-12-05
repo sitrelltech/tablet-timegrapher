@@ -133,7 +133,9 @@ the second it was made. The desktop reads an opened take as a file in one
 go, with masks and a session of its own; this is simpler and gives the same
 figures here (the bridge's test holds them to the take as it was heard).
 Nothing is recorded again. *(41: every hour of a longer take, with core's
-`capture::replay_files`.)*
+`capture::replay_files`. 46: on the tablet it is heard again a few times as
+fast as it was heard, not 16, so the bench says how long it is and shows
+the readings kept at its Stop at once.)*
 
 ### 15. The Positions Test follows the desktop app's, read by core
 
@@ -1148,3 +1150,26 @@ scratch folder whole.
 Left: a take cut off part way through an hour keeps that hour as WAV, which
 core opens as well as FLAC. Turning it into FLAC belongs with Stop's own
 conversion, which is to move off Stop's path (the review's S4).
+
+### 46. Opening a long take says how long it is, and shows its kept readings at once
+
+An opened take is heard again through the live analysis (14). Asking for 16
+times its speed changes nothing on the tablet: there the analysis takes in a
+few seconds of sound a second (the analysis thread used 29 to 39% of a slow
+core at real time on 2026-12-05, so about 3 times, before a release build),
+and core's replay waits for it. The review estimated an hour of take at about
+15 minutes to open, with a core busy throughout. Since 41 every hour is
+opened, so a long take takes that long, and the bench said only "Listening".
+
+Now, while a take opened from Takes is heard again, the Listen card and the
+status line say "Opening, of" its length, beside the time heard so far, and
+the status line shows the readings kept at its Stop, in core's words (the
+Takes pane's), at once: "At its Stop: …". The replay is still asked for at
+16 times, a ceiling that the emulator reaches and the tablet does not. Its
+queue then holds core's 12,000 blocks ahead of the analysis, about 46 MB at
+48 kHz, while it opens.
+
+Reading an opened take as a file in one go, as the desktop does
+(`tg::stream::analyze_file`, then `LiveAnalyzer::from_log`), would open it
+far faster. It is a larger change, left for later. Test:
+`StatusBarTest.anOpenedTakeSaysHowLongItIsAndWhatItReadAtItsStop`.

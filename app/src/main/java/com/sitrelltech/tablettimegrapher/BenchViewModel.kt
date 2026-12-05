@@ -71,6 +71,14 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _kept = MutableStateFlow(false)
 
+    private val _openedTake = MutableStateFlow<TakeDoc?>(null)
+
+    /**
+     * The kept take on the bench, when it was opened from Takes: its length, to say how far opening
+     * it has got, and the readings kept at its Stop, to show at once while it is heard again.
+     */
+    val openedTake: StateFlow<TakeDoc?> = _openedTake.asStateFlow()
+
     /** Whether the take on the bench is kept: while listening, whether it will be at Stop. */
     val kept: StateFlow<Boolean> = _kept.asStateFlow()
 
@@ -186,6 +194,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         benchTakeDeleted = false
         val config = SessionConfig(averageS = averageS, settleS = settleS, notchHz = s.notchHz, software = software)
         engine.setStripSeconds(stripSeconds(s))
+        _openedTake.value = take
         engine.start(Input.Take(take.dir, OPEN_SPEED), config, 0)
         update { it.copy(pane = Pane.PaperStrip) }
     }
@@ -398,6 +407,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         val recording = s.input == InputKind.Microphone
         val keep = recording && s.saveTakes
         _kept.value = keep
+        _openedTake.value = null
         benchTake = null
         benchTakeDeleted = false
         val config = SessionConfig(

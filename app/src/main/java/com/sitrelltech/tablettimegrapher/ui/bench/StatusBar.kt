@@ -50,6 +50,10 @@ fun StatusBar(
     opened: MicCapture.Opened?,
     kept: Boolean,
     onDismissProblem: () -> Unit,
+    /** A take opened from Takes: its length, said while it is heard again. */
+    openingOf: String? = null,
+    /** And the readings kept at its Stop, in core's words, shown at once. */
+    keptFigures: String? = null,
 ) {
     val p = LocalPalette.current
     Row(
@@ -62,9 +66,9 @@ fun StatusBar(
         // A test on the bench is named first, with the step it is on, as the desktop's status line.
         val test = snapshot?.test
         val lead = when {
-            test == null -> "$watch · $calibre · ${listenWords(phase, snapshot)}"
+            test == null -> "$watch · $calibre · ${listenWords(phase, snapshot, openingOf)}"
             test.running && phase == Phase.Listening -> "${test.name} · $watch · ${test.status}"
-            else -> "${test.name} · $watch · ${listenWords(phase, snapshot)}"
+            else -> "${test.name} · $watch · ${listenWords(phase, snapshot, openingOf)}"
         }
         Txt(
             lead,
@@ -113,6 +117,10 @@ fun StatusBar(
                     Type.small(),
                     maxLines = 1,
                 )
+            }
+            // An opened take's readings as kept at its Stop, at once: hearing it again takes a while.
+            if (snapshot.source?.kind == "take" && !keptFigures.isNullOrBlank()) {
+                Txt("At its Stop: $keptFigures", Type.small(), maxLines = 1)
             }
             Txt("signal ${status?.signal ?: "—"}", Type.small(), maxLines = 1)
             // What is listened to and the tones share what is left of the line. The tones are

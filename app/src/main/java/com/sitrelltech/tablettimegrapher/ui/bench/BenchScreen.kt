@@ -95,6 +95,9 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
     val profiles by vm.engine.profiles.collectAsStateWithLifecycle()
     val scope by vm.engine.scope.collectAsStateWithLifecycle()
     val positions by vm.engine.positions.collectAsStateWithLifecycle()
+    // A take opened from Takes, while it is the one on the bench.
+    val openedTake by vm.openedTake.collectAsStateWithLifecycle()
+    val opening = openedTake?.takeIf { snapshot?.source?.kind == "take" }
     var over by remember { mutableStateOf<Over?>(null) }
     val plain = settings.plainBench
     LaunchedEffect(settings.pane, plain) { vm.engine.showPositions(!plain && settings.pane == Pane.PositionsTest) }
@@ -145,6 +148,7 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
                     vm, settings, snapshot, phase, kept, onToggle,
                     onTypeLift = { over = Over.TypeLift },
                     onTypeRate = { over = Over.TypeRate },
+                    openingOf = opening?.lengthText,
                     plain = { m -> Card(m, padding = 0.dp) { PlainStrip(vm, settings, snapshot) } },
                 )
             }
@@ -156,6 +160,7 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
                 vm, settings, snapshot, phase, kept, onToggle,
                 onTypeLift = { over = Over.TypeLift },
                 onTypeRate = { over = Over.TypeRate },
+                openingOf = opening?.lengthText,
             )
             Card(Modifier.fillMaxWidth().weight(if (lower == Lower.None) 1f else 1.15f), padding = 0.dp) {
                 PaneBody(vm, settings, snapshot, phase, meter, opened, positions, onStartTest = { onListen(true) })
@@ -176,7 +181,12 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
                 }
             }
         }
-        StatusBar(settings, snapshot, phase, problem, opened, kept, onDismissProblem = { vm.engine.clearProblem() })
+        StatusBar(
+            settings, snapshot, phase, problem, opened, kept,
+            onDismissProblem = { vm.engine.clearProblem() },
+            openingOf = opening?.lengthText,
+            keptFigures = opening?.figures,
+        )
     }
 
     when (over) {
@@ -298,11 +308,15 @@ private fun TopRow(
     }
 }
 
-/** What the take's state reads on the Listen card and in the status line. */
-internal fun listenWords(phase: Phase, snapshot: Snapshot?): String = when (phase) {
+/**
+ * What the take's state reads on the Listen card and in the status line. A kept take being opened
+ * says how long it is ([openingOf]): it is heard again through the analysis, which on the tablet
+ * takes in a few seconds of sound a second, so a long take takes a while.
+ */
+internal fun listenWords(phase: Phase, snapshot: Snapshot?, openingOf: String? = null): String = when (phase) {
     Phase.Idle -> "Not Started"
     Phase.Starting -> "Starting"
-    Phase.Listening -> "Listening"
+    Phase.Listening -> if (openingOf.isNullOrEmpty()) "Listening" else "Opening, of $openingOf"
     Phase.Stopping -> "Stopping"
     Phase.Stopped -> if (snapshot == null) "Not Started" else "Stopped"
 }
@@ -323,6 +337,8 @@ private fun ReadingsCards(
     onTypeLift: () -> Unit,
     onTypeRate: () -> Unit,
     plain: (@Composable (Modifier) -> Unit)? = null,
+    /** A take opened from Takes and still on the bench: its length, said while it is opened. */
+    openingOf: String? = null,
 ) {
     val core = vm.core
     // The small line under each reading, where Settings asks for it.
@@ -418,7 +434,7 @@ private fun ReadingsCards(
     fun listen(m: Modifier) = ListenCard(
         phase = phase,
         elapsed = elapsed,
-        state = listenWords(phase, snapshot),
+        state = listenWords(phase, snapshot, openingOf),
         averageText = average,
         onToggle = onToggle,
         onAverage = { menu = Menu.Average },

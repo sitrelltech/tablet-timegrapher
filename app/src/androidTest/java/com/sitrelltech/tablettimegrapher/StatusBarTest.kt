@@ -123,6 +123,32 @@ class StatusBarTest {
         compose.onNodeWithText("1 Faint Side Left Out").assertExists()
     }
 
+    /**
+     * A take opened from Takes is heard again through the analysis, which on the tablet takes in a
+     * few seconds of sound a second: the line says how long it is, and the readings kept at its Stop
+     * are shown at once.
+     */
+    @Test
+    fun anOpenedTakeSaysHowLongItIsAndWhatItReadAtItsStop() {
+        val real = listening(Tones(), emptyList())
+        val opened = real.copy(source = SourceDoc("take", "2026-12-05T19-09-08_DU", 48_000), status = real.status.copy(takeDir = null))
+        compose.setContent {
+            TimegrapherTheme(dark = false, textScale = 1f) {
+                Box(Modifier.requiredWidth(1280.dp)) {
+                    StatusBar(
+                        AppSettings(), opened, Phase.Listening, problem = null, opened = null, kept = false, onDismissProblem = {},
+                        openingOf = "2:26:16",
+                        keptFigures = "+1.2 s/d · 272° · 1.22 ms",
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("Opening, of 2:26:16", substring = true).assertExists()
+        compose.onNodeWithText("Opened from Takes").assertExists()
+        compose.onNodeWithText("At its Stop: +1.2 s/d · 272° · 1.22 ms").assertExists()
+        assertFalse(cutShort("At its Stop"))
+    }
+
     @Test
     fun withNothingComeUpBothAreSaidInFull() {
         show(listening(Tones(text = "Notched out 2.28, 9.01 and 10 kHz"), emptyList()))

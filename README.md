@@ -279,7 +279,10 @@ computer sees over USB. `timegrapher analyze audio-001.flac` reads a take's
 sound. A take of more than an hour is kept an hour to a file
 (`audio-002.flac` and on, which its `session.json` lists in order), and
 the app opens it again with every hour, played one after the other as one
-sound.
+sound. Opening hears the take again through the analysis: on the tablet that
+is a few times as fast as it was heard, so a long take takes a while. The
+bench says how long it is while it opens, and shows the readings kept at its
+Stop at once (DECISIONS 46).
 A take the app could not stop (the app closed or killed while it listened,
 or the tablet run flat) is kept at the next start, up to where its sound
 ends, when it was to be kept; Back asks first while a take is heard
