@@ -277,7 +277,9 @@ Neither is kept as a take: only what the microphone hears is.
 ## Takes
 
 A take is the folder core's recorder leaves, as the desktop app and
-`timegrapher record` leave one: the sound as FLAC and a `session.json` with
+`timegrapher record` leave one: the sound as FLAC (the last hour a WAV for a
+little while after Stop, until it is kept as FLAC in the background) and a
+`session.json` with
 the watch, the calibre, the positions and the readings at the end. A
 Positions Test adds `positions-test.json`, in the desktop app's own format.
 They are kept on the tablet under

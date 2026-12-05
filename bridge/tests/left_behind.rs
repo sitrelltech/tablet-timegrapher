@@ -171,6 +171,32 @@ fn a_take_killed_part_way_is_kept_with_the_sound_on_disk() {
     drop(s);
 }
 
+/// Keeping takes as FLAC stops before an hour when told to (a take is
+/// being heard or opened), leaving its WAV for another time, and goes on
+/// when told it may.
+#[test]
+fn keeping_as_flac_waits_while_a_take_is_heard() {
+    let scratch_dir = scratch("flac");
+    let take = left_unstopped(&scratch_dir);
+    catalog::left_behind(&take, true);
+    assert_eq!(catalog::holding_wav(&scratch_dir), serde_json::json!([take.to_string_lossy()]));
+    catalog::stop_keeping_as_flac(true);
+    assert_eq!(catalog::keep_as_flac(&take)["hours"], 0, "paused: its hour waits");
+    assert_eq!(catalog::holding_wav(&scratch_dir).as_array().map(Vec::len), Some(1));
+    catalog::stop_keeping_as_flac(false);
+    assert_eq!(catalog::keep_as_flac(&take)["hours"], 1);
+    assert_eq!(catalog::holding_wav(&scratch_dir), serde_json::json!([]));
+    let flac: Vec<String> = std::fs::read_dir(&take)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".flac"))
+        .collect();
+    assert_eq!(flac.len(), 1, "its hour as FLAC");
+    let length = catalog::left_behind(&take, false)["length_s"].as_f64().expect("a length");
+    assert!((length - 12.5).abs() < 0.11, "{length} s, all of it");
+}
+
 #[test]
 fn a_folder_with_no_sound_has_no_length() {
     let dir = scratch("empty").join("2026-12-05T10-00-00_DU");

@@ -358,6 +358,46 @@ pub fn full_winds(dir: &str) -> Value {
     })
 }
 
+/// Whether [`keep_as_flac`] is to stop before its next hour: while the app
+/// listens or opens a take, the analysis has the processor.
+static KEEPING_STOPPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Tell [`keep_as_flac`] to stop before its next hour, or that it may go on.
+pub fn stop_keeping_as_flac(stop: bool) {
+    KEEPING_STOPPED.store(stop, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The kept takes in the folder `dir` that still hold an hour as a WAV
+/// (core's `recorder::holding_wav`, which leaves out a take being recorded),
+/// oldest first: Stop closes a take's last hour as a WAV, to be kept as FLAC
+/// afterwards.
+pub fn holding_wav(dir: &std::path::Path) -> Value {
+    let mut takes: Vec<std::path::PathBuf> = std::fs::read_dir(dir)
+        .map(|entries| entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect())
+        .unwrap_or_default();
+    takes.sort();
+    let held: Vec<String> = takes
+        .iter()
+        .flat_map(|t| tg::recorder::holding_wav(t))
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    json!(held)
+}
+
+/// Keep each hour of the take `dir` still a WAV as FLAC, one at a time,
+/// each checked sample for sample before its WAV goes, and named in its
+/// `session.json` (core's `recorder::keep_saved_as_flac_unless`): off
+/// Stop's path, which once waited minutes on a tablet for the last hour.
+/// It stops before an hour when told to ([`stop_keeping_as_flac`]); the
+/// hours left stay WAVs for another time.
+pub fn keep_as_flac(dir: &std::path::Path) -> Value {
+    let stopped = || KEEPING_STOPPED.load(std::sync::atomic::Ordering::Relaxed);
+    match tg::recorder::keep_saved_as_flac_unless(dir, &stopped) {
+        Ok(hours) => json!({ "hours": hours, "error": null }),
+        Err(e) => json!({ "hours": 0, "error": e }),
+    }
+}
+
 /// A take's folder left where takes are written as they are heard, by an
 /// app closed or killed before its Stop, or a tablet that ran flat:
 /// whether it is still being recorded into (its lock held), and how many

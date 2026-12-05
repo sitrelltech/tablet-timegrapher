@@ -519,8 +519,10 @@ impl Shared {
         self.gone.store(true, Ordering::Relaxed);
     }
 
-    /// Stop listening and finish the take. Blocks while the last hour of
-    /// sound is kept as FLAC.
+    /// Stop listening and finish the take. Its last hour is closed as a WAV
+    /// at once: Stop waited for it to be kept as FLAC, minutes on a tablet
+    /// late in an hour. A take that is kept is turned into FLAC afterwards
+    /// ([`crate::catalog::keep_as_flac`]); one not kept never is.
     pub fn stop(&self) {
         self.stop.store(true, Ordering::Relaxed);
         *lock(&self.queue) = None;
@@ -538,7 +540,7 @@ impl Shared {
             // The readings at the end go into the take's session.json, as
             // core's own surfaces keep them there.
             let saved = rec
-                .finish_as_flac(result)
+                .finish(result)
                 .map_err(|e| format!("The take could not be finished: {e}"))
                 .map(|dir| {
                     // A tablet's wall clock is not kept steadily by network

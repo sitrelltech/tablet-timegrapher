@@ -1283,3 +1283,30 @@ It fetches no snapshot, profile or table then, and still stops a take at
 its end (the bridge now says the input ended beside its count of passes)
 or at its timed length. Back on screen, everything is fetched again. Test:
 `EngineTest`.
+
+### 49. Stop closes the last hour as a WAV; a kept take becomes FLAC afterwards
+
+Stop waited while the take's last hour was encoded as FLAC and checked
+(core's `Recorder::finish_as_flac`): 1.9 s on this PC for a ten-minute
+hour, and by core's own note about 20 s for a whole hour on a desktop, so
+minutes on the tablet late in an hour. All that time Listen could not be
+pressed, the status line said "Take Kept", and the screen was let go to
+sleep. On the tablet on 2026-12-05 the owner's take of 2 h 26 min, 26
+minutes into its last hour, took 22 s to stop.
+
+Stop now closes the last hour as a WAV at once (core's `Recorder::finish`).
+A take that is kept is turned into FLAC afterwards, in the background,
+by core's `recorder::keep_saved_as_flac_unless`: each hour is checked
+sample for sample before its WAV goes, and named in `session.json`.
+- It runs once the take is in Takes, one take at a time, and at the app's
+  start for any kept take still holding a WAV.
+- It stops before its next hour while a take is heard or opened, so the
+  analysis has the processor, and goes on after the next Stop.
+- A take not kept is never converted: it goes at the next Listen as a WAV.
+- The screen now stays on through Stopping too.
+
+Core opens a take whose last hour is still a WAV as it opens one of FLACs,
+and reads an hour kept as FLAC as its FLAC even where `session.json` still
+names its WAV (41). Tests: the bridge's synthetic tests (a WAV at Stop,
+listed as held, then FLAC); `left_behind::keeping_as_flac_waits_while_a_take_is_heard`;
+`BridgeTest` on the device.

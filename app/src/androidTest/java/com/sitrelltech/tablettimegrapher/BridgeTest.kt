@@ -284,6 +284,9 @@ class BridgeTest {
             assertEquals(270.0, figure(snap.cards.amplitude.figure), 3.0)
             // The take: core's recorder wrote it, with the break listed and no clock log.
             val dir = File(assertNotNullValue(snap.status.takeDir))
+            // Stop closes its hour as a WAV at once; kept, it is kept as FLAC after.
+            assertTrue("its sound as a WAV at Stop: ${dir.list()!!.toList()}", dir.list()!!.any { it.endsWith(".wav") })
+            Native.keepAsFlac(dir.absolutePath)
             val files = dir.list()!!.toList()
             assertTrue("its sound as FLAC: $files", files.any { it.endsWith(".flac") })
             assertTrue(files.contains("session.json"))

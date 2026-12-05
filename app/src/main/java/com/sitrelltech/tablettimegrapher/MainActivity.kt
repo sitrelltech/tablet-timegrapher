@@ -74,8 +74,9 @@ class MainActivity : ComponentActivity() {
                     ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 }
             }
-            // A take in progress keeps the tablet awake.
-            val awake = settings.keepScreenOn && (phase == Phase.Listening || phase == Phase.Starting)
+            // A take in progress keeps the tablet awake, and so does one being finished.
+            val awake = settings.keepScreenOn &&
+                (phase == Phase.Listening || phase == Phase.Starting || phase == Phase.Stopping)
             DisposableEffect(awake) {
                 if (awake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }

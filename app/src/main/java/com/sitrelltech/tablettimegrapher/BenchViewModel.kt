@@ -20,6 +20,7 @@ import com.sitrelltech.tablettimegrapher.audio.InputDevice
 import com.sitrelltech.tablettimegrapher.audio.Inputs
 import com.sitrelltech.tablettimegrapher.core.CoreInfo
 import com.sitrelltech.tablettimegrapher.core.Engine
+import com.sitrelltech.tablettimegrapher.core.FlacKeeper
 import com.sitrelltech.tablettimegrapher.core.FullWindChoice
 import com.sitrelltech.tablettimegrapher.core.FullWinds
 import com.sitrelltech.tablettimegrapher.core.fullWindsIn
@@ -99,7 +100,11 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         }
         // A take that is to be kept moves into Takes once core has finished its files: done by the
         // engine itself, so it is done even if this screen has gone by then.
-        engine.afterStop = { snap -> keepIfAsked(snap) }
+        engine.afterStop = { snap ->
+            keepIfAsked(snap)
+            // A kept take's last hour, and any left from before, become FLAC now the take is over.
+            FlacKeeper.keepPending(takesDir)
+        }
         // Whether a take is to be kept is written beside its folder as soon as it is made.
         engine.onRecording = { dir -> if (_kept.value) scratch.markKeep(File(dir)) }
     }
@@ -195,6 +200,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         benchTake = null
         benchTakeDeleted = false
         val config = SessionConfig(averageS = averageS, settleS = settleS, notchHz = s.notchHz, software = software)
+        FlacKeeper.pause()
         engine.setStripSeconds(stripSeconds(s))
         _openedTake.value = take
         engine.start(Input.Take(take.dir, OPEN_SPEED), config, 0)
@@ -409,6 +415,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         val recording = s.input == InputKind.Microphone
         val keep = recording && s.saveTakes
         _kept.value = keep
+        FlacKeeper.pause()
         _openedTake.value = null
         benchTake = null
         benchTakeDeleted = false
@@ -547,6 +554,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch(Dispatchers.IO) {
             val kept = scratch.tidy(clear = false)
+            if (!listening) FlacKeeper.keepPending(takesDir)
             if (kept > 0) {
                 _takes.value = listTakes()
                 engine.report(

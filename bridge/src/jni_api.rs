@@ -509,6 +509,45 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_tonesK
     })
 }
 
+/// The kept takes in a folder that still hold an hour as a WAV.
+#[no_mangle]
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_holdingWav<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    dir: JString<'l>,
+) -> jstring {
+    doc(&mut env, |env| {
+        let dir = text(env, &dir);
+        Ok(catalog::holding_wav(Path::new(&dir)))
+    })
+}
+
+/// Keep a take's WAV hours as FLAC; waits for them ([`catalog::keep_as_flac`]).
+#[no_mangle]
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_keepAsFlac<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    dir: JString<'l>,
+) -> jstring {
+    doc(&mut env, |env| {
+        let dir = text(env, &dir);
+        Ok(catalog::keep_as_flac(Path::new(&dir)))
+    })
+}
+
+/// Tell keeping takes as FLAC to stop before its next hour, or that it may go on.
+#[no_mangle]
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_stopKeepingAsFlac<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    stop: jni::sys::jboolean,
+) {
+    guard(&mut env, (), |_| {
+        catalog::stop_keeping_as_flac(stop != 0);
+        Ok(())
+    })
+}
+
 /// A take's folder left unfinished where takes are written as they are
 /// heard: whether it is still recorded into, and its sound's length; with
 /// `mend`, brought up to its sound to be kept ([`catalog::left_behind`]).

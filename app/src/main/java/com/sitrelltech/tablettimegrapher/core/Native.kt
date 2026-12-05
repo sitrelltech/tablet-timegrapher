@@ -53,6 +53,9 @@ object Native {
     /** The takes kept in [dir], newest first, each as its session.json records it. */
     @JvmStatic external fun takes(dir: String): String
     @JvmStatic external fun leftBehind(dir: String, mend: Boolean): String
+    @JvmStatic external fun holdingWav(dir: String): String
+    @JvmStatic external fun keepAsFlac(dir: String): String
+    @JvmStatic external fun stopKeepingAsFlac(stop: Boolean)
 
     @JvmStatic external fun source(handle: Long): String
     @JvmStatic external fun pushFloat(handle: Long, samples: FloatArray, count: Int)

@@ -397,10 +397,16 @@ fn a_saved_take_opens_again_in_core() {
     let live = lock(&shared.session).snapshot(30.0);
     assert_eq!(live["state"], "stopped");
     let take = std::path::PathBuf::from(live["status"]["take_dir"].as_str().expect("a take folder"));
-    let files: Vec<String> = std::fs::read_dir(&take)
-        .unwrap()
-        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .collect();
+    let names = |take: &std::path::Path| -> Vec<String> {
+        std::fs::read_dir(take)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect()
+    };
+    // Stop closes its last hour as a WAV at once; a kept take is kept as FLAC after.
+    assert!(names(&take).iter().any(|f| f.ends_with(".wav")), "{:?}", names(&take));
+    assert_eq!(catalog::keep_as_flac(&take)["hours"], 1);
+    let files = names(&take);
     println!("take {}: {files:?}", take.file_name().unwrap().to_string_lossy());
     assert!(files.iter().any(|f| f == tg::take::RECORD), "session.json");
     assert!(!files.iter().any(|f| f == tg::take::CLOCK_LOG), "no clock log");
@@ -924,6 +930,11 @@ fn a_kept_take_is_listed_and_opens_again_as_it_was_heard() {
     let heard = lock(&shared.session).snapshot(30.0);
     let take = std::path::PathBuf::from(heard["status"]["take_dir"].as_str().expect("a take folder"));
     let moved_at = num(&heard["strip"]["moves"][1]["at_s"]);
+    // Stop closed its hour as a WAV; kept, it is kept as FLAC after, as the app does.
+    let held = catalog::holding_wav(&dir);
+    assert_eq!(held, serde_json::json!([take.to_string_lossy()]), "{held}");
+    assert_eq!(catalog::keep_as_flac(&take)["hours"], 1);
+    assert_eq!(catalog::holding_wav(&dir), serde_json::json!([]));
 
     // The Takes pane's list of the folder.
     let listed = catalog::takes(&dir.to_string_lossy());
