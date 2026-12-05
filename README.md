@@ -337,17 +337,19 @@ Microphone.
 - **Slow tablets.** On that Fire the analysis is about thirty times slower
   than on a desktop's emulator. Listening on the plain bench with Keep the
   Paper Still on took 122% of one of its eight processor cores, and after
-  the drawing was made cheaper 64% (2026-12-04; DECISIONS.md, 35); the
-  moving paper, the default, costs more (the full bench, 104 to 105%, 38).
+  the drawing was made cheaper 64% (2026-12-04; DECISIONS.md, 35). The
+  plain bench with the paper moving, the default, has not been measured;
+  All Panes with the Tick Tock Profile open took 104 to 105% (38).
   On 2026-12-05, an hour and a half into a take, the debug copy took about
-  80%, all on the tablet's four slow cores (48). About a quarter to a third
-  of a core is core's analysis, which this app does not change. The bench
-  build (47) is to be measured there.
+  80%, all on the tablet's four slow cores (48). A quarter to a third of a
+  core is the analysis, mostly core's. The bench build (47) is to be
+  measured there.
 - **A long take with its beat rate set costs more each hour.** With a
   calibre picked or a beat rate typed, core checks every beat since its
   lock in each reading (the review of 2026-12-05 measured 10.9 ms of work
-  per second of sound at ten minutes and 25.0 at four hours on a desktop;
-  on Auto it stays at 10 for ten hours). The app reads once a second where
+  per second of sound at ten minutes and 25.0 at four hours on a desktop,
+  before the app read once a second; on Auto it stays at 10 for ten
+  hours). The app reads once a second where
   it read three times (48), which cuts that growth, but it is core's to
   mend. For a long take, leave the beat rate on Auto and type the lift
   angle rather than picking a calibre. A take left listening

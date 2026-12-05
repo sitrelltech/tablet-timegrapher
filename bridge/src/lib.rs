@@ -14,9 +14,10 @@
 //! typing frequencies: the filtering is core's, and a take read with the
 //! tones found reads as the same take with them typed. How many of the
 //! breaks core finds, in how long, are said to be a microphone that keeps
-//! cutting out ([`session`]). And where the strip's two rows are set apart
+//! cutting out ([`session`]). Where the strip's two rows are set apart
 //! when they are set by the unlock: a median of four minutes of core's
 //! readings, and a vote on which side's unlock is earlier ([`session`]).
+//! And the level meter: the input's peak and RMS in dBFS ([`sources`]).
 //!
 //! - [`session`]: one listening session, from sound in to a snapshot out.
 //! - [`overlay`]: the readings drawn over the Paper Strip on their own
