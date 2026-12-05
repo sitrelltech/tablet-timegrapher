@@ -8,7 +8,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Keeps the kept takes' hours as FLAC, after Stop rather than in it. Stop closes a take's last hour
@@ -23,14 +26,30 @@ object FlacKeeper {
         SupervisorJob() + Dispatchers.IO.limitedParallelism(1) + CoroutineExceptionHandler { _, _ -> },
     )
 
-    /** Stop before the next hour: a take is about to be heard. */
+    /** Moved on by each pause: keeping begun before one never goes on after it. */
+    private val pauses = AtomicInteger(0)
+
+    /**
+     * Held while a take's hours are kept as FLAC. Share, Save a Copy and Delete hold it too, so
+     * none of them reads or deletes a take while one of its hours is being converted.
+     */
+    private val converting = Mutex()
+
+    /** Whether a take is being heard or opened on the bench: no keeping then. */
+    @Volatile var busy: () -> Boolean = { false }
+
+    /**
+     * Stop before the next hour: a take is about to be heard. Core asks before each hour, so an
+     * hour already being converted is finished first (DECISIONS 49).
+     */
     fun pause() {
+        pauses.incrementAndGet()
         Native.stopKeepingAsFlac(true)
     }
 
-    /** Keep as FLAC every take in [takesDir] still holding an hour as a WAV, unless paused first. */
+    /** Keep as FLAC every take in [takesDir] still holding an hour as a WAV, unless paused since. */
     fun keepPending(takesDir: File) {
-        Native.stopKeepingAsFlac(false)
+        val mine = pauses.get()
         work.launch {
             val held = try {
                 BridgeJson.decodeFromString<List<String>>(Native.holdingWav(takesDir.absolutePath))
@@ -40,12 +59,34 @@ object FlacKeeper {
                 emptyList()
             }
             for (take in held) {
-                try {
-                    Native.keepAsFlac(take)
-                } catch (_: IllegalStateException) {
-                    // A take that can't be kept as FLAC stays as it was, whole, and opens as it is.
+                if (pauses.get() != mine || Engine.recordingNow() || busy()) return@launch
+                converting.withLock {
+                    Native.stopKeepingAsFlac(false)
+                    // A pause between the look above and now stands.
+                    if (pauses.get() != mine) {
+                        Native.stopKeepingAsFlac(true)
+                        return@withLock
+                    }
+                    try {
+                        Native.keepAsFlac(take)
+                    } catch (_: IllegalStateException) {
+                        // A take that can't be kept as FLAC stays as it was, whole, and opens as it is.
+                    }
                 }
             }
+        }
+    }
+
+    /**
+     * Run [block] with no take's hours being converted: keeping is paused, the hour under way is
+     * finished first, and keeping goes on after. For Share, Save a Copy and Delete.
+     */
+    suspend fun <T> whileStill(takesDir: File, block: suspend () -> T): T {
+        pause()
+        try {
+            return converting.withLock { block() }
+        } finally {
+            keepPending(takesDir)
         }
     }
 }

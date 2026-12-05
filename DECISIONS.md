@@ -1314,7 +1314,15 @@ sample for sample before its WAV goes, and named in `session.json`.
 - It runs once the take is in Takes, one take at a time, and at the app's
   start for any kept take still holding a WAV.
 - It stops before its next hour while a take is heard or opened, so the
-  analysis has the processor, and goes on after the next Stop.
+  analysis has the processor, and goes on after the next Stop. Core asks
+  before each hour, so an hour already being converted is finished first:
+  a Listen just after stopping a take late in an hour shares the tablet
+  with the rest of that hour's encoding, minutes there. Keeping begun
+  before a pause never goes on after it, and none starts while a take is
+  heard or opened.
+- Share, Save a Copy and Delete wait for an hour being converted to
+  finish, and keeping waits for them: none reads or deletes a take while
+  one of its hours is being kept (the review's point).
 - A take not kept is never converted: it goes at the next Listen as a WAV.
 - The screen now stays on through Stopping too.
 

@@ -103,6 +103,8 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         }
         // A take that is to be kept moves into Takes once core has finished its files: done by the
         // engine itself, so it is done even if this screen has gone by then.
+        // No keeping as FLAC while a take is heard or opened on the bench.
+        FlacKeeper.busy = { engine.phase.value == Phase.Listening || engine.phase.value == Phase.Starting }
         engine.afterStop = { snap ->
             keepIfAsked(snap)
             // A kept take's last hour, and any left from before, become FLAC now the take is over.
@@ -218,7 +220,9 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val dir = kept(take)
             val path = dir?.canonicalPath
-            if (dir == null || !dir.deleteRecursively()) {
+            // Not while one of its hours is being kept as FLAC (DECISIONS 49).
+            val deleted = dir != null && FlacKeeper.whileStill(takesDir) { dir.deleteRecursively() }
+            if (!deleted) {
                 engine.report("The take could not be deleted.")
             } else if (path == benchTake?.canonicalPath) {
                 // It was the take on the bench: the bench no longer says it is kept.
@@ -246,7 +250,8 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun zipTake(take: TakeDoc): File? {
         if (!_packing.compareAndSet(expect = false, update = true)) return null
         return try {
-            packTake(take)
+            // Not while one of its hours is being kept as FLAC (DECISIONS 49).
+            FlacKeeper.whileStill(takesDir) { packTake(take) }
         } finally {
             _packing.value = false
         }
