@@ -1244,3 +1244,42 @@ fn a_kept_tests_results_stay_beside_its_take() {
     assert_eq!(offered["none"], "No full-wind test kept from 12 to 36 hours ago.");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The screen asks for a snapshot only when the pass count moves (the
+/// app's poll), so the end of a played file, or of a take opened again,
+/// moves it: else the bench stays on Listening after the sound has ended
+/// and nothing says so. Lengths that end between passes, as most files do;
+/// a failed input ends the same way.
+#[test]
+fn the_end_of_the_sound_moves_the_pass_count() {
+    for seconds in [10.3, 10.5, 20.27, 30.0] {
+        let audio = watch(seconds, 28_800, 270.0, 5.0, 0.4);
+        let cfg = Config {
+            sample_rate: audio.sample_rate,
+            ..Default::default()
+        };
+        let mut s = Session::new(&cfg, false).expect("a session starts");
+        feed(&mut s, &audio.samples, audio.sample_rate);
+        let before = s.passes();
+        assert!(!s.ended(), "{seconds} s: not ended before the end");
+        s.feed(Event::End);
+        assert!(s.ended(), "{seconds} s: the end is noted");
+        assert!(
+            s.passes() > before,
+            "{seconds} s: the end moves the pass count ({before} before, {} after)",
+            s.passes()
+        );
+        assert_eq!(s.snapshot(30.0)["ended"], true);
+    }
+    let audio = watch(10.3, 28_800, 270.0, 5.0, 0.4);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    feed(&mut s, &audio.samples, audio.sample_rate);
+    let before = s.passes();
+    s.feed(Event::Error("the input went away".into()));
+    assert!(s.ended(), "a failed input ends the take");
+    assert!(s.passes() > before, "and moves the pass count, so its words are fetched");
+}

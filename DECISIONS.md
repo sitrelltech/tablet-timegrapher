@@ -1064,5 +1064,18 @@ the whole 50 s and its beats, no break where the first ends, the turn at
 30 s, and the same strip, readings at the end and table of positions as
 the one file, to the last digit. Before this they gave 20 s.
 
-The owner's own take has not been opened with this yet: it is on the
-tablet, and this build has not been installed there.
+The owner's own take has not been opened with this yet. This build has
+been on the tablet since 2026-12-05 at 16:39.
+
+### 42. The end of a played file or an opened take is noticed
+
+The review of 2026-12-05 found that a played file or an opened take that
+reached its end left the bench on Listening until Stop was pressed. The app
+asks the bridge for a snapshot only when its count of passes moves, and
+`Session::feed` noted the end, or a failed input, without moving it: the
+snapshot that says the sound ended was never fetched. The end now counts a
+pass, and so does a failed input. Test:
+`synthetic::the_end_of_the_sound_moves_the_pass_count`, with files of 10.3,
+10.5, 20.27 and 30 s and a failed input. Before the change the 10.3 s file
+had 21 passes before its end and 21 after.
+

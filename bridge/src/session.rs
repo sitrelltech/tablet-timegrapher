@@ -919,12 +919,16 @@ impl Session {
                 Some(g) => g.glitch(),
                 None => Vec::new(),
             },
+            // The end is a pass of its own: the app asks for a snapshot
+            // only when the count moves, and this one says the sound ended.
             Event::End => {
                 self.ended = true;
+                self.passes += 1;
                 self.gaps.as_mut().map(GapWatch::finish).unwrap_or_default()
             }
             Event::Error(e) => {
                 self.ended = true;
+                self.passes += 1;
                 self.error = Some(tg::capture::explain_error(&e));
                 Vec::new()
             }
