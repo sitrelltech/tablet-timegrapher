@@ -236,6 +236,9 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _packing = MutableStateFlow(false)
 
+    /** Where takes are packed to share or save a copy of; emptied as the app starts. */
+    private val exportsDir: File get() = File(getApplication<Application>().cacheDir, "exports")
+
     /**
      * Whether a take is being packed into a zip, to share or save a copy of: one at a time. Two at
      * once wrote into one folder, each emptying it first, and mixed the two (DECISIONS 54).
@@ -259,10 +262,9 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun packTake(take: TakeDoc): File? = withContext(Dispatchers.IO) {
         val dir = kept(take) ?: return@withContext null
-        val out = File(getApplication<Application>().cacheDir, "exports").apply {
-            deleteRecursively()
-            mkdirs()
-        }
+        // Each export a folder of its own: one shared a moment ago may still be being read by the
+        // app it went to, or waiting on the document picker (DECISIONS 54).
+        val out = File(exportsDir, System.currentTimeMillis().toString()).apply { mkdirs() }
         val zip = File(out, "${dir.name}.zip")
         try {
             ZipOutputStream(zip.outputStream().buffered()).use { z ->
@@ -598,6 +600,8 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     // kept, is kept now.
     init {
         viewModelScope.launch(Dispatchers.IO) {
+            // What was packed before: nothing reads it any more.
+            exportsDir.deleteRecursively()
             val kept = scratch.tidy(clear = false)
             if (!listening) FlacKeeper.keepPending(takesDir)
             if (kept > 0) {

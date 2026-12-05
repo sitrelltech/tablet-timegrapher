@@ -239,7 +239,8 @@ class Engine {
                     }
                     session = s
                     mic = capture
-                    bytesPerSecond = got.sampleRate.toLong() * (got.bits / 8).coerceAtLeast(2)
+                    // Core's recorder writes 16-bit WAVs, whatever the microphone gives.
+                    bytesPerSecond = got.sampleRate.toLong() * 2
                     recording = true
                     open.incrementAndGet()
                     // The take's folder is made as the session starts: said now, so whether it is to
@@ -301,7 +302,11 @@ class Engine {
                 val room = roomLeft
                 if (room != null && _phase.value == Phase.Listening && System.currentTimeMillis() - roomAsked >= ROOM_EVERY_MS) {
                     roomAsked = System.currentTimeMillis()
-                    if (room() < bytesPerSecond * ROOM_LEAST_S) {
+                    // From 55 minutes on an hour's FLAC is written beside its WAV as each hour
+                    // closes, up to three quarters of its size, faster than this looks: room is
+                    // kept for that too (DECISIONS 53).
+                    val hourFlac = if (_meter.value.seconds >= ROOM_HOUR_FROM_S) bytesPerSecond * 3600 * 3 / 4 else 0
+                    if (room() < bytesPerSecond * ROOM_LEAST_S + hourFlac) {
                         _problem.value = "The tablet is nearly full: the take was stopped, and kept as asked."
                         stop()
                     }
@@ -491,6 +496,9 @@ class Engine {
 
         /** A take is stopped while this many seconds of its sound still fit, so it can be finished. */
         const val ROOM_LEAST_S = 120L
+
+        /** From this far into a take, room is kept for an hour's FLAC too, seconds. */
+        const val ROOM_HOUR_FROM_S = 55 * 60.0
 
         /** How many engines in this process have a microphone's take open, listening or finishing. */
         private val open = AtomicInteger(0)

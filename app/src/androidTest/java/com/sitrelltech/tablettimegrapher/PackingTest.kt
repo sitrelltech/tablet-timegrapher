@@ -48,6 +48,13 @@ class PackingTest {
             val zip = present(first.await())
             val names = ZipFile(zip).use { z -> z.entries().toList().map { it.name } }
             assertEquals(listOf("${dir.name}/audio-001.wav", "${dir.name}/session.json"), names)
+            // Packed again, its own file: the first, which the app it was shared to may still be
+            // reading, is left as it was.
+            Thread.sleep(5)
+            val again = present(vm.zipTake(take))
+            assertTrue("two files: $zip, $again", again.absolutePath != zip.absolutePath)
+            assertTrue("the first still there", zip.isFile && zip.length() > 0)
+            assertEquals(zip.name, again.name)
         } finally {
             dir.deleteRecursively()
         }

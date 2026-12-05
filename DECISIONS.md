@@ -1421,8 +1421,15 @@ before it is kept as FLAC.
   (`ROOM_LEAST_S`), it stops the take, which is kept as asked, while there
   is still room to finish it, and says why.
 
-These three figures are the app's own: room enough to finish a take
-cleanly, with time to spare. Test: `EngineTest.aTakeIsStoppedWhenTheTabletIsNearlyFull`.
+From 55 minutes into a take (`ROOM_HOUR_FROM_S`) room is kept for an
+hour's FLAC too, three quarters of an hour's WAV: as each hour closes core
+writes its FLAC beside the WAV, faster than a look every 30 s can follow,
+and a tablet with less room than that at the turn of an hour would still
+fill part way through a write (the review's point). The room is counted at
+2 bytes a sample, as core's recorder writes, whatever the microphone gives.
+
+These figures are the app's own: room enough to finish a take cleanly,
+with time to spare. Test: `EngineTest.aTakeIsStoppedWhenTheTabletIsNearlyFull`.
 
 ### 54. One take is packed at a time
 
@@ -1434,7 +1441,9 @@ hours is most of a gigabyte to copy, and nothing said it was being done.
 
 Now one take is packed at a time: a press while one is packed packs
 nothing, Share and Save a Copy are dimmed meanwhile, and the Takes pane
-says "Packing a take…". Test: `PackingTest`.
+says "Packing a take…". Each packing has a folder of its own, since one
+shared a moment ago may still be read by the app it went to or wait on
+the document picker; old ones go as the app starts. Test: `PackingTest`.
 
 ### 55. No tone is taken while no watch is heard
 
