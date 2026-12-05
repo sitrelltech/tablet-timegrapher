@@ -1121,9 +1121,10 @@ of the review's eight reports found it.
 
 Now:
 
-- Whether a take is to be kept is written beside it (a `keep` file in the
-  scratch folder): at Listen with Keep Each Take on, and when Save is
-  pressed.
+- Whether a take is to be kept is written beside its folder, where core
+  writes its lock (`<take>.keep`): as soon as the folder is made, at Listen
+  with Keep Each Take on, and when Save is pressed. A mark speaks for its
+  own take only.
 - At the app's start and at each Listen, a take left there with that mark
   and holding sound is brought up to its sound by core and moved into
   Takes: `recorder::mend_stopped` sets its `session.json`'s length and
@@ -1131,6 +1132,9 @@ Now:
   folder its program left, and its lock and clock log go as at Stop. The
   status line says a take was kept. A take not to be kept goes at Listen,
   as before.
+- A marked take that holds a sound file (core's `take::is_sound`) is never
+  deleted. One whose length core can't read is moved as it is. One that
+  can't be moved stays, with its mark, to be kept another time.
 - A folder still recorded into (core's `recorder::in_use`, its lock held)
   is left as it is, and nothing is touched while an engine of the app has
   a take open or is finishing one.
@@ -1139,13 +1143,33 @@ Now:
   When the screen goes, the engine stops a take still listening, keeps it
   as asked, and polls no more.
 - Back while a take is heard asks first: "Stop the Take and Leave?".
+- Stop ends Stopped, and the take no longer counts as open, whatever is
+  thrown on the way. Anything thrown in the engine's work is said on the
+  status line rather than ending the app.
 
-Tests: `left_behind.rs` in the bridge, a take let go without Stop as a
-killed app leaves it, its record saying under 12.4 s of the 12.5 s heard;
-brought up to its sound, it opens with all of it. `ScratchTakesTest`: a take
-to keep is kept at the start and at Listen, one not to keep goes at Listen,
-one still heard is left alone. Before the change, Listen deleted the
-scratch folder whole.
+Tests: `left_behind.rs` in the bridge. A take let go without Stop, its
+record saying under 12.4 s of the 12.5 s heard, is brought up to its sound
+and opens with all of it. A copy of a take's folder made while it was still
+heard, as a kill or a flat battery leaves one, no destructor run, is the
+same: 15.5 s heard, 15.43 s of it on disk (its WAV header said as much),
+its record 12.1 s. Mended, it holds and opens with the 15.43 s.
+`ScratchTakesTest`, seven cases:
+
+- a take to keep is kept at the start, and at Listen;
+- one not to keep goes at Listen;
+- one still heard is left alone with its mark;
+- one take's mark keeps no other;
+- one that can't be moved survives Listens that keep nothing, and is kept
+  once it can be;
+- one whose record lists an hour that is not there is kept with its sound.
+
+Before the change, Listen deleted the scratch folder whole. The review
+session found four faults in the first version of this (66c663d), each
+fixed after it: one mark for the whole folder, which Listen could delete
+while a take to keep was still there; a take whose length core can't read
+deleted; a Stop that something thrown could leave Stopping for good; and a
+"killed" take made by letting the session go, which finishes files as a
+kill never does.
 
 Left: a take cut off part way through an hour keeps that hour as WAV, which
 core opens as well as FLAC. Turning it into FLAC belongs with Stop's own

@@ -2,6 +2,7 @@
 
 package com.sitrelltech.tablettimegrapher.core
 
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,7 +40,15 @@ sealed interface Input {
  * reading itself.
  */
 class Engine {
-    private val work = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /**
+     * Where the engine's work runs. Anything thrown in it is said on the status line rather than
+     * left to end the app.
+     */
+    private val work = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e ->
+            _problem.value = e.message ?: "Something went wrong: ${e.javaClass.simpleName}."
+        },
+    )
     private val gate = Mutex()
 
     private val _snapshot = MutableStateFlow<Snapshot?>(null)
@@ -94,6 +103,13 @@ class Engine {
      * the screen that started the take has gone (Back, the app closed).
      */
     @Volatile var afterStop: ((Snapshot?) -> Unit)? = null
+
+    /** The folder a microphone's take on the bench is written into, once it is made. */
+    @Volatile var takeFolder: String? = null
+        private set
+
+    /** Told the folder a microphone's take is written into, as soon as it is made. */
+    @Volatile var onRecording: ((String) -> Unit)? = null
 
     /** Say whether the Positions Test pane is on show. */
     fun showPositions(on: Boolean) {
@@ -161,6 +177,7 @@ class Engine {
         _scope.value = null
         _positions.value = null
         lengthS = lengthSeconds
+        takeFolder = null
         try {
             when (input) {
                 is Input.Microphone -> {
@@ -179,6 +196,12 @@ class Engine {
                     mic = capture
                     recording = true
                     open.incrementAndGet()
+                    // The take's folder is made as the session starts: said now, so whether it is to
+                    // be kept can be written beside it before anything can stop the app.
+                    s.snapshot(stripSeconds, rowsAtUnlock)?.status?.takeDir?.let { dir ->
+                        takeFolder = dir
+                        onRecording?.invoke(dir)
+                    }
                     capture.start(
                         onBlock = { block, n -> s.push(block, n) },
                         onShortBlock = { block, n -> s.push(block, n) },
@@ -274,32 +297,40 @@ class Engine {
     private fun stopLocked() {
         if (_phase.value != Phase.Listening) return
         _phase.value = Phase.Stopping
-        mic?.stop()
-        mic = null
+        // Whatever is thrown on the way, the take ends Stopped and no longer counts as open.
         try {
-            session?.stop()
-        } catch (e: IllegalStateException) {
-            _problem.value = e.message ?: "The take could not be finished."
-        }
-        // The take as it stands once stopped, then kept or let go as asked.
-        val last = try {
-            session?.snapshot(stripSeconds, rowsAtUnlock)
-        } catch (_: IllegalStateException) {
-            null
-        } catch (_: IllegalArgumentException) {
-            null
-        }
-        last?.let { _snapshot.value = it }
-        try {
-            afterStop?.invoke(last)
+            try {
+                mic?.stop()
+            } finally {
+                mic = null
+            }
+            try {
+                session?.stop()
+            } catch (e: IllegalStateException) {
+                _problem.value = e.message ?: "The take could not be finished."
+            }
+            // The take as it stands once stopped, then kept or let go as asked.
+            val last = try {
+                session?.snapshot(stripSeconds, rowsAtUnlock)
+            } catch (_: IllegalStateException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+            last?.let { _snapshot.value = it }
+            try {
+                afterStop?.invoke(last)
+            } catch (e: Exception) {
+                _problem.value = "The take could not be kept: ${e.message ?: e.javaClass.simpleName}"
+            }
         } finally {
             if (recording) {
                 recording = false
                 open.decrementAndGet()
             }
+            dirty = true
+            _phase.value = Phase.Stopped
         }
-        dirty = true
-        _phase.value = Phase.Stopped
     }
 
     /**

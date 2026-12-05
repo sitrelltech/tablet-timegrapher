@@ -110,6 +110,67 @@ fn a_take_left_unstopped_is_brought_up_to_its_sound_to_keep() {
     shared.stop();
 }
 
+/// Copy every file of the folder `from` into `to`, as they stand on disk.
+fn copy_folder(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        if e.path().is_file() {
+            std::fs::copy(e.path(), to.join(e.file_name())).unwrap();
+        }
+    }
+}
+
+/// A take as a kill or a flat battery leaves it: no destructor run, so its
+/// WAV's header says only what core last wrote into it (every 10 s, every
+/// second in the first 3 s), its `session.json` lags as far, and what was
+/// still held in memory is not there. The folder is copied while the take
+/// is still being heard, which is what is on disk at such a moment.
+#[test]
+fn a_take_killed_part_way_is_kept_with_the_sound_on_disk() {
+    let scratch_dir = scratch("killed");
+    let cfg = Config {
+        sample_rate: RATE,
+        average_s: 20.0,
+        save_dir: Some(scratch_dir.to_string_lossy().into_owned()),
+        software: "tgbridge test".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, true).expect("a session starts");
+    feed(&mut s, &watch(15.5), SystemTime::now());
+    let live = PathBuf::from(s.snapshot(30.0)["status"]["take_dir"].as_str().expect("its folder").to_string());
+    let killed = scratch_dir.join("killed-copy");
+    copy_folder(&live, &killed);
+    let wav = std::fs::read_dir(&killed)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| tg::flac::is_wav(p))
+        .expect("its sound, still a WAV");
+    let header = tg::audio::info(&wav).ok().and_then(|i| i.frames).map(|f| f as f64 / f64::from(RATE));
+    let said = record(&killed)["duration_s"].as_f64().unwrap_or(0.0);
+    let looked = catalog::left_behind(&killed, false);
+    assert_eq!(looked["in_use"], false, "a copy holds no lock: {looked}");
+    assert_eq!(looked["sound_files"], 1);
+    let length = looked["length_s"].as_f64().expect("its sound's length, read from the sound");
+    println!("killed at 15.5 s heard: header {header:?} s, session.json {said} s, sound on disk {length} s");
+    assert!(length > said + 1.0, "the sound runs on past what its record last said: {length} > {said}");
+    assert!(length <= 15.5 + 1e-6 && length > 12.0, "{length} s of 15.5 heard");
+    let mended = catalog::left_behind(&killed, true);
+    assert_eq!(mended["length_s"].as_f64(), Some(length));
+    assert!((record(&killed)["duration_s"].as_f64().expect("a length") - length).abs() < 1e-6);
+    assert!(!killed.join(tg::take::CLOCK_LOG).exists(), "no clock log");
+    let shared = Shared::take(&Config::default(), &killed, 50.0).expect("it opens");
+    let started = std::time::Instant::now();
+    while !lock(&shared.session).ended() {
+        assert!(started.elapsed().as_secs() < 60, "the opened take never ended");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let heard = shared.meter()[1];
+    assert!((heard - length).abs() < 0.11, "{heard} s heard again of {length} s");
+    shared.stop();
+    drop(s);
+}
+
 #[test]
 fn a_folder_with_no_sound_has_no_length() {
     let dir = scratch("empty").join("2026-12-05T10-00-00_DU");

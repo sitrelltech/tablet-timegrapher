@@ -11,7 +11,11 @@ import com.sitrelltech.tablettimegrapher.core.ScratchTakes
 import com.sitrelltech.tablettimegrapher.core.Session
 import com.sitrelltech.tablettimegrapher.core.SessionConfig
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
@@ -91,15 +95,19 @@ class ScratchTakesTest {
     private fun lengthOf(take: File): Double =
         Json.parseToJsonElement(File(take, "session.json").readText()).jsonObject["duration_s"]!!.jsonPrimitive.double
 
+    private fun mark(take: File) = File(scratchDir, take.name + ".keep")
+
     @Test
     fun aTakeToKeepLeftUnstoppedIsKeptUpToItsSound() {
         val scratch = ScratchTakes(scratchDir, takesDir)
-        scratch.markKeep()
         val left = leftUnstopped(5.0)
+        scratch.markKeep(left)
+        assertTrue("its mark beside it", mark(left).exists())
         assertEquals(1, scratch.tidy(clear = false))
         val kept = File(takesDir, left.name)
         assertTrue("moved into Takes", kept.isDirectory)
         assertFalse("not left behind", left.exists())
+        assertFalse("its mark goes with it", mark(left).exists())
         assertEquals("its record says what its sound holds", 5.0, lengthOf(kept), 0.11)
         assertFalse("no clock log, as at Stop", File(kept, "clock.csv").exists())
     }
@@ -107,8 +115,8 @@ class ScratchTakesTest {
     @Test
     fun aTakeToKeepLeftUnstoppedIsKeptAtTheNextListenNotDeleted() {
         val scratch = ScratchTakes(scratchDir, takesDir)
-        scratch.markKeep()
         val left = leftUnstopped(3.0)
+        scratch.markKeep(left)
         assertEquals(1, scratch.tidy(clear = true))
         assertTrue(File(takesDir, left.name).isDirectory)
         assertEquals("the scratch folder is clear for the next take", 0, scratchDir.listFiles().orEmpty().size)
@@ -128,12 +136,76 @@ class ScratchTakesTest {
     @Test
     fun aTakeStillHeardIsLeftAlone() {
         val scratch = ScratchTakes(scratchDir, takesDir)
-        scratch.markKeep()
         Session.microphone(SessionConfig(sampleRate = 48_000, device = "Test Microphone", saveDir = scratchDir.absolutePath)).use { s ->
             hear(s, 3.0)
             val live = File(s.snapshot(30.0)!!.status.takeDir!!)
+            scratch.markKeep(live)
             assertEquals(0, scratch.tidy(clear = true))
             assertTrue("a take still heard is not touched", live.isDirectory)
+            assertTrue("nor its mark", mark(live).exists())
         }
+    }
+
+    /** One take's mark says nothing of another's. */
+    @Test
+    fun oneTakesMarkDoesNotKeepAnother() {
+        val scratch = ScratchTakes(scratchDir, takesDir)
+        val first = leftUnstopped(3.0)
+        val second = leftUnstopped(3.0)
+        assertFalse(first.name == second.name)
+        scratch.markKeep(first)
+        assertEquals(1, scratch.tidy(clear = true))
+        assertTrue(File(takesDir, first.name).isDirectory)
+        assertFalse("the take not to keep went", second.exists())
+        assertFalse(File(takesDir, second.name).exists())
+    }
+
+    /**
+     * A take to keep that can't be moved into Takes stays, with its mark, through Listens that keep
+     * nothing, and is kept once it can be.
+     */
+    @Test
+    fun aTakeToKeepThatCannotBeMovedIsNeverDeleted() {
+        // Takes as a file, not a folder: nothing can be moved into it.
+        takesDir.deleteRecursively()
+        takesDir.writeText("not a folder")
+        val scratch = ScratchTakes(scratchDir, takesDir)
+        val left = leftUnstopped(3.0)
+        scratch.markKeep(left)
+        assertEquals(0, scratch.tidy(clear = true))
+        assertTrue("kept where it is", left.isDirectory)
+        assertTrue("and still marked", mark(left).exists())
+        // A Listen whose take is not kept, and the one after it.
+        val other = leftUnstopped(3.0)
+        assertEquals(0, scratch.tidy(clear = true))
+        assertTrue(left.isDirectory)
+        assertTrue(mark(left).exists())
+        assertFalse(other.exists())
+        // Once Takes can be written to, it is kept.
+        takesDir.delete()
+        takesDir.mkdirs()
+        assertEquals(1, scratch.tidy(clear = true))
+        assertTrue(File(takesDir, left.name).isDirectory)
+    }
+
+    /**
+     * A take to keep whose length core can't read (its record lists an hour that is not there) is
+     * kept with its sound, never deleted.
+     */
+    @Test
+    fun aTakeToKeepWhoseLengthCannotBeReadIsKeptWithItsSound() {
+        val scratch = ScratchTakes(scratchDir, takesDir)
+        val left = leftUnstopped(3.0)
+        val record = File(left, "session.json")
+        val doc = Json.parseToJsonElement(record.readText()).jsonObject
+        val hours = doc["segments"]!!.jsonArray + JsonPrimitive("audio-009.flac")
+        record.writeText(JsonObject(doc + ("segments" to JsonArray(hours))).toString())
+        val sound = left.listFiles().orEmpty().filter { it.name.endsWith(".flac") || it.name.endsWith(".wav") }.map { it.name }
+        assertFalse("it holds its sound", sound.isEmpty())
+        scratch.markKeep(left)
+        assertEquals(1, scratch.tidy(clear = true))
+        val kept = File(takesDir, left.name)
+        assertTrue("kept in Takes", kept.isDirectory)
+        for (name in sound) assertTrue("with $name", File(kept, name).isFile)
     }
 }

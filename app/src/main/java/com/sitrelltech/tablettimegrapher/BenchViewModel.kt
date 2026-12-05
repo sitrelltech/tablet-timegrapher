@@ -100,6 +100,8 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         // A take that is to be kept moves into Takes once core has finished its files: done by the
         // engine itself, so it is done even if this screen has gone by then.
         engine.afterStop = { snap -> keepIfAsked(snap) }
+        // Whether a take is to be kept is written beside its folder as soon as it is made.
+        engine.onRecording = { dir -> if (_kept.value) scratch.markKeep(File(dir)) }
     }
 
     override fun onCleared() {
@@ -285,8 +287,8 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     fun keepTake() {
         _kept.value = true
         viewModelScope.launch(Dispatchers.IO) {
-            // Said on the take's own folder too, so it is kept even if the app can't stop it.
-            scratch.markKeep()
+            // Said beside the take's own folder too, so it is kept even if the app can't stop it.
+            engine.takeFolder?.let { scratch.markKeep(File(it)) }
             if (engine.phase.value == Phase.Stopped) keepIfAsked(engine.snapshot.value)
         }
     }
@@ -448,7 +450,6 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
                 // The last take that was not kept goes now; one left unstopped and to be kept is kept.
                 val rescued = scratch.tidy(clear = true)
                 if (rescued > 0) _takes.value = listTakes()
-                if (keep) scratch.markKeep()
             }
         }
     }

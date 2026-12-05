@@ -367,10 +367,14 @@ pub fn full_winds(dir: &str) -> Value {
 /// up a folder its program left (core's `recorder::mend_stopped`), its lock
 /// file goes, and its clock log goes as Stop takes it out
 /// ([`crate::sources::Shared::stop`]). A folder still recorded into is
-/// left as it is.
+/// left as it is. How many sound files it holds (core's `take::is_sound`)
+/// is said too: a take whose length can't be read still has its sound.
 pub fn left_behind(dir: &std::path::Path, mend: bool) -> Value {
+    let sound_files = std::fs::read_dir(dir)
+        .map(|entries| entries.flatten().filter(|e| e.path().is_file() && tg::take::is_sound(&e.path())).count())
+        .unwrap_or(0);
     if tg::recorder::in_use(dir) {
-        return json!({ "in_use": true, "length_s": null });
+        return json!({ "in_use": true, "length_s": null, "sound_files": sound_files });
     }
     let length_s = if mend {
         tg::recorder::remove_stale_lock(dir);
@@ -382,7 +386,7 @@ pub fn left_behind(dir: &std::path::Path, mend: bool) -> Value {
     } else {
         tg::recorder::sound_on_disk_s(dir)
     };
-    json!({ "in_use": false, "length_s": length_s })
+    json!({ "in_use": false, "length_s": length_s, "sound_files": sound_files })
 }
 
 /// The takes kept in `dir`, newest first: each folder with a

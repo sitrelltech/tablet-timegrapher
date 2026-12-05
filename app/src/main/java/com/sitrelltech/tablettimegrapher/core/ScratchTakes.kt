@@ -9,16 +9,20 @@ import java.io.File
  * there: a take kept moves into [takes]; one not kept goes at the next Listen.
  *
  * A take the app could not stop (closed or killed while it listened, or the tablet run flat) used to
- * be deleted at the next Listen though it was to be kept. Whether it was to be kept is now written
- * beside it ([KEEP_MARK]) when that is known: at Listen with Keep Each Take on, and when Save is
- * pressed. Such a take is kept at the next start or Listen, its record first brought up to its sound
- * by core ([leftBehind]).
+ * be deleted at the next Listen though it was to be kept. Whether a take is to be kept is now written
+ * beside its folder, as core writes its lock there ([markKeep]): at Listen with Keep Each Take on,
+ * once the take's folder is made, and when Save is pressed. A take so marked is kept at the next start
+ * or Listen, its record first brought up to its sound by core ([leftBehind]), and is never deleted
+ * while it holds sound.
  */
 class ScratchTakes(private val scratch: File, private val takes: File) {
-    /** Say the take written in the scratch folder now is to be kept, even if the app can't stop it. */
-    fun markKeep() {
-        scratch.mkdirs()
-        File(scratch, KEEP_MARK).createNewFile()
+    /** The mark that says the take in [dir] is to be kept, beside its folder. */
+    private fun markOf(dir: File) = File(scratch, dir.name + KEEP)
+
+    /** Say the take written in [dir] is to be kept, even if the app can't stop it. */
+    fun markKeep(dir: File) {
+        if (dir.parentFile?.canonicalPath != scratch.canonicalPath) return
+        markOf(dir).createNewFile()
     }
 
     /** Move the take's folder [dir] into Takes, under its own name or the first free one after it. */
@@ -27,45 +31,51 @@ class ScratchTakes(private val scratch: File, private val takes: File) {
         var to = File(takes, dir.name)
         var n = 2
         while (to.exists()) to = File(takes, "${dir.name}-${n++}")
-        return to.takeIf { dir.renameTo(it) }
+        return to.takeIf { dir.renameTo(it) }?.also { markOf(dir).delete() }
     }
 
     /**
      * Keep the takes left in the scratch folder that were to be kept; with [clear], let every other
-     * go, and what is left beside them. A folder still recorded into is left as it is, and nothing
-     * is touched while an engine of this app has a take open ([Engine.recordingNow]): it may be one
-     * left running by a screen that has gone. Returns how many were kept.
+     * go, and what is left beside them. A take to keep that holds sound is never deleted: if it can't
+     * be moved it stays, with its mark, to be kept another time. A folder still recorded into is left
+     * as it is, and nothing is touched while an engine of this app has a take open
+     * ([Engine.recordingNow]): it may be one left running by a screen that has gone. Returns how many
+     * were kept.
      */
     fun tidy(clear: Boolean): Int {
         if (Engine.recordingNow()) return 0
-        val keep = File(scratch, KEEP_MARK).exists()
-        val inUse = mutableSetOf<String>()
+        val left = mutableSetOf<String>()
         var kept = 0
         for (dir in scratch.listFiles().orEmpty().filter { it.isDirectory }.sortedBy { it.name }) {
-            val left = try {
+            val keep = markOf(dir).exists()
+            val found = try {
                 leftBehind(dir.absolutePath, mend = keep)
             } catch (_: IllegalStateException) {
-                LeftBehind(inUse = true)
+                null
             } catch (_: IllegalArgumentException) {
-                LeftBehind(inUse = true)
+                null
             }
             when {
-                left.inUse -> inUse += dir.name
-                // A take to keep that could not be moved stays, to be kept another time.
-                keep && (left.lengthS ?: 0.0) > 0.0 -> if (moveIntoTakes(dir) != null) kept++
+                // Still recorded into, or not to be read: left as it is.
+                found == null || found.inUse -> left += dir.name
+                // Kept with its sound, though core could not read how long it is.
+                keep && found.soundFiles > 0 -> if (moveIntoTakes(dir) != null) kept++ else left += dir.name
                 clear -> dir.deleteRecursively()
+                else -> left += dir.name
             }
         }
         if (clear) {
-            // What is left beside them: locks no longer held, and the keep mark.
+            // What is left beside them: locks no longer held, and marks of takes that are gone.
             for (f in scratch.listFiles().orEmpty().filter { it.isFile }) {
-                if (f.name.removeSuffix(".lock") !in inUse) f.delete()
+                val of = f.name.removeSuffix(".lock").removeSuffix(KEEP)
+                if (of !in left) f.delete()
             }
         }
         return kept
     }
 
     private companion object {
-        const val KEEP_MARK = "keep"
+        /** The end of a keep mark's name, after its take's. */
+        const val KEEP = ".keep"
     }
 }

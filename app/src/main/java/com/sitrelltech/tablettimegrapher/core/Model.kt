@@ -524,6 +524,8 @@ data class LeftBehind(
     @SerialName("in_use") val inUse: Boolean = false,
     /** Seconds of sound it holds, read from the sound; null where that can't be read. */
     @SerialName("length_s") val lengthS: Double? = null,
+    /** How many sound files it holds, whether or not their length can be read. */
+    @SerialName("sound_files") val soundFiles: Int = 0,
 )
 
 /** Whether the take's folder [dir] is still recorded into, and its sound's length; with [mend], made ready to keep. */
