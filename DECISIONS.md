@@ -1173,3 +1173,31 @@ Reading an opened take as a file in one go, as the desktop does
 (`tg::stream::analyze_file`, then `LiveAnalyzer::from_log`), would open it
 far faster. It is a larger change, left for later. Test:
 `StatusBarTest.anOpenedTakeSaysHowLongItIsAndWhatItReadAtItsStop`.
+
+### 47. A bench build for the tablet: not debuggable, shrunk, compiled
+
+The copy on the tablet was the debug build, and the tablet had never
+compiled it: `dumpsys package` gave `[status=run-from-apk]` an hour and 49
+minutes after its install, its code run by the interpreter and the
+just-in-time compiler. A tablet compiles an app in the background only while
+it is idle and charging, and with the microphone in its only port it cannot
+charge. A debuggable app also runs with Android's checks for a debugger.
+Google's advice is to judge a Compose app's speed only on a release build
+with R8. On the tablet the screen's side of a take came to about 40% of a
+core (main 15%, the hand-over 12%, drawing 8%, the collector 5%), all on its
+four slow cores, with the debug build.
+
+The `bench` build type is the release one, not debuggable, shrunk and
+optimised by R8 (`proguard-android-optimize.txt`, and
+`app/proguard-rules.pro` keeping `core.Native` and its native methods by
+name, as JNI finds them). It is signed with this computer's debug key, so it
+installs over a debug copy and keeps the takes. `cmd package compile -m speed
+-f` once after an install compiles it ahead of time. The Rust is built
+optimised in every build, so the bridge is the same in both. Lint's check
+before a non-debuggable build fails inside lint on this project's Gradle
+scripts (lint 9.2.1), so it is off (`checkReleaseBuilds = false`). The bench
+APK is 21.5 MB, the debug one 28.9 MB. On the emulator it listened, drew and
+kept a take with nothing missing. `run-as` does not work on a copy that is
+not debuggable, so the app's own settings and tones file can no longer be
+read over adb. What it saves on the tablet is to be measured there,
+the same way as before (the screen, settings and take as near as can be).

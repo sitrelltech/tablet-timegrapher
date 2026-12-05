@@ -84,12 +84,19 @@ The Gradle build runs the cargo-ndk step itself, so `./gradlew
    then Settings > System > Developer options > USB debugging, on.
 2. Connect it by USB and allow this computer when the tablet asks.
    `adb devices` should list it.
-3. `./gradlew :app:installDebug`
+3. `./gradlew :app:installBench`, then once after each install
+   `adb shell cmd package compile -m speed -f com.sitrelltech.tablettimegrapher`.
 4. Open Tablet Timegrapher, press Listen, and allow the microphone.
 
-The APK is also at `app/build/outputs/apk/debug/app-debug.apk`, to copy over
-and open on the tablet. It is a debug build, signed with this computer's
-debug key: fine for your own tablets, not for anyone else's.
+The bench build is the one to use on the bench: not debuggable and shrunk by
+R8, so it runs as a finished app does, and compiled ahead of time by the
+command in step 3 (a tablet otherwise compiles an app only while it is idle
+and charging, which it can't be with the microphone in its only port). The
+debug build (`./gradlew :app:installDebug`) runs with Android's checks for a
+debugger and without that compiling: slower, and for working on the app
+(DECISIONS 47). Both are signed with this computer's debug key, so each
+installs over the other and keeps the takes: fine for your own tablets, not
+for anyone else's. The APKs are under `app/build/outputs/apk/`.
 
 The app's ID is `com.sitrelltech.tablettimegrapher`. Before 2026-12-04 it
 was built as `org.example.timegrapher`, and a copy installed under that ID
@@ -98,7 +105,7 @@ replace it. The old copy keeps its own settings and its own takes (under
 `Android/data/org.example.timegrapher/files/takes`). Share or copy out the
 takes you want from it, in its Takes pane or over USB, before you remove
 it. To update such a copy where it is instead, build for its ID:
-`./gradlew :app:assembleDebug -PapplicationId=org.example.timegrapher`.
+`./gradlew :app:assembleBench -PapplicationId=org.example.timegrapher`.
 
 A watch is heard best through a contact microphone. A USB one is listed
 under Settings > Microphone once it is plugged in; Signal (the microphone

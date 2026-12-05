@@ -63,6 +63,17 @@ android {
         release {
             isMinifyEnabled = false
         }
+        // The copy for the tablet on the bench: not debuggable and shrunk by R8, as a Compose app's
+        // speed is only judged on such a build, and signed with this computer's debug key, so it
+        // installs over a debug copy there and keeps its takes (DECISIONS 47). Not one to hand on.
+        create("bench") {
+            initWith(getByName("release"))
+            isDebuggable = false
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
 
     compileOptions {
@@ -73,6 +84,13 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    // Lint's check before a build that is not debuggable fails inside lint itself on this project's
+    // Gradle scripts ("findFirCompiledSymbol only works on compiled declarations", lint 9.2.1), so
+    // the bench copy is built without it.
+    lint {
+        checkReleaseBuilds = false
     }
 }
 
