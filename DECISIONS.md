@@ -1758,6 +1758,9 @@ kept and opened again. Opened, the take is 66.0 s long as heard, says
 each stop, has a reading at the same whole seconds with none in the gaps,
 moves at 46.0 s as heard, and reads +4.998 s/d where it was heard at
 +4.993. Before the change it was 60.0 s long.
+`BridgeTest.aMicrophonesBlocksReadAndAStallIsABreak` (device) held an
+opened take to its sound alone, 30 s; it now holds it to the 32 s heard,
+with the stall said again.
 
 ### 65. A take keeps its clock correction, Settle and notches, and opens with them
 

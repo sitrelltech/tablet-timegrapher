@@ -326,7 +326,9 @@ class BridgeTest {
                 assertEquals("Bridge Test", opened.watch)
                 assertEquals("DU", opened.position.code)
                 assertNull("not recorded again", opened.status.takeDir)
-                assertEquals(30.0, opened.recordedS, 0.3)
+                // Its thirty seconds of sound and the two lost, as it was heard (DECISIONS 64).
+                assertEquals(snap.recordedS, opened.recordedS, 0.3)
+                assertTrue("the stall is said again: ${opened.status.notices}", opened.status.notices.any { it.text.startsWith("The sound stopped for 2.") })
                 assertEquals(5.0, figure(opened.cards.rate.figure), 0.5)
                 assertEquals(270.0, figure(opened.cards.amplitude.figure), 3.0)
             }
