@@ -20,6 +20,10 @@ use crate::sources::{lock, Demo, Shared};
 
 type Handle = Arc<Shared>;
 
+/// Most times a report's table is built off the lock, where the take keeps
+/// changing while it is built: past that the last one built is reported.
+const REPORT_BUILDS: u32 = 3;
+
 fn text(env: &mut JNIEnv, s: &JString) -> String {
     env.get_string(s).map(Into::into).unwrap_or_default()
 }
@@ -735,12 +739,21 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_positi
         let s = unsafe { session(handle) }?;
         let format = text(env, &format);
         // The table read to now, built off the session's lock first: the
-        // report then takes it as built (DECISIONS 50).
-        let job = lock(&s.session).report_job();
-        if let Some(job) = job {
+        // report then takes it as built (DECISIONS 50). Where the take
+        // changed while it was built (a move, a setting, Stop), it is built
+        // again, off the lock, a few times at most; the report never builds
+        // it under the lock (DECISIONS 89).
+        let mut job = lock(&s.session).report_job();
+        let mut builds = 0;
+        while let Some(j) = job.take() {
             let started = std::time::Instant::now();
-            let built = job.run();
-            lock(&s.session).put_take_table(job, built, started.elapsed());
+            let built = j.run();
+            let mut session = lock(&s.session);
+            session.put_take_table(j, built, started.elapsed());
+            builds += 1;
+            if builds < REPORT_BUILDS {
+                job = session.report_job_again();
+            }
         }
         let report = lock(&s.session).positions_report(&format);
         Ok(Some(report))

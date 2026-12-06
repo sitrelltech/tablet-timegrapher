@@ -2761,6 +2761,33 @@ impl Session {
         self.take_table_job(of, now)
     }
 
+    /// For a report whose table was built off the lock while the take
+    /// changed (a move, a setting, Stop): the table to build again, where it
+    /// is no longer of the take, its length aside; none where only the
+    /// take's length has moved on (DECISIONS 89).
+    pub fn report_job_again(&mut self) -> Option<TakeTableJob> {
+        if self.test.is_some() || self.kept_test.is_some() || self.moves.len() < 2 {
+            return None;
+        }
+        let now = self.live.duration_s();
+        let of = self.take_table_of(now);
+        let stands = self
+            .take_table
+            .as_ref()
+            .is_some_and(|(was, _, _)| TakeTableOf { second: of.second, ..was.clone() } == of);
+        if stands {
+            return None;
+        }
+        self.take_table_job(of, now)
+    }
+
+    /// How many tables of the take's own positions have been built or
+    /// begun: for a test to see that a report builds none under the lock.
+    #[doc(hidden)]
+    pub fn take_tables_begun(&self) -> u64 {
+        self.take_table_jobs
+    }
+
     /// What the take's table read as `of` is read of, copied.
     fn take_table_job(&mut self, of: TakeTableOf, now: f64) -> Option<TakeTableJob> {
         let log = self.test_log()?;
@@ -2847,14 +2874,13 @@ impl Session {
     /// builds it just before off the lock ([`Session::report_job`]),
     /// so a report never builds it under the lock (DECISIONS 50).
     fn report_readings(&mut self) -> (Vec<reading::Reading>, Vec<Position>) {
-        if self.test.is_none() && self.moves.len() >= 2 {
-            let of = self.take_table_of(self.live.duration_s());
-            if let Some((was, _, readings)) = &self.take_table {
-                let only_longer = TakeTableOf { second: of.second, ..was.clone() } == of;
-                if only_longer {
-                    return (readings.clone(), positions::CARD_ORDER.to_vec());
-                }
-            }
+        if self.test.is_none() && self.kept_test.is_none() && self.moves.len() >= 2 {
+            // The take's table as last built, off the lock: never built here,
+            // under it. Built here where the take had changed since (a move,
+            // a setting, Stop), a take of hours held the listening, the
+            // screen and Stop up for seconds (DECISIONS 89).
+            let readings = self.take_table.as_ref().map(|(_, _, r)| r.clone()).unwrap_or_default();
+            return (readings, positions::CARD_ORDER.to_vec());
         }
         let (_, readings, order) = self.position_readings();
         (readings, order)

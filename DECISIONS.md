@@ -2404,3 +2404,23 @@ earlier is left for the new beats' readings to say, as at a take's start.
 Test: `snapshot_parts::a_rate_picked_on_a_stopped_take_keeps_its_strip`:
 30 s of the synthetic watch on Auto, stopped, then 21,600 bph held. Before
 the change the strip went from 174 beats to none; it now keeps them.
+
+### 89. A report never builds the take's table under the lock
+
+Copy and Share's report of a take's own positions is written from the
+table built just before, off the session's lock (50). The outside review
+of 2026-12-06 (T02-1) found that where the take changed while that table
+was built (a move, Settle, Average Over, the beat rate, the lift, the clock
+correction, Stop, or an opened take's replay making its own moves), the
+report built the whole table again under the lock: on a take of hours,
+the seconds of 50 with the listening, the screen, every change and Stop
+held up meanwhile. The report now never builds the take's table: it takes
+the one last built. Before it, the bridge builds the table off the lock
+again where the take changed while it was built, three times at most; past
+that the last one built is reported.
+
+Test: `positions::a_report_never_builds_the_table_under_the_lock`: a take of
+two positions, its table built for the report, then a move, and again
+then Stop, before the report is made. Before the change the report began a
+table under the lock after the move; it now begins none, and the table is
+built again off the lock.

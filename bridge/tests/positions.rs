@@ -839,6 +839,50 @@ fn a_report_takes_the_table_built_off_the_lock() {
     assert!(s.report_job().is_some());
 }
 
+/// A report never builds the take's table under the lock, even where the
+/// take changed after the table was built off it for the report. A move or
+/// Stop between them made the report build the whole table again under the
+/// lock: seconds on the tablet for a take of hours, with the listening, the
+/// screen and Stop held up meanwhile (DECISIONS 89).
+#[test]
+fn a_report_never_builds_the_table_under_the_lock() {
+    let cfg = Config {
+        sample_rate: RATE,
+        settle_s: SETTLE_S,
+        position: "DU".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    let mut fed = Vec::new();
+    feed(&mut s, &watch(30.0, WATCH[0]), &mut fed);
+    s.set_position("CU");
+    feed(&mut s, &watch(30.0, WATCH[4]), &mut fed);
+    let built_for_the_report = |s: &mut Session| {
+        let job = s.report_job().expect("a report's table is built to now");
+        let built = job.run();
+        s.put_take_table(job, built, std::time::Duration::from_secs(10));
+    };
+    // A move between the build and the report.
+    built_for_the_report(&mut s);
+    s.set_position("CL");
+    feed(&mut s, &watch(2.0, WATCH[3]), &mut fed);
+    let begun = s.take_tables_begun();
+    let report = s.positions_report("tsv");
+    assert!(report.contains("Position	"), "{report}");
+    assert_eq!(s.take_tables_begun(), begun, "none built under the lock after a move");
+    assert!(s.report_job_again().is_some(), "it is built again off the lock first");
+    // Stop between the build and the report.
+    built_for_the_report(&mut s);
+    let _ = s.stop();
+    let begun = s.take_tables_begun();
+    let _ = s.positions_report("tsv");
+    assert_eq!(s.take_tables_begun(), begun, "none built under the lock after Stop");
+    let job = s.report_job_again().expect("built again off the lock for the stopped take");
+    let built = job.run();
+    s.put_take_table(job, built, std::time::Duration::from_secs(10));
+    assert!(s.report_job_again().is_none(), "the table is the stopped take's");
+}
+
 /// Two builds of the take's table can run at once, the pane's and a
 /// report's: a table from a job made earlier never replaces one from a job
 /// made later, whichever build ends last (DECISIONS 50).
