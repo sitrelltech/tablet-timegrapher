@@ -2072,3 +2072,14 @@ line break folded into the sentence where it was written into the code.
 The review found it; the test had held only the sentence's opening words.
 It is now one constant, written whole, and the test holds the whole
 sentence, which the spaced one fails.
+
+And setting the correction aside marks the take's trend as behind, to be
+read again on a thread of its own, as every change of what the readings
+rest on does: through the bridge's one way in for changes, which starts
+that reading. A move came in by another way, which did not, so the cards
+were read again at once while the Charts kept the old correction's
+readings and said they were being read again, until some later change.
+The review found it while checking the outside review. A move now comes in
+as the other changes do. `trend::a_move_that_sets_the_correction_aside_reads_the_trend_again`
+moves the demo watch's take, read at 12 ppm, and waits for its trend to be
+read again: before, it never was.

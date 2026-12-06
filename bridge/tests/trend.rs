@@ -191,6 +191,39 @@ fn a_long_take_is_read_again_at_the_seconds_its_trend_keeps() {
     assert_eq!(again["trend"]["rate"][i], again["reading"]["rate_s_per_day"]);
 }
 
+/// A move to another microphone that sets the take's clock correction
+/// aside reads its trend again, as any change of what the readings rest on
+/// does. The cards were read again at once, but nothing started the trend's
+/// reading: the Charts kept the readings on the old correction, and said
+/// they were being read again, until some later change (DECISIONS 74).
+#[test]
+fn a_move_that_sets_the_correction_aside_reads_the_trend_again() {
+    let cfg = Config {
+        average_s: 2.0,
+        clock_ppm: Some(12.0),
+        ..Default::default()
+    };
+    let demo = Demo {
+        speed: 20.0,
+        ..Default::default()
+    };
+    let shared = Shared::demo(&cfg, &demo).expect("the demo watch starts");
+    let wait_for = |what: &str, done: &dyn Fn() -> bool| {
+        let started = Instant::now();
+        while !done() {
+            assert!(started.elapsed() < Duration::from_secs(30), "never: {what}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    wait_for("30 s heard", &|| lock(&shared.session).duration_s() > 30.0);
+    shared.reroute("Built-In Microphone (bottom)", false, false);
+    assert!(lock(&shared.session).snapshot(30.0)["clock_ppm"].is_null(), "the correction set aside");
+    wait_for("the trend read again", &|| {
+        !shared.reading_trend() && lock(&shared.session).snapshot(30.0)["trend"]["behind"] == false
+    });
+    shared.stop();
+}
+
 /// Through the session's own threads: a change of Average Over comes back
 /// at once while the watch is heard, the trend follows on a thread of its
 /// own, and Stop never waits on it.

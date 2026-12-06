@@ -508,9 +508,11 @@ impl Shared {
     }
 
     /// Android moved the take to another microphone as it listened
-    /// ([`Session::reroute`]).
-    pub fn reroute(&self, name: &str, plugs_in: bool, keeps_clock: bool) {
-        lock(&self.session).reroute(name, plugs_in, keeps_clock);
+    /// ([`Session::reroute`]). A change like any other: where it sets the
+    /// clock correction aside, the trend is read again on its own thread
+    /// (DECISIONS 74).
+    pub fn reroute(self: &Arc<Self>, name: &str, plugs_in: bool, keeps_clock: bool) {
+        self.change(|s| s.reroute(name, plugs_in, keeps_clock));
     }
 
     /// Passes run, seconds of sound taken in, and the level over the last
