@@ -54,6 +54,11 @@ pub const CLOCK_NOTE: &str = "card_ppm_fast ";
 /// app gives it, as Android routes the take to one (DECISIONS 68).
 pub const INPUT_NOTE: &str = "input ";
 
+/// What the status line says where a move to another microphone sets the
+/// take's clock correction aside (DECISIONS 74).
+pub const SET_ASIDE: &str = "Its clock correction is set aside: the two microphones' differ, and one \
+     cannot serve the whole take, which is now read on the input's own clock.";
+
 /// The Settle a take's note `text` records. None where it is not such a
 /// note.
 pub fn settle_noted(text: &str) -> Option<f64> {
@@ -981,11 +986,7 @@ impl Session {
         self.notices.push_back((self.live.duration_s(), format!("The sound now comes from {name}.")));
         if !keeps_clock && self.clock_ppm.is_some() {
             self.set_clock_ppm(None);
-            self.notices.push_back((
-                self.live.duration_s(),
-                "Its clock correction is set aside: the two microphones' differ, and one cannot serve                  the whole take, which is now read on the input's own clock."
-                    .to_string(),
-            ));
+            self.notices.push_back((self.live.duration_s(), SET_ASIDE.to_string()));
         }
         while self.notices.len() > MAX_NOTICES {
             self.notices.pop_front();

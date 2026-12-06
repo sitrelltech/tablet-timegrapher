@@ -959,11 +959,13 @@ fn a_correction_set_aside_by_a_move_is_said() {
     };
     let aside = heard(false);
     assert!(aside["clock_ppm"].is_null(), "read with none: {}", aside["clock_ppm"]);
-    assert!(said(&aside).iter().any(|t| t.starts_with("Its clock correction is set aside")), "{:?}", said(&aside));
+    // Said whole, as the status line shows it: a lost continuation once put 18 spaces in it.
+    let sentence = "Its clock correction is set aside: the two microphones' differ, and one cannot serve the whole take, which is now read on the input's own clock.";
+    assert!(said(&aside).iter().any(|t| t == sentence), "{:?}", said(&aside));
     assert_eq!(aside["cards"]["rate"]["clock"]["short"], "input clock not corrected");
     let kept = heard(true);
     assert_eq!(kept["clock_ppm"], 12.0);
-    assert!(!said(&kept).iter().any(|t| t.starts_with("Its clock correction is set aside")));
+    assert!(!said(&kept).iter().any(|t| t == sentence));
 }
 
 /// A microphone whose plug does not hold: its sound stops for 1.2 s after

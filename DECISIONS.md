@@ -2058,3 +2058,9 @@ keep one that did not. It is now kept in step with the take.
 `ClockByMicrophoneTest` (device) changes Clock Error from 12 to 5 ppm
 during a take, then moves to a microphone whose correction is 5 ppm: the
 correction stands; before, it was set aside.
+
+The notice itself had a run of 18 spaces in its middle, on screen: a
+line break folded into the sentence where it was written into the code.
+The review found it; the test had held only the sentence's opening words.
+It is now one constant, written whole, and the test holds the whole
+sentence, which the spaced one fails.
