@@ -1945,3 +1945,22 @@ capture loop could not be tried on the emulator or tested.
 Test: `StallWatchTest` (unit): no stall while no sound has come yet,
 however long; none at 4.9 s of still sound; one at 5 s; none once sound
 comes again. The status line's wiring to it has no test of its own.
+
+### 71. Stop waits for the changes made before it
+
+Since 63, changes to a take (a position, a calibre, Average Over) run one
+at a time in the order they were made. Stop did not wait its turn: it went
+straight to the take while a change made a moment before it could still be
+queued, and a stopped take keeps the positions it was heard in (52), so a
+position picked just before Stop was dropped. The review of 2026-12-05
+found it; it needs a pick within moments of Stop, or a queue of changes
+ahead of the pick. Stop, and closing the engine, now wait for the changes
+made before them. The changes also run on the pool for blocking work, not
+the one for computing, as the review advised: a change can wait on the
+take's lock, and a new beat rate fits every beat of a long take again
+under it.
+
+Test: `EngineTest.aPositionPickedJustBeforeStopIsKept` (device): the demo
+watch heard, 300 changes of Average Over made, crown up picked and Stop
+pressed at once. The stopped take is in crown up; before the change it
+stayed dial up.

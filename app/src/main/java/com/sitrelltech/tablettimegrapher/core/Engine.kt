@@ -17,6 +17,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import com.sitrelltech.tablettimegrapher.audio.InputDevice
 import com.sitrelltech.tablettimegrapher.audio.MicCapture
 import java.util.concurrent.atomic.AtomicInteger
@@ -53,8 +54,12 @@ class Engine {
     )
     private val gate = Mutex()
 
-    /** Where changes to the open take run: one at a time, in the order they were made ([change]). */
-    private val changes = Dispatchers.Default.limitedParallelism(1)
+    /**
+     * Where changes to the open take run: one at a time, in the order they were made ([change]). On
+     * the pool for blocking work: a change can wait on the take's lock, and a new beat rate fits
+     * every beat of a long take again under it.
+     */
+    private val changes = Dispatchers.IO.limitedParallelism(1)
 
     private val _snapshot = MutableStateFlow<Snapshot?>(null)
     private val _meter = MutableStateFlow(Meter())
@@ -411,9 +416,14 @@ class Engine {
         }
     }
 
-    /** Stop the take: the microphone is let go and core finishes the take's files. */
+    /**
+     * Stop the take: the microphone is let go and core finishes the take's files. The changes made
+     * before Stop reach the take first: a position picked a moment before it was dropped, the take
+     * stopped by then (DECISIONS 71).
+     */
     fun stop() {
         work.launch(Dispatchers.IO) {
+            withContext(changes) {}
             gate.withLock { stopLocked() }
         }
     }
@@ -465,6 +475,7 @@ class Engine {
      */
     fun close() {
         work.launch(Dispatchers.IO) {
+            withContext(changes) {}
             gate.withLock {
                 stopLocked()
                 closeSession()

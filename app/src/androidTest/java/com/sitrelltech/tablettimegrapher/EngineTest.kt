@@ -87,6 +87,27 @@ class EngineTest {
         engine.close()
     }
 
+    /**
+     * A position picked a moment before Stop is the take's. Stop went straight to the take while the
+     * pick waited its turn behind the changes made before it, and a stopped take keeps the
+     * positions it was heard in, so the pick was dropped (DECISIONS 71).
+     */
+    @Test
+    fun aPositionPickedJustBeforeStopIsKept() {
+        val engine = Engine()
+        engine.start(Input.Demo(DemoWatch(bph = 21_600, seconds = 60.0, speed = 1.0)), SessionConfig(averageS = 20.0), 0)
+        await("sound taken in", 10_000) { engine.phase.value == Phase.Listening && engine.meter.value.seconds > 2.0 }
+        // Changes ahead of it, as a hand on the settings makes them.
+        repeat(300) { engine.setAverage(if (it % 2 == 0) 10.0 else 30.0) }
+        engine.setPosition("CU")
+        engine.stop()
+        await("stopped", 30_000) { engine.phase.value == Phase.Stopped }
+        val snap = engine.snapshot.value
+        assertEquals("stopped", snap?.state)
+        assertEquals("the pick before Stop", "CU", snap?.position?.code)
+        engine.close()
+    }
+
     /** A take whose storage is nearly full is stopped, and kept as asked, while it can be finished. */
     @Test
     fun aTakeIsStoppedWhenTheTabletIsNearlyFull() {
