@@ -421,7 +421,8 @@ private fun MicrophoneSection(vm: BenchViewModel, settings: AppSettings) {
                         known.inputs.joinToString(" ") { "${it.name}: ${it.text}." } +
                             " One not heard for 30 days is forgotten.",
                     ) {
-                        WordButton("Forget", vm::forgetTones, enabled = !busy)
+                        // Not until the take has stopped: it writes what it saw as it stops (DECISIONS 59).
+                        WordButton("Forget", vm::forgetTones, enabled = phase == Phase.Idle || phase == Phase.Stopped)
                     }
                 }
             }

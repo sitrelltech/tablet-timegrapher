@@ -1604,3 +1604,28 @@ Given six remembered tones at 2 to 12 kHz holding 0.1 to 0.6 of the quiet,
 and one found at 15 kHz holding 0.05, the take is read without 15 kHz and
 the five remembered that hold the most. Before the change it was read
 without the six remembered, and 15 kHz was left in.
+
+### 59. A Forget stands, though a take is stopping
+
+Settings' Forget empties what is remembered of every microphone's tones. A
+take reads what is remembered of its microphone as it starts, and writes
+what it saw as it sees a tone and as it stops. The review of 2026-12-05
+(B13) found that it wrote back all it had read at its start, so a Forget
+made meanwhile was undone. Forget was already off while a take starts or
+listens, but not while it stops: Stop sets Stopping, lets the microphone
+go, and only then does the bridge write what the take saw, after waiting
+for the session's lock. That leaves a window, short unless the lock is
+busy.
+
+Now:
+- A take's write adds what it saw to what the file holds then, not to what
+  it read at its start: the tones forgotten stay forgotten, all but those
+  the take saw.
+- Forget is off until the take has stopped, so nothing the take saw is
+  written after it either.
+
+Test: `tones::tests::a_forget_during_a_take_stands`. Two tones are
+remembered and a take begins; the file is deleted as Forget deletes it;
+the take writes the one tone it saw. The file then holds that tone alone;
+before the change it held all three. The Forget button's condition has no
+test of its own.

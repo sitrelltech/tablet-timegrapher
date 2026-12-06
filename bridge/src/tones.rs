@@ -567,27 +567,32 @@ impl Memory {
     }
 
     /// Remember the tones a take saw, as of `today`, and write the file.
-    /// Nothing is written where the take saw none.
+    /// They are added to what the file holds for the input now, not to
+    /// what it held as the take began: tones forgotten meanwhile stay
+    /// forgotten, all but those the take saw (DECISIONS 59). Nothing is
+    /// written where the take saw none.
     pub fn remember(&mut self, seen: &[Seen], today: i64) -> Result<(), String> {
         if seen.is_empty() {
             return Ok(());
         }
+        let mut doc = read_file(&self.path);
+        let mut tones = kept_in(&doc, &self.key, today);
         for s in seen {
             let now = Kept {
                 hz: s.hz,
                 share: s.share,
                 seen_day: today,
             };
-            match self.tones.iter_mut().find(|t| same(s.hz, t.hz)) {
+            match tones.iter_mut().find(|t| same(s.hz, t.hz)) {
                 Some(t) => *t = now,
-                None => self.tones.push(now),
+                None => tones.push(now),
             }
         }
-        self.tones.sort_by(|a, b| b.share.total_cmp(&a.share));
-        self.tones.truncate(KEPT_MOST);
+        tones.sort_by(|a, b| b.share.total_cmp(&a.share));
+        tones.truncate(KEPT_MOST);
         // The other inputs' tones stay as the file has them.
-        let mut doc = read_file(&self.path);
-        doc["inputs"][self.key.as_str()] = json!({ "name": self.name, "tones": self.tones });
+        doc["inputs"][self.key.as_str()] = json!({ "name": self.name, "tones": tones });
+        self.tones = tones;
         let text = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
         timegrapher_core::library::write_atomic(&self.path, text.as_bytes())
     }
@@ -943,6 +948,26 @@ mod tests {
         // A file that is not this one remembers nothing, and is not a failure.
         std::fs::write(&path, "not json").unwrap();
         assert!(Memory::open(&path, "usb", "USB Microphone", 120).tones().is_empty());
+    }
+
+    /// Tones forgotten while a take runs stay forgotten when it writes what
+    /// it saw: all but those it saw. They were written back as they stood
+    /// when it began.
+    #[test]
+    fn a_forget_during_a_take_stands() {
+        let path = scratch("forget");
+        let seen = |hz: f64, share: f64| Seen { hz, share, at_s: 20.0 };
+        Memory::open(&path, "usb", "USB Microphone", 100)
+            .remember(&[seen(9000.0, 0.5), seen(13_500.0, 0.1)], 100)
+            .unwrap();
+        let mut take = Memory::open(&path, "usb", "USB Microphone", 101);
+        assert_eq!(take.tones().len(), 2);
+        // Forget, as Settings does it.
+        std::fs::remove_file(&path).unwrap();
+        take.remember(&[seen(2270.0, 0.2)], 101).unwrap();
+        let after = Memory::open(&path, "usb", "USB Microphone", 101);
+        assert_eq!(after.tones().iter().map(|t| t.hz).collect::<Vec<_>>(), vec![2270.0]);
+        assert_eq!(take.tones(), after.tones());
     }
 
     /// A take's notches: the typed, then six at most, those found now
