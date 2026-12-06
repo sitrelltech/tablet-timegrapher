@@ -1502,16 +1502,27 @@ So now:
   a take reads, and a drowning tone is taken out before any reading. A take
   begun with no watch on the stand may notch what its first look finds,
   for that take only.
-- A later look takes a tone only where core hears a watch, or something
-  ticks over the quiet (its loudest frames 3 dB over it,
-  `TICKS_OVER_QUIET_DB`). These looks decide what is remembered: three
-  running are needed. With no watch on the stand they stand at 0 dB and
-  core hears none, so nothing is remembered. With a drowning tone, the first
-  look's notch lets core hear the watch, and the tone is remembered.
+- A look counts toward what is remembered (three running are needed) only
+  where core hears a watch, or something ticks over the quiet (its loudest
+  frames 3 dB over it, `TICKS_OVER_QUIET_DB`). With no watch on the stand,
+  in a quiet room, the looks stand at 0 dB and core hears none, so nothing
+  is remembered. In a loud room the bar a tone must clear rises with the
+  loudest frames (35 dB under them), so faint lines are still not taken.
+  With a drowning tone, the first look's notch lets core hear the watch,
+  and the tone is remembered.
+- What something ticking adds: a look before core's first reading counts,
+  so a tone is remembered about ten seconds sooner. `BridgeTest.aMicrophonesSteadyToneIsFoundAndRemembered`,
+  25 s of sound, needs it: it fails where only core's hearing a watch
+  counts.
 
 The 6.01 kHz tone remembered on the tablet on 2026-12-05 came while the
-owner's watch was on the stand, so this does not drop it; whether it is the
-watch's own ring is still to be looked at. Tests:
+owner's watch was on the stand, so this does not drop it. Whether it is the
+watch's own ring is still to be looked at, and it is not the only such
+line. On a clean take from a contact pickup (an Omega 3861, nothing added),
+the review found the first look notching 2 kHz, which held 62% of the
+quiet, and the take's 20 s rate moving from −0.8 to −1.6 s/d with the
+notch. That may be within a 20 s reading's spread, but it is another line
+in a clean take that the finder's rule of size takes. Tests:
 - `tones::with_no_watch_on_the_stand_no_tone_is_taken`: a steady tone and no
   watch for 45 s. Nothing comes up and nothing is remembered; before the
   change the tone was remembered.
