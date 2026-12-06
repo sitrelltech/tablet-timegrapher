@@ -578,6 +578,9 @@ pub struct Session {
     /// gives it ([`Self::routed`], [`Self::reroute`]): whose clock
     /// correction the take is read with, the Rate card says.
     input_name: Option<String>,
+    /// Whether the take's recorder was let go before Stop, its sound not
+    /// written ([`Self::lose_recording`]).
+    rec_lost: bool,
 
     /// The Positions Test on the bench, running or finished.
     test: Option<positions::Test>,
@@ -874,6 +877,7 @@ impl Session {
             cuts: VecDeque::new(),
             plugs_in: false,
             input_name: None,
+            rec_lost: false,
             test,
             kept_test: None,
             test_live: None,
@@ -1227,8 +1231,7 @@ impl Session {
             Live::Block(b) => {
                 if let Err(e) = rec.write(b) {
                     // Listening carries on; the take keeps what it has.
-                    self.rec_error = Some(format!("The sound could not be written: {e}"));
-                    self.rec = None;
+                    self.lose_recording(&format!("The sound could not be written: {e}"));
                 }
             }
             lost => rec.lost_at(lost),
@@ -1827,6 +1830,25 @@ impl Session {
     }
 
     /// What became of the take's folder once its recorder finished.
+    /// The take's sound could not be written, `why`: its recorder is let go
+    /// and listening carries on. The take is then one left unfinished, to be
+    /// mended at Stop ([`Self::left_unfinished`], DECISIONS 79). Public for a
+    /// test to lose the recording as a full or failing store does.
+    #[doc(hidden)]
+    pub fn lose_recording(&mut self, why: &str) {
+        self.rec_error = Some(why.to_string());
+        if self.rec.take().is_some() {
+            self.rec_lost = true;
+        }
+    }
+
+    /// The take's folder, where its recorder was let go before Stop because
+    /// its sound could not be written: it is to be mended as a take left
+    /// unfinished is, before it is kept (DECISIONS 79). Given once.
+    pub fn left_unfinished(&mut self) -> Option<PathBuf> {
+        std::mem::take(&mut self.rec_lost).then(|| self.take_dir.clone()).flatten()
+    }
+
     pub fn finished(&mut self, saved: Result<PathBuf, String>) {
         match saved {
             Ok(dir) => self.take_dir = Some(dir),

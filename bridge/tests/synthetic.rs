@@ -1629,6 +1629,48 @@ fn a_kept_tests_results_stay_beside_its_take() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A take whose sound could not be written (a full or failing store) lets
+/// its recorder go and listens on; at Stop it is mended as a take left
+/// unfinished is: its record brought up to its sound, its lock and its clock
+/// log gone. It was kept as it was left, its record behind its sound and
+/// with the clock log no take may carry (DECISIONS 79).
+#[test]
+fn a_take_whose_sound_could_not_be_written_is_mended_at_stop() {
+    let dir = std::env::temp_dir().join(format!("tgbridge-unwritten-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let cfg = Config {
+        save_dir: Some(dir.to_string_lossy().into_owned()),
+        software: "tgbridge test".into(),
+        ..Default::default()
+    };
+    let demo = Demo {
+        speed: 20.0,
+        ..Default::default()
+    };
+    let shared = Shared::demo(&cfg, &demo).expect("the demo watch starts");
+    let wait_for = |what: &str, done: &dyn Fn() -> bool| {
+        let started = std::time::Instant::now();
+        while !done() {
+            assert!(started.elapsed().as_secs() < 60, "never: {what}");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    };
+    wait_for("15 s heard", &|| lock(&shared.session).duration_s() > 15.0);
+    lock(&shared.session).lose_recording("The sound could not be written: no room left");
+    wait_for("listening on", &|| lock(&shared.session).duration_s() > 25.0);
+    shared.stop();
+    let snap = lock(&shared.session).snapshot(30.0);
+    let take = std::path::PathBuf::from(snap["status"]["take_dir"].as_str().expect("its folder"));
+    assert!(!take.join(tg::take::CLOCK_LOG).exists(), "no clock log");
+    assert!(!std::path::PathBuf::from(format!("{}.lock", take.display())).exists(), "no lock left");
+    let record: Value = serde_json::from_str(&std::fs::read_to_string(take.join(tg::take::RECORD)).unwrap()).unwrap();
+    let on_disk = tg::recorder::sound_on_disk_s(&take).expect("its sound");
+    assert!(on_disk > 14.0, "the sound written before: {on_disk} s");
+    assert!((num(&record["duration_s"]) - on_disk).abs() < 0.2, "its record up to its sound: {} and {on_disk}", record["duration_s"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The screen asks for a snapshot only when the pass count moves (the
 /// app's poll), so the end of a played file, or of a take opened again,
 /// moves it: else the bench stays on Listening after the sound has ended

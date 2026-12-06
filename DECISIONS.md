@@ -2173,3 +2173,23 @@ holds the rule's figures, 43 minutes where 3 were said, and 23 at 96 kHz
 where 48 were reckoned; `ScratchTakesTest.theRoomListenFreesIsTheTakeNotKept`
 (device) counts a take not kept and not one to keep. Both are new rules,
 so there was no older form for them to fail on.
+
+### 79. A take whose sound could not be written is mended at Stop
+
+Where the take's sound cannot be written (the store full, or failing), the
+session lets the take's recorder go and listens on, with the error on the
+status line. The outside review of 2026-12-06 (S05 and LT02) found that
+Stop then had no recorder to finish: the take was kept as it was left, its
+record up to 10 s behind its sound, with no end, its lock beside it, any
+Positions Test's results missing, and the clock log that no take may carry
+(9), which another program would correct its rates by. Stop now treats
+such a take as one left unfinished (45): core's `mend_stopped` brings its
+record up to its sound, its lock and clock log go, and a test's results are
+written beside it, before the app keeps it. Listening still carries on
+after the failure; the 30 s look at the room stops a take on a full store.
+
+Test: `synthetic::a_take_whose_sound_could_not_be_written_is_mended_at_stop`.
+The demo watch's take loses its recording after 15 s as a failed write
+does, listens on to 25 s, and is stopped: no clock log, no lock, and its
+record's length within 0.2 s of the sound on disk. With Stop's mend taken
+out, the clock log stays.

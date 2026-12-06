@@ -642,11 +642,22 @@ impl Shared {
                 let _ = h.join();
             }
         }
-        let (rec, result) = {
+        let (rec, result, unfinished) = {
             let mut s = lock(&self.session);
             let rec = s.stop();
-            (rec, s.result_doc())
+            let unfinished = if rec.is_none() { s.left_unfinished() } else { None };
+            (rec, s.result_doc(), unfinished)
         };
+        // Its sound could not be written, and its recorder was let go then:
+        // the take is mended as one left unfinished is, its record brought up
+        // to its sound, its lock and clock log gone, and a test's results
+        // kept beside it, before the app keeps it (DECISIONS 79).
+        if let Some(dir) = unfinished {
+            let _ = crate::catalog::left_behind(&dir, true);
+            if let Some(results) = lock(&self.session).kept_test_json() {
+                let _ = std::fs::write(dir.join(crate::positions::RESULTS_FILE), results);
+            }
+        }
         if let Some(rec) = rec {
             // The readings at the end go into the take's session.json, as
             // core's own surfaces keep them there.
