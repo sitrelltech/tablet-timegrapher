@@ -50,6 +50,7 @@ import com.sitrelltech.tablettimegrapher.BenchViewModel
 import com.sitrelltech.tablettimegrapher.BuildConfig
 import com.sitrelltech.tablettimegrapher.audio.Inputs
 import com.sitrelltech.tablettimegrapher.audio.SourceChoice
+import com.sitrelltech.tablettimegrapher.core.Checked
 import com.sitrelltech.tablettimegrapher.core.Native
 import com.sitrelltech.tablettimegrapher.core.Phase
 import com.sitrelltech.tablettimegrapher.core.calibreDetail
@@ -372,12 +373,15 @@ private fun MicrophoneSection(vm: BenchViewModel, settings: AppSettings) {
                 SettingsRow("Input Level", "Android gives an app no control of a microphone's gain.", first = true) {
                     Txt("Not Adjustable Here", Type.secondary())
                 }
-                SettingsRow("Peak", if (busy) "The loudest sample in the last second." else "Shown while listening.") {
+                // The microphone's level only while a microphone's take is heard, not a file's or the
+                // demo watch's after Listen To was switched (DECISIONS 82).
+                val hearing = busy && vm.benchHearsMicrophone
+                SettingsRow("Peak", if (hearing) "The loudest sample in the last second." else "Shown while listening.") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        LevelMeter(if (busy) meter.peakDbfs else Double.NEGATIVE_INFINITY, Modifier.width(170.dp))
+                        LevelMeter(if (hearing) meter.peakDbfs else Double.NEGATIVE_INFINITY, Modifier.width(170.dp))
                         Spacer(Modifier.width(12.dp))
                         Txt(
-                            if (busy && meter.peakDbfs.isFinite()) {
+                            if (hearing && meter.peakDbfs.isFinite()) {
                                 String.format(Locale.ROOT, "%.0f dBFS", meter.peakDbfs).replace('-', '−')
                             } else {
                                 "—"
@@ -443,6 +447,32 @@ private fun MicrophoneSection(vm: BenchViewModel, settings: AppSettings) {
     }
 }
 
+/** What the Clock Error row under the field says: its title, the line under it, and whether to warn. */
+internal data class ClockRow(val title: String, val caption: String?, val warn: Boolean)
+
+/**
+ * The row for the Clock Error [typed], as core [checked] it (null where it is no number), and the
+ * correction [inUse], the one saved. Text that is not a number, or a figure core refuses, changes
+ * nothing, so the row says which correction is still in use: it said "No Correction" while the one
+ * saved before went on correcting the rates (DECISIONS 82).
+ */
+internal fun clockRow(typed: String, checked: Checked?, inUse: Double?): ClockRow {
+    val still = inUse?.let { String.format(Locale.ROOT, "The correction in use is still %s ppm.", it) }
+        ?: "No correction is in use."
+    return when {
+        typed.isBlank() -> ClockRow("No Correction", null, false)
+        checked == null -> ClockRow("Not a Number", still, true)
+        checked.ok -> ClockRow(
+            checked.words?.replaceFirstChar { it.uppercase() } ?: "Correction Set",
+            checked.rateSPerDay?.let {
+                String.format(Locale.ROOT, "Moves every rate by %+.2f s/d.", -it).replace('-', '−')
+            },
+            false,
+        )
+        else -> ClockRow(checked.why?.replaceFirstChar { it.uppercase() } ?: "Not a Clock Error", still, true)
+    }
+}
+
 /** The input clock's known error: typed, checked by core, and said in core's words. */
 @Composable
 private fun ClockGroup(vm: BenchViewModel, settings: AppSettings) {
@@ -485,18 +515,10 @@ private fun ClockGroup(vm: BenchViewModel, settings: AppSettings) {
                 Txt("ppm", Type.unit())
             }
         }
-        // What core makes of the figure typed, or why it will not take it.
-        SettingsRow(
-            when {
-                checked == null -> "No Correction"
-                checked.ok -> checked.words?.replaceFirstChar { it.uppercase() } ?: "Correction Set"
-                else -> checked.why?.replaceFirstChar { it.uppercase() } ?: "Not a Clock Error"
-            },
-            checked?.takeIf { it.ok }?.rateSPerDay?.let {
-                String.format(Locale.ROOT, "Moves every rate by %+.2f s/d.", -it).replace('-', '−')
-            },
-        ) {
-            if (checked != null && !checked.ok) Icon(Icons.warning, p.text, size = 18.dp)
+        // What core makes of the figure typed, or why it will not take it, and what is in use then.
+        val row = clockRow(text, checked, saved)
+        SettingsRow(row.title, row.caption) {
+            if (row.warn) Icon(Icons.warning, p.text, size = 18.dp)
         }
     }
 }

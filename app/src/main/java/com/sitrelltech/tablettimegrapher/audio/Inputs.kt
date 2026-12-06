@@ -68,6 +68,9 @@ object Inputs {
         return if (isUsb(type)) "$type:$name" else "$type:$name:${address.orEmpty()}"
     }
 
+    /** The name in a microphone's [key], for words about one that is not plugged in. */
+    fun nameOf(key: String): String = key.split(':').getOrNull(1)?.takeIf { it.isNotBlank() } ?: "the one picked"
+
     /**
      * A key as an earlier version wrote it, as this one writes it: a USB microphone's card number left
      * out. Its name was all between the first colon and the last, any colon in it kept.

@@ -373,11 +373,19 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Whether the take on the bench is a microphone's, by the take itself, not by Listen To, which can
+     * be switched with a take on the bench (DECISIONS 82). Before its first snapshot, by Listen To.
+     */
+    val benchHearsMicrophone: Boolean
+        get() = engine.snapshot.value?.source?.kind?.let { it == "microphone" }
+            ?: (settings.value.input == InputKind.Microphone)
+
     /** Why Save has nothing to keep, when it hasn't; null when it has. */
     fun saveRefused(phase: Phase): String? = when {
         phase != Phase.Idle && engine.snapshot.value?.source?.kind == "take" ->
             "This take was opened from Takes: it is kept there already."
-        settings.value.input != InputKind.Microphone && phase != Phase.Idle ->
+        !benchHearsMicrophone && phase != Phase.Idle ->
             "Only what the microphone hears is a take to keep. A recording played or the demo watch is not."
         phase == Phase.Idle -> "There is no take on the bench yet. Listen starts one."
         engine.snapshot.value?.status?.takeDir == null -> "This take's sound was not recorded, so there is nothing to keep."
@@ -496,6 +504,15 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             InputKind.File -> Input.File(s.filePath, 1.0)
             InputKind.Demo -> Input.Demo(s.demo)
         }
+        // A microphone picked in Settings and not plugged in: said, rather than Android's own choice
+        // heard in its place unnoticed (DECISIONS 82).
+        if (input is Input.Microphone && s.deviceKey.isNotEmpty() && input.device == null) {
+            engine.report(
+                "The microphone picked in Settings (${Inputs.nameOf(s.deviceKey)}) is not plugged in. " +
+                    "Plug it in, or pick Whichever Android Picks, then press Listen.",
+            )
+            return
+        }
         // Room for the sound, by the rule the take is held to while it is heard (DECISIONS 53), at the
         // input's own rate, counting the last take not kept, which Listen lets go itself. Looked at
         // before anything on the bench changes: a refused Listen leaves it as it was (DECISIONS 78).
@@ -601,8 +618,9 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         update { s ->
             s.copy(clockPpm = if (ppm == null) s.clockPpm - key else s.clockPpm + (key to ppm))
         }
-        // The take on the bench is read with it now; a later move compares with it (DECISIONS 74).
-        if (settings.value.input == InputKind.Microphone) {
+        // The take on the bench is read with it now, where it is a microphone's; a later move compares
+        // with it (DECISIONS 74 and 82).
+        if (benchHearsMicrophone) {
             takeClockPpm = ppm
             engine.setClockPpm(ppm)
         }

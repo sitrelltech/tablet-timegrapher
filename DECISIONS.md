@@ -2239,3 +2239,28 @@ on Auto: the test ends with the note and keeps no test; before, it never
 ended, after 255 presses of the button) and
 `positions::sound_lost_while_measuring_measures_the_position_again` (3 s
 lost 8 s into a measuring window: settling again; before, still measuring).
+
+### 82. Microphone settings that misled: a missing pick, Listen To switched, Clock Error text
+
+The outside review of 2026-12-06 found three ways the microphone's
+settings said one thing while the app did another:
+- A microphone picked in Settings and not plugged in was passed over in
+  silence: Listen opened Android's own choice, on the Fire its own
+  microphone, and only Settings' row said "Not Plugged In". Listen now says
+  the microphone picked is not plugged in, by its name, and starts nothing.
+- Listen To can be switched with a take on the bench, and Save and Clock
+  Error went by the setting, not the take: a microphone's take was refused
+  Save as "a recording played or the demo watch", and a Clock Error edit
+  was put on a demo or file take. Settings' Peak showed a demo's or file's
+  level as the microphone's. Each now goes by the take on the bench, a
+  microphone's or not.
+- Clock Error text that is not a number ("12,5", "20 ppm", a lone "-")
+  changes nothing, so the correction saved before stays in use, but the
+  row said "No Correction". It now says "Not a Number" with the warning
+  mark, and which correction is still in use; a figure core refuses says so
+  too.
+
+Tests: `MicrophoneTakeTest` (device, the emulator's own microphone): a
+picked microphone that is not there is said and nothing starts, and a
+microphone's take can still be saved after Listen To is switched to the
+demo; both failed before. `ClockRowTest` (unit) holds the row's words.
