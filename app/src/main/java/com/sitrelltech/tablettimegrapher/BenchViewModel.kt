@@ -599,7 +599,11 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         update { s ->
             s.copy(clockPpm = if (ppm == null) s.clockPpm - key else s.clockPpm + (key to ppm))
         }
-        if (settings.value.input == InputKind.Microphone) engine.setClockPpm(ppm)
+        // The take on the bench is read with it now; a later move compares with it (DECISIONS 74).
+        if (settings.value.input == InputKind.Microphone) {
+            takeClockPpm = ppm
+            engine.setClockPpm(ppm)
+        }
     }
 
     /**

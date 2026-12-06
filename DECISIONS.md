@@ -2042,3 +2042,12 @@ correction set aside it is read with none, the notice is given and the
 card says the clock is not corrected; with one that stands, it keeps
 12 ppm and says nothing. Taken the old way, the move and then the
 correction cleared on its own, no notice was given.
+
+The view model keeps the correction the take is read with, to compare a
+move against. The review found it was set as the take began and not when
+Clock Error was changed during the take: a later move then compared with
+the old figure, and could set aside a correction that still served, or
+keep one that did not. It is now kept in step with the take.
+`ClockByMicrophoneTest` (device) changes Clock Error from 12 to 5 ppm
+during a take, then moves to a microphone whose correction is 5 ppm: the
+correction stands; before, it was set aside.
