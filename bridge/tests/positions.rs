@@ -338,6 +338,48 @@ fn a_test_stopped_part_way_keeps_what_it_measured() {
     assert!(labels.iter().filter(|l| **l == positions::SETTLING).count() >= 4, "{labels:?}");
 }
 
+/// A take's own table has an Average where core gives one: two positions
+/// with a rate (`has_mean`), the rule of the test's table. On Auto, core
+/// withholds the rates of a watch beating off every standard rate (here
+/// 20,150 bph, about 1,530 s/d past 19,800), and the table had an Average of
+/// the bridge's own, two rows with any figure, with no rate in it
+/// (DECISIONS 60).
+#[test]
+fn a_takes_table_has_an_average_by_cores_rule() {
+    let cfg = Config {
+        sample_rate: RATE,
+        settle_s: SETTLE_S,
+        position: "DU".into(),
+        ..Default::default()
+    };
+    let off_standard = |seconds: f64, amplitude: f64| {
+        let synth = SynthConfig {
+            duration_s: seconds,
+            bph: 20_150,
+            sample_rate: RATE,
+            ..Default::default()
+        };
+        tg::synth::generate(&synth, |_| amplitude, |_| 0.0).samples
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    let mut fed = Vec::new();
+    feed(&mut s, &off_standard(40.0, 280.0), &mut fed);
+    s.set_position("CU");
+    feed(&mut s, &off_standard(40.0, 250.0), &mut fed);
+    let doc = s.positions_doc();
+    assert_eq!(doc["kind"], "take");
+    assert_eq!(doc["read"], 2, "both positions read");
+    let rows = doc["rows"].as_array().expect("rows");
+    let read: Vec<&Value> = rows.iter().filter(|r| r["state"] == "read").collect();
+    assert_eq!(read.len(), 2);
+    for r in &read {
+        assert!(r["values"]["rate"].is_null(), "no rate off every standard rate: {r}");
+        assert!(r["values"]["amplitude"].is_number(), "{r}");
+    }
+    assert!(doc["average"].is_null(), "no rate, no Average: {}", doc["average"]);
+    assert!(doc["largest"].is_null());
+}
+
 /// A take with no test, its positions marked on the card: the table is
 /// core's `positions_table` of the settled stretches, in the card's order.
 #[test]

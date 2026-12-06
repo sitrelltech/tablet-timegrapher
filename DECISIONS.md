@@ -1629,3 +1629,23 @@ remembered and a take begins; the file is deleted as Forget deletes it;
 the take writes the one tone it saw. The file then holds that tone alone;
 before the change it held all three. The Forget button's condition has no
 test of its own.
+
+### 60. A take's own table has an Average by core's rule
+
+A take's own positions table (This Take) showed its Average and Largest
+Difference rows once two positions had any figure. Core's one rule for an
+Average row is `has_mean`: two positions with a rate, which the Positions
+Test's table already used. The review of 2026-12-05 (B13) found where the
+two part: on Auto, core withholds every rate of a watch it locks off every
+standard rate (more than 1,000 s/d from each), and keeps its amplitudes
+and beat errors. Such a take's table had an Average row with no rate in
+it. It now has an Average by `has_mean`, as the test's table does. The
+"10 s" the table writes for a position too short to read is now core's
+`POSITION_MIN_S`, written as the table writes a duration, where it was
+typed.
+
+Test: `positions::a_takes_table_has_an_average_by_cores_rule`. Core's
+synthetic watch at 20,150 bph on Auto, about 1,530 s/d past 19,800: 40 s
+dial up, 40 s crown up. Both rows are read with no rate, and the table has
+no Average or Largest Difference. Before the change it had an Average of
+"—" s/d and 265°.

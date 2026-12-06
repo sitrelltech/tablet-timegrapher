@@ -77,7 +77,6 @@ pub const NOT_USED: &str = "Not Used for Positions Test";
 pub const BEFORE_TEST: &str = "Before Test";
 
 const NAME: &str = "Positions Test";
-const UNDER_10_S: &str = "Under 10 s";
 
 /// Where the test is in the position it is on.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1369,7 +1368,7 @@ pub fn take_doc(
                 },
                 None if r.duration_s > 0.0 => {
                     row["state"] = json!("status");
-                    row["status"] = json!(UNDER_10_S);
+                    row["status"] = json!(format!("Under {}", table_duration(reading::POSITION_MIN_S)));
                     row["quiet"] = json!(true);
                 }
                 None => {
@@ -1400,10 +1399,16 @@ pub fn take_doc(
                 "Duration leaves out the first {} after each change of position (Settle).",
                 table_duration(settle_s)
             ),
-            "A position shows readings once it has 10 s.".to_string(),
+            format!(
+                "A position shows readings once it has {}.",
+                table_duration(reading::POSITION_MIN_S)
+            ),
         ],
     });
-    summary_into(&mut doc, ix, read >= 2, any_dimmed, read);
+    // An Average by core's one rule for one, as the test's table has it:
+    // two positions with a rate (DECISIONS 60).
+    let averaged = reading::has_mean(figures.iter().map(|f| f.1));
+    summary_into(&mut doc, ix, averaged, any_dimmed, read);
     (doc, readings)
 }
 
