@@ -102,6 +102,13 @@ pub fn core_info() -> Value {
             "glitch": tg::breaks::GLITCH_TEXT,
         },
         "positions_test": crate::positions::choices(),
+        // Core's four ways of naming the positions (#1994), as a choice
+        // lists them: each one's flag, its name and what it shows.
+        "position_names": tg::position_names::PositionNames::ALL.iter().map(|n| json!({
+            "flag": n.flag(),
+            "title": n.title(),
+            "example": n.example(),
+        })).collect::<Vec<_>>(),
         "scope": crate::session::scope_choices(),
     })
 }

@@ -186,6 +186,12 @@ icon in the top row) shows its level and what Android opened.
   winding, it is set against the full-wind test: both tables, and the two
   side by side with the change in each position. A take whose positions
   were marked on the Position card gets the same table.
+- **Position Names:** in Settings > Watch, core's four ways of naming the
+  positions: Crown (Crown Up, CU, as before), Hour Up (3H, Witschi's), Hour
+  Down (9D) and Pendant (PU). They name the positions on the Position card,
+  in the Positions Test's words, table, lines and reports, on the strip and
+  in Takes; saved takes keep the same codes whichever is chosen (DECISIONS
+  113).
 - **Takes:** the takes kept, to open again, share, copy or delete.
 - **Settings:** watch, test period, microphone, display, paper strip, takes
   and About.
@@ -429,7 +435,13 @@ line (70).
   and the sound card clock measurement. Nor, of what Open Timegrapher 1.2
   added: Listen to the Tick (#2236), Notes on a take (#2222), Add to
   Watches (#1628), and the Dynamic Poise Test's additions, the Balance view
-  among them (#1993, #3014, #2175, #1863, #2010, #2672).
+  among them (#1993, #3014, #2175, #1863, #2010, #2672). Nor Restart after a
+  Positions Test's last position (#3012): the desktop's resumes the take,
+  and this app cannot resume one, so a test that ends stops listening as
+  Stop does.
+- With core 1.2, Omega's calibre 2500 has no beat rate of its own in
+  core's table, so a take of one reads its rate on Auto unless one is
+  picked.
 - Only a microphone take is kept, so only a test heard through the
   microphone leaves results for a 24 Hours After test to be set against.
 - Nothing is reported to any other program. The readings leave the bridge

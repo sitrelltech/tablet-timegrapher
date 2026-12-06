@@ -444,7 +444,7 @@ internal fun Banner(banner: TestBanner, onAction: (String) -> Unit) {
                         Box(
                             Modifier.clip(RoundedCornerShape(6.dp)).background(fill).padding(horizontal = 7.dp, vertical = 3.dp),
                         ) {
-                            Txt(chip.code, Type.small().copy(fontWeight = FontWeight.SemiBold), color = ink)
+                            Txt(chip.short ?: chip.code, Type.small().copy(fontWeight = FontWeight.SemiBold), color = ink)
                         }
                     }
                     if (!narrow) {

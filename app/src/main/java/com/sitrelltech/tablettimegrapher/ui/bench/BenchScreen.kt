@@ -436,7 +436,7 @@ private fun ReadingsCards(
     val shownPosition = if (phase == Phase.Listening) snapshot?.position?.code ?: settings.position else settings.position
 
     @Composable
-    fun position(m: Modifier) = PositionCard(positions, shownPosition, vm::setPosition, m)
+    fun position(m: Modifier) = PositionCard(positions, shownPosition, vm::setPosition, m, names = settings.positionNames)
 
     @Composable
     fun calibre(m: Modifier) = CalibreCard(

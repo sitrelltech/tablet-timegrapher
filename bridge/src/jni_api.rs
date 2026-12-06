@@ -13,6 +13,7 @@ use jni::objects::{JClass, JFloatArray, JShortArray, JString};
 use jni::sys::{jdouble, jdoubleArray, jfloatArray, jint, jlong, jstring};
 use jni::JNIEnv;
 use serde_json::Value;
+use timegrapher_core::position_names::PositionNames;
 
 use crate::catalog;
 use crate::session::{Config, Rows, Session};
@@ -470,6 +471,24 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setLif
     })
 }
 
+/// How positions are named for the take on the bench (#1994): one of
+/// core's flags, "crown", "hour-up", "hour-down" or "pendant"; anything
+/// else is Crown.
+#[no_mangle]
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setPositionNames<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    flag: JString<'l>,
+) {
+    guard(&mut env, (), |env| {
+        let s = unsafe { session(handle) }?;
+        let names = PositionNames::parse(&text(env, &flag)).unwrap_or_default();
+        s.change(|session| session.set_position_names(names));
+        Ok(())
+    })
+}
+
 /// Stop With No Beat for the take (#1934): after `minutes` with no beat
 /// heard, kept within core's least and most; 0 or less is off.
 #[no_mangle]
@@ -732,14 +751,17 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_positi
         // The take's own table is built off the session's lock, so the
         // listening is never held up while it is (DECISIONS 50).
         let job = lock(&s.session).positions_job();
-        Ok(match job {
+        let doc = match job {
             crate::session::PositionsJob::Ready(doc) => doc,
             crate::session::PositionsJob::Build(job) => {
                 let started = std::time::Instant::now();
                 let built = job.run();
                 lock(&s.session).put_take_table(job, built, started.elapsed())
             }
-        })
+        };
+        // Each position's label in the names chosen (#1994).
+        let names = lock(&s.session).position_names();
+        Ok(crate::session::named(doc, names))
     })
 }
 

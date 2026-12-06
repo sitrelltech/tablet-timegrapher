@@ -32,6 +32,7 @@ use tg::figure_text::{self, base_digits as base};
 use tg::live::{keep_trend_point, LiveAnalyzer, LiveConfig, LiveReading, NumberingSeen, TrendReading};
 use tg::measure::{self, Caveat, Scope, Wait};
 use tg::recorder::{Recorder, SessionInfo, MOVED_TO};
+use tg::position_names::PositionNames;
 use tg::session::{self as reading, BeatErrorSource, Position};
 use tg::timing::Anchor;
 
@@ -205,6 +206,10 @@ pub struct Config {
     /// Stop With No Beat (#1934): the minutes with no beat heard after
     /// which a microphone's take is to stop, as Stop stops it. None is off.
     pub no_beat_stop_min: Option<u32>,
+    /// How positions are named on screen and in reports (#1994), as core's
+    /// `PositionNames` takes a choice: "crown", "hour-up", "hour-down" or
+    /// "pendant". Anything else is core's default, Crown.
+    pub position_names: String,
 }
 
 impl Default for Config {
@@ -230,6 +235,7 @@ impl Default for Config {
             test_measure_s: None,
             test_after: None,
             no_beat_stop_min: None,
+            position_names: String::new(),
         }
     }
 }
@@ -699,6 +705,8 @@ pub struct Session {
     /// once; the app then stops the take as its Stop does
     /// ([`Self::no_beat_due`]).
     no_beat_stop: Option<String>,
+    /// How positions are named on screen and in reports (#1994).
+    names: PositionNames,
 }
 
 /// The beats a microphone's take has heard, read for Stop With No Beat
@@ -887,8 +895,9 @@ impl Session {
             }
             None => None,
         };
+        let names = PositionNames::parse(&cfg.position_names).unwrap_or_default();
         let test = cfg.test_measure_s.map(|measure_s| {
-            let mut test = positions::Test::new(given_settle, measure_s);
+            let mut test = positions::Test::new(given_settle, measure_s).named(names);
             if let Some(full) = full {
                 test = test.after(full);
             }
@@ -1012,6 +1021,7 @@ impl Session {
             no_beat_min: cfg.no_beat_stop_min.map(tg::power_reserve::no_beat_stop_min),
             no_beat: live_input.then(NoBeat::default),
             no_beat_stop: None,
+            names,
         };
         // Whether it plugs in is not known until Android has routed to it.
         session.set_input(&cfg.input_key, &cfg.device, false);
@@ -1350,6 +1360,21 @@ impl Session {
     /// least and most, or off (None), for the take listening (#1934).
     pub fn set_no_beat_stop(&mut self, min: Option<u32>) {
         self.no_beat_min = min.map(tg::power_reserve::no_beat_stop_min);
+    }
+
+    /// How positions are named from now (#1994): the test's words, the
+    /// strip's marks, the pane and the reports. The take keeps its codes.
+    pub fn set_position_names(&mut self, names: PositionNames) {
+        self.names = names;
+        if let Some(test) = self.test.as_mut() {
+            test.names = names;
+        }
+        self.passes += 1;
+    }
+
+    /// How positions are named (#1994).
+    pub fn position_names(&self) -> PositionNames {
+        self.names
     }
 
     /// Take what the input gave: written to the take as it comes, heard
@@ -2767,7 +2792,7 @@ impl Session {
                 "beats": strip,
                 "breaks": breaks,
                 "moves": self.moves[first_move.min(self.moves.len())..].iter().map(|(at, p)| json!({
-                    "at_s": at, "code": p.common(), "label": p.display_label(),
+                    "at_s": at, "code": p.common(), "label": p.label_in(self.names),
                 })).collect::<Vec<_>>(),
                 "settles": settles,
                 "overlays": self.overlays(t.max(span) - span, t.max(span), &wants.overlays),
@@ -3305,6 +3330,7 @@ impl Session {
                 lift_deg: test.lift_deg.unwrap_or_else(|| self.resolved.lift_deg()),
                 settle_s: Some(test.settle_s),
                 measure_s: Some(test.measure_s),
+                names: self.names,
             },
             None => positions::About {
                 watch: self.info.watch.clone(),
@@ -3313,6 +3339,7 @@ impl Session {
                 lift_deg: self.resolved.lift_deg(),
                 settle_s: Some(self.settle_s),
                 measure_s: self.test.as_ref().map(|t| t.measure_s),
+                names: self.names,
             },
         }
     }
@@ -3702,7 +3729,40 @@ pub fn position_doc(p: Position) -> Value {
         // How the watch is seen in this position, for its drawing: core's
         // pose, so no surface works out a face or a crown's side itself.
         "pose": tg::pose::pose(p),
+        // How each of core's four namings shows it (#1994), by its flag:
+        // "CU", "Crown Up", "Crown Up (CU, 3H)" in Crown; "3H", "3 Up",
+        // "3 Up (3H)" in Hour Up.
+        "named": PositionNames::ALL.iter().map(|&n| (n.flag().to_string(), json!({
+            "short": p.short_in(n),
+            "words": p.words_in(n),
+            "label": p.label_in(n),
+        }))).collect::<serde_json::Map<_, _>>(),
     })
+}
+
+/// `doc` with each position's label in `names` (#1994): core's
+/// `PositionNames::rename` on every text in it, as core renames the lines
+/// under a table, for the Positions Test pane's rows, notes, facts, lines
+/// and comparison, all written with Crown's labels. Codes, which match
+/// positions, are not labels and are left as they are.
+pub fn named(mut doc: Value, names: PositionNames) -> Value {
+    fn walk(v: &mut Value, names: PositionNames) {
+        match v {
+            Value::String(s) => {
+                let renamed = names.rename(s);
+                if renamed != *s {
+                    *s = renamed;
+                }
+            }
+            Value::Array(a) => a.iter_mut().for_each(|x| walk(x, names)),
+            Value::Object(o) => o.iter_mut().for_each(|(_, x)| walk(x, names)),
+            _ => {}
+        }
+    }
+    if names != PositionNames::Crown {
+        walk(&mut doc, names);
+    }
+    doc
 }
 
 #[cfg(test)]

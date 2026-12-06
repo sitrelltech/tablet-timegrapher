@@ -935,3 +935,75 @@ fn a_table_read_earlier_never_replaces_one_read_later() {
     s.put_take_table(earlier, built, std::time::Duration::from_millis(1));
     assert_eq!(s.positions_report("tsv"), tsv, "the later table stands");
 }
+
+/// Position Names (#1994): with Hour Up chosen, the test's words, its
+/// chips and status, the pane's rows, facts and lines, the strip's marks
+/// and the reports all name the positions in core's Hour Up names, while
+/// the codes the app matches positions by stay. And the CSV gives each
+/// figure's standard error in a column beside it (#2851).
+#[test]
+fn the_positions_are_named_as_chosen_everywhere() {
+    let names = tg::position_names::PositionNames::HourUp;
+    let cfg = Config {
+        sample_rate: RATE,
+        settle_s: SETTLE_S,
+        test_measure_s: Some(MEASURE_S),
+        position_names: "hour-up".into(),
+        ..Default::default()
+    };
+    let du = Position::parse("DU").expect("dial up");
+
+    // While the first position settles.
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    let mut fed = Vec::new();
+    feed(&mut s, &watch(2.0, WATCH[0]), &mut fed);
+    let test = &s.snapshot(30.0)["test"];
+    assert_eq!(test["status"], format!("{}, 1 of 6", du.short_in(names)), "{test}");
+    assert_eq!(test["code"], "DU", "the code stays");
+    let doc = tgbridge::session::named(s.positions_doc(), s.position_names());
+    let banner = &doc["banner"];
+    assert_eq!(banner["title"], format!("{} ({}, 1 of 6)", du.words_in(names), du.short_in(names)));
+    let chips: Vec<&str> = banner["chips"].as_array().expect("chips").iter().map(|c| text(&c["short"])).collect();
+    let shorts: Vec<String> = ORDER.iter().map(|p| p.short_in(names)).collect();
+    assert_eq!(chips, shorts);
+    assert_eq!(banner["chips"][0]["code"], "DU", "the code stays");
+
+    // A whole test.
+    let (mut s, _) = run_test_of(&cfg, &WATCH, 2.0);
+    assert!(s.ended(), "the test ended by itself");
+    let doc = tgbridge::session::named(s.positions_doc(), s.position_names());
+    let labels: Vec<&str> = doc["rows"].as_array().expect("rows").iter().map(|r| text(&r["label"])).collect();
+    let named: Vec<String> = ORDER.iter().map(|p| p.label_in(names)).collect();
+    assert_eq!(labels, named);
+    let codes: Vec<&str> = doc["rows"].as_array().unwrap().iter().map(|r| text(&r["code"])).collect();
+    assert_eq!(codes, ["DU", "DD", "CD", "CL", "CU", "CR"], "the codes stay");
+    let cu = Position::parse("CU").expect("crown up");
+    let facts = doc["facts"].to_string();
+    assert!(facts.contains(&format!("in {}", cu.label_in(names))), "the largest beat error's position: {facts}");
+    assert_eq!(doc["lines"][0]["lanes"][0]["name"], du.label_in(names), "{}", doc["lines"][0]["lanes"][0]);
+    for p in ORDER {
+        assert!(!doc.to_string().contains(&p.display_label()), "no Crown label left: {}", p.display_label());
+    }
+    let moves = s.snapshot(1.0e9)["strip"]["moves"].clone();
+    let marked: Vec<&str> = moves.as_array().expect("moves").iter().map(|m| text(&m["label"])).collect();
+    assert_eq!(marked, named, "the strip's marks");
+
+    let report = s.positions_report("text");
+    for p in ORDER {
+        assert!(report.contains(&p.label_in(names)), "{} in the report:\n{report}", p.label_in(names));
+    }
+    let csv = s.positions_report("csv");
+    for p in ORDER {
+        assert!(csv.contains(&p.label_in(names)), "{} in the CSV:\n{csv}", p.label_in(names));
+    }
+    let head = csv.lines().find(|l| l.starts_with("Position,")).expect("the table's head");
+    assert_eq!(
+        head,
+        "Position,Rate (s/d),Rate Standard Error (s/d),From Average (s/d),Amplitude (°),\
+         Amplitude Standard Error (°),Beat Error (ms),Beat Error Standard Error (ms)",
+        "each figure's standard error beside it"
+    );
+    let row = csv.lines().find(|l| l.contains(&du.label_in(names))).expect("dial up's row");
+    let cells: Vec<&str> = row.split(',').collect();
+    assert_eq!((cells[5], cells[7]), ("1", "0.01"), "amplitude's and beat error's: {row}");
+}

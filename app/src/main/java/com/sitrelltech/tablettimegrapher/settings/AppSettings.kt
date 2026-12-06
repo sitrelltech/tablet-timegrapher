@@ -60,6 +60,11 @@ data class AppSettings(
     /** A lift angle typed in; null takes the calibre's, else core's default. */
     val liftDeg: Double? = null,
     val position: String = "DU",
+    /**
+     * How positions are named on screen and in reports (#1994): core's "crown" (Crown Up, CU, as
+     * before), "hour-up" (3H), "hour-down" (9D) or "pendant" (PU). Saved takes keep their codes.
+     */
+    val positionNames: String = "crown",
     /** Offer the four 45° stops beside the six positions. */
     val tenPositions: Boolean = false,
     val watchName: String = "",

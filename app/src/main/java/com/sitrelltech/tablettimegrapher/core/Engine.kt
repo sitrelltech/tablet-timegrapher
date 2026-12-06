@@ -561,6 +561,9 @@ class Engine {
     /** Stop With No Beat for the take listening: after [minutes] with no beat heard; null is off. */
     fun setNoBeatStop(minutes: Int?) = change { it.setNoBeatStop(minutes) }
 
+    /** How positions are named for the take on the bench: one of core's flags (#1994). */
+    fun setPositionNames(flag: String) = change { it.setPositionNames(flag) }
+
     /** The status line's note, read and put away. */
     fun dismissNote() {
         _note.value = null

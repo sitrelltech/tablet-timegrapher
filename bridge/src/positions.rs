@@ -329,9 +329,19 @@ pub struct Test {
     /// For the 24 hour half: the full-wind test it follows, and the hours
     /// since that one began, to a tenth (the readings' `wind_h`).
     pub full: Option<(Kept, f64)>,
+    /// The names the test's words give positions in (#1994).
+    pub names: PositionNames,
 }
 
 impl Test {
+    /// The test with the positions named in `names` (#1994): its titles,
+    /// buttons, chips and status say each position so, as the desktop
+    /// app's test does. Its codes, which match positions, stay.
+    pub fn named(mut self, names: PositionNames) -> Self {
+        self.names = names;
+        self
+    }
+
     pub fn new(settle_s: f64, measure_s: f64) -> Self {
         let within = |v: f64, r: &RangeInclusive<f64>, or: f64| {
             if v.is_finite() {
@@ -359,6 +369,7 @@ impl Test {
             whole: false,
             began_unix: unix_now(),
             full: None,
+            names: PositionNames::default(),
         }
     }
 
@@ -733,7 +744,8 @@ impl Test {
     fn step_title(&self, step: usize) -> String {
         let i = step.min(self.order.len() - 1);
         let p = self.order[i];
-        let (name, code, n, of) = (p.name(), p.common(), i + 1, self.order.len());
+        let (name, code) = (p.words_in(self.names), p.short_in(self.names));
+        let (n, of) = (i + 1, self.order.len());
         match self.wind_h() {
             Some(h) => format!("{name} ({code}, {n} of {of}, {h:.1} h After Full Wind)"),
             None => format!("{name} ({code}, {n} of {of})"),
@@ -767,17 +779,17 @@ impl Test {
                 format!(
                     "Paused. Resume settles and measures {} again from the start; until \
                      then the strip marks the time {NOT_USED}.",
-                    self.position().name(),
+                    self.position().words_in(self.names),
                 ),
                 0.0,
             ),
             Phase::Turn => match self.next_position() {
                 Some(p) => (
-                    format!("Next: {} ({})", p.name(), p.common()),
+                    format!("Next: {} ({})", p.words_in(self.names), p.short_in(self.names)),
                     format!(
                         "Turn the watch to it, then press Start {} Measurement. Until then \
                          the strip marks it Not Used.",
-                        p.common()
+                        p.short_in(self.names)
                     ),
                     1.0,
                 ),
@@ -794,7 +806,7 @@ impl Test {
     /// The step's buttons for this phase: the first slot's, then Restart.
     fn buttons(&self, phase: Phase) -> (Value, Value) {
         let p = self.position();
-        let (code, name) = (p.common(), p.name());
+        let (code, name) = (p.short_in(self.names), p.words_in(self.names));
         let state = name.to_lowercase();
         let button = |label: String, action: &str, primary: bool, hint: String| {
             json!({ "label": label, "action": action, "primary": primary, "hint": hint })
@@ -805,15 +817,15 @@ impl Test {
                 None => (Value::Null, Value::Null),
                 Some(next) => (
                     button(
-                        format!("Start {} Measurement", next.common()),
+                        format!("Start {} Measurement", next.short_in(self.names)),
                         "next",
                         true,
                         format!(
                             "Press once the watch is {}: it settles for {}, then {} is \
                              measured for {}",
-                            next.name().to_lowercase(),
+                            next.words_in(self.names).to_lowercase(),
                             figure_text::duration_text(self.settle_s),
-                            next.name(),
+                            next.words_in(self.names),
                             figure_text::duration_text(self.measure_s)
                         ),
                     ),
@@ -883,8 +895,8 @@ impl Test {
             "step": self.step.min(n - 1) + 1,
             "of": n,
             "code": p.common(),
-            // "CR, 6 of 6", as the status line names the step.
-            "status": format!("{}, {} of {n}", p.common(), self.step.min(n - 1) + 1),
+            // "CR, 6 of 6", as the status line names the step, in the names chosen.
+            "status": format!("{}, {} of {n}", p.short_in(self.names), self.step.min(n - 1) + 1),
             "whole": self.whole,
             "measured_count": self.spans.len(),
             "stop_question": format!("Stop the {NAME}?"),
@@ -921,6 +933,7 @@ impl Test {
                 "restart": restart,
                 "chips": self.order.iter().enumerate().map(|(i, p)| json!({
                     "code": p.common(),
+                    "short": p.short_in(self.names),
                     "state": match i.cmp(&self.step) {
                         std::cmp::Ordering::Less => "done",
                         std::cmp::Ordering::Equal if self.spans.len() > i => "done",
@@ -1495,6 +1508,8 @@ pub struct About {
     pub lift_deg: f64,
     pub settle_s: Option<f64>,
     pub measure_s: Option<f64>,
+    /// The names the report gives positions (#1994).
+    pub names: PositionNames,
 }
 
 /// The table as text for Copy and Share, written by core: its text report
@@ -1525,7 +1540,7 @@ pub fn report(
                 full_wind: None,
                 settle_s: about.settle_s,
                 measure_s: about.measure_s,
-                names: PositionNames::default(),
+                names: about.names,
             };
             let sep = if format == "csv" { ',' } else { '\t' };
             csv_report::positions(
@@ -1546,7 +1561,7 @@ pub fn report(
                 lift_angle_deg: Some(about.lift_deg),
                 settle_s: about.settle_s,
                 measure_s: about.measure_s,
-                names: PositionNames::default(),
+                names: about.names,
             };
             text_report::positions_in(&header, readings, earlier, order)
         }

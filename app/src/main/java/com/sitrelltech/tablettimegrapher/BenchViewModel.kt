@@ -117,6 +117,10 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             settings.map(::noBeatMinutes).distinctUntilChanged().collect { engine.setNoBeatStop(it) }
         }
+        // Position Names chosen: the take on the bench names its positions so at once (#1994).
+        viewModelScope.launch {
+            settings.map { it.positionNames }.distinctUntilChanged().collect { engine.setPositionNames(it) }
+        }
         // A take that is to be kept moves into Takes once core has finished its files: done by the
         // engine itself, so it is done even if this screen has gone by then.
         // No keeping as FLAC while a take is heard or opened on the bench.
@@ -614,6 +618,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             testAfter = if (test && _testAfter.value) _compareWith.value?.dir else null,
             // Only a microphone's take is stopped by it: the bridge leaves any other alone.
             noBeatStopMin = noBeatMinutes(s),
+            positionNames = s.positionNames,
         )
         engine.setStripSeconds(stripSeconds(s))
         val roomWarning = if (stopsAtMin < ROOM_TO_WARN_MIN) {

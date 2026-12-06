@@ -448,6 +448,8 @@ fun PositionCard(
     current: String,
     onPick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** The names the positions are shown in, one of core's flags (#1994). */
+    names: String = "crown",
 ) {
     val p = LocalPalette.current
     val now = positions.firstOrNull { it.code == current }
@@ -456,7 +458,7 @@ fun PositionCard(
             Row(Modifier.fillMaxWidth().height(TitleRow), verticalAlignment = Alignment.CenterVertically) {
                 // The watch as it lies, then its name: what the six buttons below set.
                 if (now != null) PositionGlyph(now.pose, p.positions, Modifier.padding(end = 6.dp))
-                Txt(now?.name ?: "Position", Type.caption(), color = p.text, maxLines = 1, softWrap = false)
+                Txt(now?.shown(names)?.words ?: "Position", Type.caption(), color = p.text, maxLines = 1, softWrap = false)
                 Spacer(Modifier.weight(1f))
                 CardHelp("Position", Help.position)
             }
@@ -484,14 +486,14 @@ fun PositionCard(
                                             else -> p.control
                                         },
                                     )
-                                    .semantics { contentDescription = pos.label }
+                                    .semantics { contentDescription = pos.shown(names).label }
                                     .clickable(source, indication = null, role = Role.RadioButton) {
                                         if (!on) onPick(pos.code)
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Txt(
-                                    pos.code,
+                                    pos.shown(names).short,
                                     Type.body().copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal),
                                     // Words on solid teal are dark in both themes.
                                     color = if (on) Color(0xFF1D1D1F) else p.textSecondary,

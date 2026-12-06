@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
 import com.sitrelltech.tablettimegrapher.BenchViewModel
 import com.sitrelltech.tablettimegrapher.core.Phase
 import com.sitrelltech.tablettimegrapher.core.TakeDoc
+import com.sitrelltech.tablettimegrapher.core.shortIn
 import com.sitrelltech.tablettimegrapher.settings.AppSettings
 import com.sitrelltech.tablettimegrapher.settings.Pane
 import com.sitrelltech.tablettimegrapher.ui.theme.Dimens
@@ -143,7 +144,9 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
                         Txt("${began(take)} · $watch · $calibre", Type.bodyStrong(), maxLines = 1)
                         val facts = listOfNotNull(
                             take.lengthText.takeIf { it.isNotEmpty() },
-                            take.positions.joinToString(", ").takeIf { it.isNotEmpty() },
+                            // Its positions in the names chosen; the take keeps their codes (#1994).
+                            take.positions.joinToString(", ") { vm.core.shortIn(it, settings.positionNames) }
+                                .takeIf { it.isNotEmpty() },
                             take.test,
                             take.figures,
                             when (take.breaks) {

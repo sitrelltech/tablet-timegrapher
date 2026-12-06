@@ -3053,3 +3053,40 @@ given by hand, not a calibre's own.
 Tests: `catalog::a_typed_beat_rate_is_read_or_refused_in_the_apps_words`
 (bridge; fails with core's error kept), and
 `RateMenuTest.aRateTypedOffTheStandardOnesHeadsTheList` (unit).
+
+### 113. Position Names
+
+Open Timegrapher 1.2's Position Names (#1994): a setting, in Settings >
+Watch, of core's four ways of naming the positions: Crown (Crown Up, CU,
+the default and the names the app has always shown), Hour Up (3H,
+Witschi's), Hour Down (9D, the hour at the bottom) and Pendant (PU). Each
+choice's example is core's (`PositionNames::example`), and the caption is
+the desktop app's.
+
+Every name is core's. The bridge takes the choice with the take, and from
+the setting as it changes: the Positions Test's titles, buttons, chips and
+status are written with `short_in` and `words_in`, as the desktop's test
+writes its own; the strip's marks with `label_in`; the reports pass the
+names to core (`csv_report::Head`, `text_report::Header`). The pane's
+rows, notes, facts, lines and comparison are written with Crown's labels
+and renamed on their way out by core's `PositionNames::rename`, which core
+keeps for the lines under a table. Each position in core's info carries
+all four namings, so the Position card, the Settings position menu and the
+Takes list show the choice too. The codes the app keeps and matches
+positions by (`DU`, `CU`) stay whichever is chosen, as saved takes do.
+
+The rest of U4 needed nothing new, as 1.2 brings it: each position's ± in
+the table and on its line (#2893), the largest beat error with its ± and
+position (#2364), and the CSV's standard error column for each figure
+(#2851), which the test below pins. Restart after a test's last position
+(#3012) is not built: the desktop's resumes the take, which this app
+cannot do, so a test that ends still stops listening; the README says so.
+
+Tests: `positions::the_positions_are_named_as_chosen_everywhere` (bridge:
+a whole test in Hour Up, its status, banner and chips while it settles,
+then the rows, facts, lines, strip marks, text report and CSV, checked
+against core's own names, the codes unchanged, no Crown label left, and
+the CSV's head with its three standard error columns and Dial Up's
+standard errors), and `PositionNamesTest` (device: core's four namings and
+examples; the Position card in Hour Up; a test started in Hour Up and
+renamed to Crown as it runs).

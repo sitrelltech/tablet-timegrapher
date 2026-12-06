@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Stop With No Beat's captions are Open Timegrapher's desktop app's
-// (`crates/timegrapher-app/src/app/settings_pane.rs`, `no_beat_words`, at its
-// 1.2.0 release; GPL-3.0-or-later, by Peter Hudson and its contributors),
-// taken on 2026-12-06. NOTICE.md lists what was taken.
+// Stop With No Beat's captions and Position Names' are Open Timegrapher's
+// desktop app's (`crates/timegrapher-app/src/app/settings_pane.rs`,
+// `no_beat_words` and `position_names_row`, at its 1.2.0 release;
+// GPL-3.0-or-later, by Peter Hudson and its contributors), taken on
+// 2026-12-06. NOTICE.md lists what was taken.
 
 package com.sitrelltech.tablettimegrapher.ui.settings
 
@@ -243,11 +244,30 @@ private fun WatchSection(vm: BenchViewModel, settings: AppSettings) {
         MenuRow(
             label = "Position",
             caption = "Where the watch lies when a take starts.",
-            value = core.positions.firstOrNull { it.code == settings.position }?.label ?: settings.position,
-            items = core.positions.map { MenuItem(it.code, it.label) },
+            value = core.positions.firstOrNull { it.code == settings.position }?.shown(settings.positionNames)?.label
+                ?: settings.position,
+            items = core.positions.map { MenuItem(it.code, it.shown(settings.positionNames).label) },
             current = settings.position,
             onPick = vm::setPosition,
         )
+    }
+    // How the positions are named (#1994): core's four namings, with core's example of each. The
+    // words are the desktop app's (`position_names_row`).
+    SettingsGroup("Positions") {
+        val chosen = core.positionNames.firstOrNull { it.flag == settings.positionNames }
+        SettingsRowUnder(
+            "Position Names",
+            "${chosen?.example ?: ""}. Saved takes keep the same codes whichever is chosen.",
+            first = true,
+        ) {
+            Segmented(
+                options = core.positionNames.map { it.flag to it.title },
+                selected = settings.positionNames,
+                onSelect = { flag -> vm.update { it.copy(positionNames = flag) } },
+                modifier = Modifier.fillMaxWidth(),
+                equal = true,
+            )
+        }
     }
 }
 

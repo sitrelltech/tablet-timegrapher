@@ -89,6 +89,9 @@ object Native {
     /** Stop With No Beat for the take: after [minutes] with no beat heard; 0 is off (#1934). */
     @JvmStatic external fun setNoBeatStop(handle: Long, minutes: Int)
 
+    /** How positions are named for the take on the bench: one of core's flags (#1994). */
+    @JvmStatic external fun setPositionNames(handle: Long, flag: String)
+
     @JvmStatic external fun setAverage(handle: Long, seconds: Double)
     @JvmStatic external fun setSettle(handle: Long, seconds: Double)
 

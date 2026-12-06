@@ -272,7 +272,20 @@ data class PositionDoc(
     val description: String = "",
     val vertical: Boolean = false,
     val pose: Pose = Pose(),
-)
+    /** How each of core's four namings shows it, by its flag (#1994). */
+    val named: Map<String, NamedPosition> = emptyMap(),
+) {
+    /** As the names [flag] chooses show it; as Crown's where core gave no such naming. */
+    fun shown(flag: String): NamedPosition = named[flag] ?: NamedPosition(code, name, label)
+}
+
+/** A position as one of core's namings shows it (#1994): "3H", "3 Up", "3 Up (3H)". */
+@Serializable
+data class NamedPosition(val short: String = "", val words: String = "", val label: String = "")
+
+/** One of core's ways of naming the positions (#1994): its flag, its name and what it shows. */
+@Serializable
+data class Naming(val flag: String = "", val title: String = "", val example: String = "")
 
 @Serializable
 data class SourceDoc(val kind: String = "", val label: String = "", @SerialName("sample_rate") val sampleRate: Int = 0)
@@ -354,7 +367,7 @@ data class TestSummary(
 data class TestButton(val label: String, val action: String, val primary: Boolean = false, val hint: String = "")
 
 @Serializable
-data class TestChip(val code: String, val state: String)
+data class TestChip(val code: String, val state: String, val short: String? = null)
 
 /** The step panel while a test runs: where it is, what happens next, and its buttons. */
 @Serializable
@@ -768,6 +781,8 @@ data class CoreInfo(
     val icons: IconsDoc,
     val words: Map<String, String> = emptyMap(),
     @SerialName("positions_test") val positionsTest: PositionsChoices = PositionsChoices(),
+    /** Core's four ways of naming the positions (#1994). */
+    @SerialName("position_names") val positionNames: List<Naming> = emptyList(),
     val scope: ScopeChoices = ScopeChoices(),
 ) {
     companion object {
@@ -858,6 +873,8 @@ data class SessionConfig(
      * has been heard for this many minutes. Null is off.
      */
     @SerialName("no_beat_stop_min") val noBeatStopMin: Int? = null,
+    /** How positions are named on screen and in reports (#1994): one of core's flags. */
+    @SerialName("position_names") val positionNames: String = "",
 )
 
 /** Core's synthetic watch, for the demo input (bridge/src/sources.rs, `Demo`). */
@@ -888,6 +905,10 @@ data class Meter(
      */
     val noBeat: Boolean = false,
 )
+
+/** A position's short name in the names [flag] chooses (#1994); the code itself where core lists none. */
+fun CoreInfo.shortIn(code: String, flag: String): String =
+    (positions + positionsTen).firstOrNull { it.code == code }?.shown(flag)?.short ?: code
 
 fun calibreSearch(query: String, limit: Int = 60): CalibreHits =
     BridgeJson.decodeFromString(CalibreHits.serializer(), Native.calibreSearch(query, limit))

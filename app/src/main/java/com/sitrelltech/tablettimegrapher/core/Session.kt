@@ -94,6 +94,11 @@ class Session private constructor(handle: Long) : AutoCloseable {
         use { Native.setNoBeatStop(it, minutes ?: 0) }
     }
 
+    /** How positions are named for the take on the bench: one of core's flags (#1994). */
+    fun setPositionNames(flag: String) {
+        use { Native.setPositionNames(it, flag) }
+    }
+
     /** A lift angle set for the take, null for its calibre's or the default: its calibre and rate stay its own. */
     fun setLift(liftDeg: Double?) {
         use { Native.setLift(it, liftDeg ?: Double.NaN) }
