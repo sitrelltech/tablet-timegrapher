@@ -14,7 +14,7 @@ useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE).
 
 If you pass the app on to anyone, its source goes with it: this repository,
-<https://github.com/jasonsitrelltech/tablet-timegrapher>,
+<https://github.com/sitrelltech/tablet-timegrapher>,
 at the commit the app was built from. Settings > About in the app names
 that commit, and says so if the copy was built with changes not committed.
 The same screen opens the GPL's own text.

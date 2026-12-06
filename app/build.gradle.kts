@@ -10,7 +10,7 @@ plugins {
 
 // Where this app's source is published, for About's Source row and for
 // whoever is handed a copy. Empty leaves the row out.
-val sourceUrl = "https://github.com/jasonsitrelltech/tablet-timegrapher"
+val sourceUrl = "https://github.com/sitrelltech/tablet-timegrapher"
 
 // Who holds the copyright in the app's own code, as About and NOTICE.md
 // say it. Empty leaves the row out.

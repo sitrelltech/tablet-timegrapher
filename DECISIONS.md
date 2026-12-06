@@ -3150,3 +3150,15 @@ length the read's as before, it fails at 5 s.
 `ListenWordsTest.aTakeReadAgainSaysHowFarTheReadHasGot` (unit): the Listen
 card says "0:05" read, not the take's "0:40", and fails with the card going
 by the length alone.
+
+### 117. The source's address moves with the owner's account
+
+The owner renamed the GitHub account the source is published under, so
+that the address names no one (relayed by the review session,
+2026-12-06). The source is now at
+<https://github.com/sitrelltech/tablet-timegrapher>: About's Source row
+(`sourceUrl` in `app/build.gradle.kts`), NOTICE.md and the README name it,
+and the checkout's `origin` points there. GitHub sends the old address on
+only until another account takes the old name, so a copy built before this
+may name an address that no longer leads here. 32's text is left as it was
+written, as the history it is.

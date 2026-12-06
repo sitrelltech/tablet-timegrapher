@@ -469,5 +469,5 @@ Run it when `bridge/Cargo.lock` or the Gradle dependencies change, read
 what changed, and commit it. Every build stops if the list is behind them.
 
 If you pass a copy on, its source goes with it: this repository,
-<https://github.com/jasonsitrelltech/tablet-timegrapher>, at the
+<https://github.com/sitrelltech/tablet-timegrapher>, at the
 commit About names.
