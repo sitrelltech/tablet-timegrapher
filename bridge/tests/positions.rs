@@ -960,7 +960,7 @@ fn the_positions_are_named_as_chosen_everywhere() {
     let test = &s.snapshot(30.0)["test"];
     assert_eq!(test["status"], format!("{}, 1 of 6", du.short_in(names)), "{test}");
     assert_eq!(test["code"], "DU", "the code stays");
-    let doc = tgbridge::session::named(s.positions_doc(), s.position_names());
+    let doc = s.positions_doc();
     let banner = &doc["banner"];
     assert_eq!(banner["title"], format!("{} ({}, 1 of 6)", du.words_in(names), du.short_in(names)));
     let chips: Vec<&str> = banner["chips"].as_array().expect("chips").iter().map(|c| text(&c["short"])).collect();
@@ -971,7 +971,7 @@ fn the_positions_are_named_as_chosen_everywhere() {
     // A whole test.
     let (mut s, _) = run_test_of(&cfg, &WATCH, 2.0);
     assert!(s.ended(), "the test ended by itself");
-    let doc = tgbridge::session::named(s.positions_doc(), s.position_names());
+    let doc = s.positions_doc();
     let labels: Vec<&str> = doc["rows"].as_array().expect("rows").iter().map(|r| text(&r["label"])).collect();
     let named: Vec<String> = ORDER.iter().map(|p| p.label_in(names)).collect();
     assert_eq!(labels, named);
@@ -1006,4 +1006,38 @@ fn the_positions_are_named_as_chosen_everywhere() {
     let row = csv.lines().find(|l| l.contains(&du.label_in(names))).expect("dial up's row");
     let cells: Vec<&str> = row.split(',').collect();
     assert_eq!((cells[5], cells[7]), ("1", "0.01"), "amplitude's and beat error's: {row}");
+}
+
+/// A take's own table, built off the lock and handed back as the pane gets
+/// it, names its positions as chosen too (#1994): the session names every
+/// doc it gives the pane, so no caller can leave one unnamed.
+#[test]
+fn a_takes_own_table_names_its_positions_as_chosen() {
+    let names = tg::position_names::PositionNames::HourUp;
+    let cfg = Config {
+        sample_rate: RATE,
+        settle_s: SETTLE_S,
+        position: "DU".into(),
+        position_names: "hour-up".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    let mut fed = Vec::new();
+    feed(&mut s, &watch(30.0, WATCH[0]), &mut fed);
+    s.set_position("CU");
+    feed(&mut s, &watch(30.0, WATCH[4]), &mut fed);
+    let doc = match s.positions_job() {
+        tgbridge::session::PositionsJob::Ready(doc) => doc,
+        tgbridge::session::PositionsJob::Build(job) => {
+            let built = job.run();
+            s.put_take_table(job, built, std::time::Duration::ZERO)
+        }
+    };
+    assert_eq!(doc["kind"], "take", "{doc}");
+    let labels: Vec<&str> = doc["rows"].as_array().expect("rows").iter().map(|r| text(&r["label"])).collect();
+    let named: Vec<String> = ["DU", "DD", "CU", "CD", "CL", "CR"]
+        .iter()
+        .map(|c| Position::parse(c).expect("a position").label_in(names))
+        .collect();
+    assert_eq!(labels, named);
 }

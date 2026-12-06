@@ -1372,11 +1372,6 @@ impl Session {
         self.passes += 1;
     }
 
-    /// How positions are named (#1994).
-    pub fn position_names(&self) -> PositionNames {
-        self.names
-    }
-
     /// Take what the input gave: written to the take as it comes, heard
     /// for steady tones, and given to core, at once or, while the take's
     /// first sound is held, when its tones are found.
@@ -3253,7 +3248,7 @@ impl Session {
             .map(|(_, d, r)| (d.clone(), r.clone()))
             .unwrap_or_else(|| (positions::empty_doc(), Vec::new()));
         self.positions_extras(&mut doc, &readings);
-        doc
+        named(doc, self.names)
     }
 
     /// What a take's positions table read now is read of.
@@ -3276,7 +3271,7 @@ impl Session {
     pub fn positions_doc(&mut self) -> Value {
         let (mut doc, readings, _) = self.position_readings();
         self.positions_extras(&mut doc, &readings);
-        doc
+        named(doc, self.names)
     }
 
     /// What the pane shows beside a table: whether there is a report to
@@ -3744,8 +3739,9 @@ pub fn position_doc(p: Position) -> Value {
 /// `PositionNames::rename` on every text in it, as core renames the lines
 /// under a table, for the Positions Test pane's rows, notes, facts, lines
 /// and comparison, all written with Crown's labels. Codes, which match
-/// positions, are not labels and are left as they are.
-pub fn named(mut doc: Value, names: PositionNames) -> Value {
+/// positions, are not labels and are left as they are. The pane's doc is
+/// named so wherever the session gives it out.
+fn named(mut doc: Value, names: PositionNames) -> Value {
     fn walk(v: &mut Value, names: PositionNames) {
         match v {
             Value::String(s) => {

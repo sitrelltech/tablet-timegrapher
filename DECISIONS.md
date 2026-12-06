@@ -3111,3 +3111,21 @@ Omega 8500, 18,000 and 50°. Two seconds on, the take still reads with no
 calibre, at 21,600 and its own lift, and is not being read again; the
 next Listen (the demo watch) is an Omega 8500 at 18,000 and 50°. With
 the rate going to the take as before, it fails at the take's rate.
+
+### 115. The session names the Positions pane it gives out
+
+The review of afa4840 (113) found that the pane's doc was renamed in the
+JNI call that hands it to the app, and that the bridge's test renamed it
+the same way itself. So the renaming could have been taken out of the
+JNI with every host test still passing, and the device test looked at the
+Position card and the status, not the pane's rows. The session now names
+the doc wherever it gives it out, the test's and a kept test's
+(`positions_doc`) and a take's own table as built off the lock
+(`take_table_doc`, which `put_take_table` hands back), and the JNI gives
+what the session gives. The getter the JNI read the names by is gone.
+
+Tests: `positions::the_positions_are_named_as_chosen_everywhere` now reads
+the pane as the app does, and fails with the session's naming taken out;
+`positions::a_takes_own_table_names_its_positions_as_chosen` (new) builds
+a take's own table off the lock in Hour Up, and fails with
+`take_table_doc`'s naming taken out.

@@ -751,17 +751,14 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_positi
         // The take's own table is built off the session's lock, so the
         // listening is never held up while it is (DECISIONS 50).
         let job = lock(&s.session).positions_job();
-        let doc = match job {
+        Ok(match job {
             crate::session::PositionsJob::Ready(doc) => doc,
             crate::session::PositionsJob::Build(job) => {
                 let started = std::time::Instant::now();
                 let built = job.run();
                 lock(&s.session).put_take_table(job, built, started.elapsed())
             }
-        };
-        // Each position's label in the names chosen (#1994).
-        let names = lock(&s.session).position_names();
-        Ok(crate::session::named(doc, names))
+        })
     })
 }
 
