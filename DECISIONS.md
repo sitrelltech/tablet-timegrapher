@@ -2151,3 +2151,25 @@ worked. A take's start now resets the meter.
 Test: `EngineTest.aTakeAfterALongOneIsNotStoppedForRoom` (device): 3,400 s
 of the demo watch played at speed, then a take with 100 MB of room. Before
 the change it was stopped at once; it now listens on.
+
+### 78. Listen counts the room it frees itself, before it changes the bench
+
+The outside review of 2026-12-06 (T05-01, T05-11 and LT07) found three
+faults in Listen's look at the room left (53):
+- It looked before the last take not kept was let go, which Listen itself
+  then does, so it could refuse for want of room it was about to free: 5
+  minutes free beside a 40 minute take not kept said "room for only 3
+  minutes". It now counts that take's bytes, by the rule the clearing goes
+  by (`ScratchTakes.clearable`: no keep mark, not recorded into).
+- It reckoned at core's preferred rate, 48 kHz, where the input may be
+  opened at another; a 96 kHz take fills twice as fast. It now reckons at
+  the rate the input is asked for.
+- It let go of the take on the bench (the one opened, or the one heard)
+  before it looked, so a refused Listen left the bench changed and the take
+  no longer savable from it. It now looks first.
+
+Tests: `RoomTest.listensLookCountsTheTakeItLetsGoAndTheInputsRate` (unit)
+holds the rule's figures, 43 minutes where 3 were said, and 23 at 96 kHz
+where 48 were reckoned; `ScratchTakesTest.theRoomListenFreesIsTheTakeNotKept`
+(device) counts a take not kept and not one to keep. Both are new rules,
+so there was no older form for them to fail on.

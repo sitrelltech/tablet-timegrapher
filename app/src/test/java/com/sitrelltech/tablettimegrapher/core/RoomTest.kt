@@ -42,4 +42,16 @@ class RoomTest {
             assertTrue("room for $minutes min: said ${said / 60}, stopped at ${heard / 60}", heard >= said && heard - said <= 30.0)
         }
     }
+
+    /**
+     * Listen's look counts the room it frees itself, the last take not kept, and reckons at the
+     * input's own rate. With 5 minutes free beside a take of 40 minutes not kept, it said 3 minutes
+     * and refused; 96 kHz fills twice as fast as the 48 kHz it reckoned at (DECISIONS 78).
+     */
+    @Test
+    fun listensLookCountsTheTakeItLetsGoAndTheInputsRate() {
+        assertEquals(43L, Engine.minutesToRun(roomFor(5.0), roomFor(40.0), 48_000))
+        assertEquals(3L, Engine.minutesToRun(roomFor(5.0), 0, 48_000))
+        assertEquals(23L, Engine.minutesToRun(roomFor(50.0), 0, 96_000))
+    }
 }

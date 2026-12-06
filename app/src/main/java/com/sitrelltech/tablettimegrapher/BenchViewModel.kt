@@ -484,6 +484,33 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         val recording = s.input == InputKind.Microphone
         val keep = recording && s.saveTakes
+        val input = when (s.input) {
+            InputKind.Microphone -> {
+                val device = Inputs.find(app, s.deviceKey)
+                Input.Microphone(
+                    device = device,
+                    source = Inputs.sourceFor(app, s.source),
+                    sampleRate = Inputs.rateFor(device, core.preferredSampleRate),
+                )
+            }
+            InputKind.File -> Input.File(s.filePath, 1.0)
+            InputKind.Demo -> Input.Demo(s.demo)
+        }
+        // Room for the sound, by the rule the take is held to while it is heard (DECISIONS 53), at the
+        // input's own rate, counting the last take not kept, which Listen lets go itself. Looked at
+        // before anything on the bench changes: a refused Listen leaves it as it was (DECISIONS 78).
+        val stopsAtMin = if (input is Input.Microphone) {
+            Engine.minutesToRun(scratchDir.usableSpace, scratch.clearable(), input.sampleRate)
+        } else {
+            Long.MAX_VALUE
+        }
+        if (stopsAtMin < ROOM_TO_START_MIN) {
+            engine.report(
+                "There is room for only $stopsAtMin minutes of sound on the tablet. " +
+                    "Delete takes you no longer need, or free some space, then press Listen.",
+            )
+            return
+        }
         _kept.value = keep
         _openedTake.value = null
         benchTake = null
@@ -507,32 +534,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             testMeasureS = if (test) testMeasureS else null,
             testAfter = if (test && _testAfter.value) _compareWith.value?.dir else null,
         )
-        val input = when (s.input) {
-            InputKind.Microphone -> {
-                val device = Inputs.find(app, s.deviceKey)
-                Input.Microphone(
-                    device = device,
-                    source = Inputs.sourceFor(app, s.source),
-                    sampleRate = Inputs.rateFor(device, core.preferredSampleRate),
-                )
-            }
-            InputKind.File -> Input.File(s.filePath, 1.0)
-            InputKind.Demo -> Input.Demo(s.demo)
-        }
         engine.setStripSeconds(stripSeconds(s))
-        // Room for the sound, by the rule the take is held to while it is heard (DECISIONS 53).
-        val stopsAtMin = if (recording) {
-            (Engine.stopsAt(scratchDir.usableSpace, core.preferredSampleRate.toLong() * 2) / 60).toLong()
-        } else {
-            Long.MAX_VALUE
-        }
-        if (stopsAtMin < ROOM_TO_START_MIN) {
-            engine.report(
-                "There is room for only $stopsAtMin minutes of sound on the tablet. " +
-                    "Delete takes you no longer need, or free some space, then press Listen.",
-            )
-            return
-        }
         val roomWarning = if (stopsAtMin < ROOM_TO_WARN_MIN) {
             "The tablet has room for this take to run at least about $stopsAtMin minutes: " +
                 "it stops itself before the tablet fills, and is kept as asked."

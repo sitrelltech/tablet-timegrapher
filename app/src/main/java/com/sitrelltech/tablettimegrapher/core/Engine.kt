@@ -589,6 +589,14 @@ class Engine {
             return if (later < ROOM_HOUR_FROM_S) ROOM_HOUR_FROM_S else later
         }
 
+        /**
+         * The minutes a microphone's take at [sampleRate] can run before it is stopped for room, with
+         * [usable] bytes free and [clearable] more that Listen frees itself (the last take not kept):
+         * Listen's look, by the rule a take is held to while heard (DECISIONS 53 and 78).
+         */
+        fun minutesToRun(usable: Long, clearable: Long, sampleRate: Int): Long =
+            (stopsAt(usable + clearable, sampleRate.toLong() * 2) / 60).toLong()
+
         /** How many engines in this process have a microphone's take open, listening or finishing. */
         private val open = AtomicInteger(0)
 

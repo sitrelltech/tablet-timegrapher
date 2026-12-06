@@ -74,6 +74,28 @@ class ScratchTakes(private val scratch: File, private val takes: File) {
         return kept
     }
 
+    /**
+     * The room [tidy] with clear would free, bytes: the takes left here that are not to be kept, and
+     * none recorded into. Listen counts it, as it frees it itself (DECISIONS 78).
+     */
+    fun clearable(): Long {
+        if (Engine.recordingNow()) return 0
+        return scratch.listFiles().orEmpty().filter { it.isDirectory }.sumOf { dir ->
+            val found = try {
+                leftBehind(dir.absolutePath, mend = false)
+            } catch (_: IllegalStateException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+            when {
+                found == null || found.inUse -> 0L
+                markOf(dir).exists() && found.soundFiles > 0 -> 0L
+                else -> dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+            }
+        }
+    }
+
     private companion object {
         /** The end of a keep mark's name, after its take's. */
         const val KEEP = ".keep"

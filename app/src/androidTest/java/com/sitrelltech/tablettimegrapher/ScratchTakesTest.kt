@@ -122,6 +122,21 @@ class ScratchTakesTest {
         assertEquals("the scratch folder is clear for the next take", 0, scratchDir.listFiles().orEmpty().size)
     }
 
+    /**
+     * What the next Listen lets go, it counts as room: the take not kept, but no take to keep, and
+     * nothing while a take is recorded into (DECISIONS 78).
+     */
+    @Test
+    fun theRoomListenFreesIsTheTakeNotKept() {
+        val scratch = ScratchTakes(scratchDir, takesDir)
+        val notKept = leftUnstopped(3.0)
+        val toKeep = leftUnstopped(3.0).also { mark(it).createNewFile() }
+        val bytes = notKept.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+        assertTrue("a take of 3 s holds its sound: $bytes", bytes > 3 * 48_000 * 2)
+        assertEquals(bytes, scratch.clearable())
+        assertTrue(toKeep.isDirectory)
+    }
+
     @Test
     fun aTakeNotToKeepGoesAtTheNextListenAsBefore() {
         val scratch = ScratchTakes(scratchDir, takesDir)
