@@ -299,6 +299,9 @@ pub struct Test {
     /// The beat rate set, for the readings; None on Auto.
     pub bph_set: Option<u32>,
     pub lift_deg: Option<f64>,
+    /// The calibre the readings were read with, as its lift angle and set
+    /// rate are: a report says what its figures were read at (DECISIONS 75).
+    pub calibre: String,
     pub step: usize,
     /// When the watch was put in this step's position, seconds of sound.
     start: Option<f64>,
@@ -340,6 +343,7 @@ impl Test {
             order: ORDER.to_vec(),
             bph_set: None,
             lift_deg: None,
+            calibre: String::new(),
             step: 0,
             start: None,
             began: None,
@@ -511,6 +515,14 @@ impl Test {
                 self.unused.push((p, now, NOT_USED));
             }
             self.start = Some(now);
+        }
+    }
+
+    /// Read the positions measured so far again as the test goes on: what
+    /// they rest on has changed (DECISIONS 75).
+    pub fn read_again(&mut self) {
+        if self.readings.is_none() {
+            self.done.clear();
         }
     }
 

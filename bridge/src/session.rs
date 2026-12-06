@@ -1578,6 +1578,8 @@ impl Session {
         let notch = self.resolved.live.analysis.envelope.notch_hz.clone();
         let now = resolve(bph, lift_deg, calibre, &notch);
         let a = &now.live.analysis;
+        let rate_changed = a.bph != was_bph;
+        let reads_otherwise = now.lift_deg() != was_lift || a.lift_known != was_known || a.amplitude.escapement != was_esc;
         if a.bph != was_bph {
             self.live.set_bph(a.bph);
             // A new rate starts the beats again, and the strip with them.
@@ -1606,6 +1608,28 @@ impl Session {
         self.note_info();
         self.trend_stale();
         self.read_again();
+        if reads_otherwise || rate_changed {
+            self.test_read_again(rate_changed);
+        }
+    }
+
+    /// The Positions Test read again for a change of what its readings rest
+    /// on: an ended one whole, as at its end; a running one's positions
+    /// measured so far, as it goes on. A new beat rate can start core's
+    /// beats again, leaving nothing to read the positions before it by: an
+    /// ended test then keeps its readings, and its report says the rate,
+    /// lift and calibre they were read at (DECISIONS 75).
+    fn test_read_again(&mut self, rate_changed: bool) {
+        let Some(test) = self.test.as_mut() else {
+            return;
+        };
+        if test.running() {
+            if !rate_changed {
+                test.read_again();
+            }
+        } else if test.readings.is_some() && !rate_changed {
+            self.finish_test();
+        }
     }
 
     pub fn set_average(&mut self, average_s: f64) {
@@ -1645,6 +1669,7 @@ impl Session {
         self.follow_clock(self.live.duration_s());
         self.trend_stale();
         self.read_again();
+        self.test_read_again(false);
     }
 
     /// The clock correction the take is read with, in words: core's for the
@@ -2375,9 +2400,11 @@ impl Session {
                 let clock = self.reading_clock(log.duration_s);
                 let set = self.live.config().analysis.bph;
                 let lift = self.resolved.lift_deg();
+                let calibre = self.info.calibre.clone();
                 if let Some(test) = self.test.as_mut() {
                     test.bph_set = set;
                     test.lift_deg = Some(lift);
+                    test.calibre = calibre;
                     test.read_on(&log, clock.as_ref(), settled, switch);
                 }
             }
@@ -2451,6 +2478,7 @@ impl Session {
         let clock = log.as_ref().and_then(|l| self.reading_clock(l.duration_s));
         let set = self.live.config().analysis.bph;
         let lift = self.resolved.lift_deg();
+        let calibre = self.info.calibre.clone();
         let Some(test) = self.test.as_mut() else {
             return;
         };
@@ -2458,6 +2486,7 @@ impl Session {
             Some(log) => {
                 test.bph_set = set;
                 test.lift_deg = Some(lift);
+                test.calibre = calibre;
                 test.finish(&log, clock.as_ref());
             }
             // No beat to read the stretches by: the test ends all the
@@ -2700,14 +2729,28 @@ impl Session {
 
     /// The watch and how it was read, for a report's head and a test's
     /// kept results.
+    /// A test's are what its readings were read at, which a change of
+    /// setting since may not have read again (a beat rate that restarted
+    /// core's beats); a take's own table is read again for any (DECISIONS 61
+    /// and 75).
     fn about(&self, read_at: Option<u32>) -> positions::About {
-        positions::About {
-            watch: self.info.watch.clone(),
-            calibre: self.info.calibre.clone(),
-            bph: self.live.config().analysis.bph.or(read_at),
-            lift_deg: self.resolved.lift_deg(),
-            settle_s: Some(self.settle_s),
-            measure_s: self.test.as_ref().map(|t| t.measure_s),
+        match self.test.as_ref().filter(|t| t.lift_deg.is_some()) {
+            Some(test) => positions::About {
+                watch: self.info.watch.clone(),
+                calibre: test.calibre.clone(),
+                bph: test.bph_set.or(read_at),
+                lift_deg: test.lift_deg.unwrap_or_else(|| self.resolved.lift_deg()),
+                settle_s: Some(test.settle_s),
+                measure_s: Some(test.measure_s),
+            },
+            None => positions::About {
+                watch: self.info.watch.clone(),
+                calibre: self.info.calibre.clone(),
+                bph: self.live.config().analysis.bph.or(read_at),
+                lift_deg: self.resolved.lift_deg(),
+                settle_s: Some(self.settle_s),
+                measure_s: self.test.as_ref().map(|t| t.measure_s),
+            },
         }
     }
 

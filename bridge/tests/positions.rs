@@ -338,6 +338,34 @@ fn a_test_stopped_part_way_keeps_what_it_measured() {
     assert!(labels.iter().filter(|l| **l == positions::SETTLING).count() >= 4, "{labels:?}");
 }
 
+/// A Positions Test that has ended is read again for a new lift angle,
+/// as a take's own table is (61). A new beat rate, which can start core's
+/// beats again, leaves it as read, and its report says the rate it was read
+/// at. The table stayed as read for any change, while Copy and Share put the
+/// new settings over the old figures (DECISIONS 75).
+#[test]
+fn a_tests_table_and_report_follow_what_it_was_read_at() {
+    let (mut s, _) = run_test(0.0);
+    let amp = |s: &mut Session| num(&s.positions_doc()["rows"][0]["values"]["amplitude"]);
+    let head = |s: &mut Session, what: &str| -> String {
+        let report = s.positions_report("text");
+        report.lines().find(|l| l.starts_with(what)).unwrap_or_else(|| panic!("no {what}: {report}")).to_string()
+    };
+    let before = amp(&mut s);
+    assert!(head(&mut s, "Lift Angle").ends_with(&format!("{}°", tg::take::DEFAULT_LIFT_DEG)));
+    // A new lift angle: the test read again, the report saying it.
+    s.retune(None, Some(48.0), "");
+    let after = amp(&mut s);
+    let ratio = 48.0 / tg::take::DEFAULT_LIFT_DEG;
+    assert!((after / before - ratio).abs() < 0.005, "read again at 48°: {before:.1}° then {after:.1}°");
+    assert!(head(&mut s, "Lift Angle").ends_with("48°"));
+    // A new beat rate: the readings as they were, and the rate they were read at.
+    s.retune(Some(21_600), Some(48.0), "");
+    assert_eq!(amp(&mut s), after);
+    let rate = head(&mut s, "Beat Rate");
+    assert!(rate.contains("28,800"), "the rate the figures were read at: {rate}");
+}
+
 /// A take's own table has an Average where core gives one: two positions
 /// with a rate (`has_mean`), the rule of the test's table. On Auto, core
 /// withholds the rates of a watch beating off every standard rate (here

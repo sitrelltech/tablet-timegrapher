@@ -2083,3 +2083,29 @@ The review found it while checking the outside review. A move now comes in
 as the other changes do. `trend::a_move_that_sets_the_correction_aside_reads_the_trend_again`
 moves the demo watch's take, read at 12 ppm, and waits for its trend to be
 read again: before, it never was.
+
+### 75. A Positions Test follows a change of setting, and its report says what it was read at
+
+The outside review of 2026-12-06 (Gemini, checked: S03 and POS-01, high)
+found that a change of calibre, lift angle, beat rate or clock correction
+never touched a Positions Test. Once a test had ended, its table stayed as
+read, while Copy and Share wrote the report's head from the settings now:
+a shared report could say 48° above amplitudes read at 52°. The take's own
+table is read again for the same changes (61); the test was not.
+
+Now a change of lift angle, escapement or whether the lift is known, or of
+clock correction, reads the test again: an ended one whole, as at its end,
+and a running one's positions measured so far, as it goes on. A new beat
+rate can start core's beats again, leaving nothing to read the positions
+before it by, so an ended test keeps its readings then. And a test's report
+is headed by what its readings were read at, the lift angle, set rate and
+calibre the test keeps with them, not by the settings now; a take's own
+table's report still has the settings now, as it is read again for each.
+`positions-test.json` is written at Stop from the same, so it agrees with
+itself as before.
+
+Test: `positions::a_tests_table_and_report_follow_what_it_was_read_at`. A
+whole test at 52°, then 48° set: its amplitudes are read again by 48/52
+(284.5° to 262.6° dial up) and the report says 48°. Then 21,600 bph set:
+the readings stay, and the report still says 28,800 bph, the rate they were
+read at. Before the change the amplitudes stayed at 284.5°.
