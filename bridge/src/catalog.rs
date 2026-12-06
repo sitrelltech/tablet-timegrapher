@@ -285,6 +285,12 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
     let settles: Vec<(f64, f64)> = notes()
         .filter_map(|n| Some((n["audio_s"].as_f64()?, crate::session::settle_noted(n["text"].as_str()?)?)))
         .collect();
+    // The input it was heard from first, as it noted it; core's record
+    // names the one asked for (DECISIONS 68).
+    let heard_from = notes()
+        .find_map(|n| n["text"].as_str()?.strip_prefix(crate::session::INPUT_NOTE).map(str::to_string))
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| word("device"));
     // The positions in the order the watch was in them, each once.
     let mut positions: Vec<Position> = Vec::new();
     for p in Position::parse(&first).into_iter().chain(moves.iter().map(|m| m.1)) {
@@ -339,7 +345,7 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
         "duration_s": duration_s,
         "length_text": tg::take_length::length_text(duration_s),
         "sample_rate": s["sample_rate"],
-        "device": word("device"),
+        "device": heard_from,
         "software": word("software"),
         "bph": s["bph"],
         "lift_deg": s["lift_deg"],

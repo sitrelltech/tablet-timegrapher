@@ -57,6 +57,7 @@ import com.sitrelltech.tablettimegrapher.core.checkClockPpm
 import com.sitrelltech.tablettimegrapher.settings.AppSettings
 import com.sitrelltech.tablettimegrapher.settings.InputKind
 import com.sitrelltech.tablettimegrapher.settings.ThemeChoice
+import com.sitrelltech.tablettimegrapher.settings.clockKey
 import com.sitrelltech.tablettimegrapher.settings.typedNotches
 import com.sitrelltech.tablettimegrapher.ui.bench.LevelMeter
 import com.sitrelltech.tablettimegrapher.ui.bench.below
@@ -446,14 +447,21 @@ private fun MicrophoneSection(vm: BenchViewModel, settings: AppSettings) {
 @Composable
 private fun ClockGroup(vm: BenchViewModel, settings: AppSettings) {
     val p = LocalPalette.current
-    val saved = settings.clockPpm[settings.deviceKey]
-    var text by remember(settings.deviceKey) { mutableStateOf(saved?.toString().orEmpty()) }
+    // The microphone picked, or the one Android routed the last take to (DECISIONS 68).
+    val key = settings.clockKey()
+    val saved = settings.clockPpm[key]
+    var text by remember(key) { mutableStateOf(saved?.toString().orEmpty()) }
     val checked = remember(text) { text.trim().toDoubleOrNull()?.let(::checkClockPpm) }
+    val whose = when {
+        settings.deviceKey.isNotEmpty() -> "How fast this input's own clock runs"
+        settings.heardName.isNotEmpty() -> "How fast the clock of ${settings.heardName}, the microphone Android picked last, runs"
+        else -> "How fast the clock of the microphone Android picks runs, kept for the first one it picks,"
+    }
     SettingsGroup("Input Clock") {
         SettingsRow(
             "Clock Error",
-            "How fast this input's own clock runs, in parts per million (negative if slow). Empty leaves the rate on " +
-                "the input's clock, and the Rate card says so. A tablet's own clock is not steady enough to measure it.",
+            "$whose, in parts per million (negative if slow). Empty leaves the rate on the input's clock, and the " +
+                "Rate card says so. A tablet's own clock is not steady enough to measure it.",
             first = true,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

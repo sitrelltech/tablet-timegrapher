@@ -487,11 +487,11 @@ impl Shared {
     }
 
     /// Name the microphone the take is heard from, once Android has
-    /// picked it, and say whether it plugs in: what it was found to carry
-    /// in earlier takes is taken out of this one too
-    /// ([`Session::set_input`]).
+    /// picked it, and say whether it plugs in: noted in the take, and what
+    /// it was found to carry in earlier takes is taken out of this one too
+    /// ([`Session::routed`]).
     pub fn set_input(&self, key: &str, name: &str, plugs_in: bool) {
-        lock(&self.session).set_input(key, name, plugs_in);
+        lock(&self.session).routed(key, name, plugs_in);
     }
 
     /// Passes run, seconds of sound taken in, and the level over the last

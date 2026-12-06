@@ -84,6 +84,12 @@ data class AppSettings(
     val findTones: Boolean = true,
     /** Each input's known clock error, ppm, by the input's key. */
     val clockPpm: Map<String, Double> = emptyMap(),
+    /**
+     * The microphone Android routed the last take to, by its key and name: with Whichever Android
+     * Picks, the one whose clock correction Settings shows (DECISIONS 68).
+     */
+    val heardKey: String = "",
+    val heardName: String = "",
     val filePath: String = "",
     val fileName: String = "",
     val demo: DemoWatch = DemoWatch(),
@@ -182,6 +188,30 @@ fun AppSettings.withCurrentKeys(): AppSettings = copy(
     deviceKey = Inputs.current(deviceKey),
     clockPpm = clockPpm.mapKeys { Inputs.current(it.key) },
 )
+
+/**
+ * The key the input in use keeps its clock correction under: the microphone picked, or with
+ * Whichever Android Picks the one it routed the last take to; a file's and the demo watch's apart.
+ * Before any take, with nothing picked, it is "", a key no microphone has, kept for the first one
+ * heard ([heardFrom]).
+ */
+fun AppSettings.clockKey(): String = when (input) {
+    InputKind.Microphone -> deviceKey.ifEmpty { heardKey }
+    InputKind.File -> "file"
+    InputKind.Demo -> "demo"
+}
+
+/**
+ * The settings once Android has routed a take to the microphone [key], [name]: it is the one last
+ * heard. A correction typed with Whichever Android Picks before any microphone was known (kept
+ * under "") was for this one, the microphone it was applied to, so it is now this one's where it
+ * has none of its own (DECISIONS 68).
+ */
+fun AppSettings.heardFrom(key: String, name: String): AppSettings {
+    val loose = clockPpm[""]
+    val moved = if (loose != null && deviceKey.isEmpty() && key.isNotEmpty() && key !in clockPpm) clockPpm - "" + (key to loose) else clockPpm
+    return copy(heardKey = key, heardName = name, clockPpm = moved)
+}
 
 /** The settings, kept in the app's private preferences as one document. */
 class SettingsStore(context: Context) {

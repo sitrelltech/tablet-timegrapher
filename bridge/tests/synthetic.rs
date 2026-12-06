@@ -769,6 +769,47 @@ fn a_take_opens_with_its_own_correction_settle_and_notches() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The microphone Android routes a take to is noted in it before its
+/// first sound, and the Takes list names the take by it. Core's record
+/// names the input asked for: "Microphone" where Android picks
+/// (DECISIONS 68).
+#[test]
+fn a_take_names_the_microphone_android_routed_it_to() {
+    let dir = std::env::temp_dir().join(format!("tgbridge-routed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let audio = watch(2.0, 28_800, 270.0, 5.0, 0.4);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        device: "Microphone".into(),
+        save_dir: Some(dir.to_string_lossy().into_owned()),
+        software: "tgbridge test".into(),
+        ..Default::default()
+    };
+    let shared = Shared::microphone(&cfg).expect("a microphone's session starts");
+    shared.set_input("11:USB Audio Device", "USB Audio Device (USB)", true);
+    shared.push(audio.samples[..audio.sample_rate as usize].to_vec());
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let take = std::path::PathBuf::from(
+        lock(&shared.session).snapshot(30.0)["status"]["take_dir"].as_str().expect("a take folder"),
+    );
+    shared.stop();
+    let record: Value = serde_json::from_str(&std::fs::read_to_string(take.join(tg::take::RECORD)).unwrap()).unwrap();
+    assert_eq!(record["device"], "Microphone", "core's record: the input asked for");
+    let input = record["notes"]
+        .as_array()
+        .expect("notes")
+        .iter()
+        .find(|n| n["text"].as_str().is_some_and(|t| t.starts_with("input ")))
+        .cloned()
+        .expect("the input heard is noted");
+    assert_eq!(input["text"], "input USB Audio Device (USB)");
+    assert_eq!(num(&input["audio_s"]), 0.0, "before its first sound");
+    let kept = catalog::read_take(&take).expect("the take reads");
+    assert_eq!(kept.doc["device"], "USB Audio Device (USB)");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A microphone whose plug does not hold: its sound stops for 1.2 s after
 /// every 1.4 s, as a USB microphone's did on a tablet for an hour and a
 /// quarter (DECISIONS.md, 38). One stop is a break and no more. With the

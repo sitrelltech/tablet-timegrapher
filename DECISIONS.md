@@ -1837,3 +1837,34 @@ Tests: `InputsKeyTest` (unit) holds the keys and the settings' migration;
 `tones::tests::tones_kept_under_a_card_number_are_the_microphones` finds a
 microphone's tones kept under its old key, where the old code found none,
 and writes them under the new key alone.
+
+### 68. A take is read with the clock correction of the microphone it is heard from
+
+A clock correction is typed in Settings for an input. With a microphone
+picked in Settings it was that one's; with Whichever Android Picks, the
+way the tablet is set up, it was kept under "" and applied to whatever
+microphone Android picked that day. The review of 2026-12-05 (B8) found
+that two microphones 20 ppm apart then read 1.7 s/d apart with no caveat,
+core taking the rate as corrected. The take's record named the input asked
+for, "Microphone" where Android picks, so nothing said which one was heard.
+
+Now:
+- When Android routes a take to a microphone, before its first sound, the
+  take is read with that microphone's own correction, or none where it has
+  none, and the take notes the microphone (`input USB Audio Device (USB)`).
+  The Takes list names a take by the microphone it noted.
+- That microphone is remembered as the one last heard. With Whichever
+  Android Picks, Settings' Clock Error is that microphone's and says so by
+  name; with one picked, it is the picked one's, as before.
+- A correction typed with Whichever Android Picks before any microphone was
+  known (under "") becomes the first one heard's, the microphone it was
+  being applied to, where that one has none of its own.
+
+Tests: `ClockKeyTest` (unit) holds the rules of whose correction it is;
+`ClockByMicrophoneTest` (device) listens on the emulator's own microphone
+with 12 ppm typed under "": the correction becomes that microphone's and
+the take is read with it, and with none once that microphone has none.
+Before the change no microphone was ever told apart, so this has no older
+form to fail. `synthetic::a_take_names_the_microphone_android_routed_it_to`
+finds the input noted at 0 s and the Takes list naming it, where the old
+code noted nothing and the list said "Microphone".

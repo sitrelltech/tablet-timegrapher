@@ -38,6 +38,8 @@ import com.sitrelltech.tablettimegrapher.settings.AppSettings
 import com.sitrelltech.tablettimegrapher.settings.InputKind
 import com.sitrelltech.tablettimegrapher.settings.Pane
 import com.sitrelltech.tablettimegrapher.settings.SettingsStore
+import com.sitrelltech.tablettimegrapher.settings.clockKey
+import com.sitrelltech.tablettimegrapher.settings.heardFrom
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -123,6 +125,12 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Whether a take is to be kept is written beside its folder as soon as it is made.
         engine.onRecording = { dir -> if (_kept.value) scratch.markKeep(File(dir)) }
+        // The take's clock correction is that of the microphone Android routed it to, remembered as
+        // the one last heard (DECISIONS 68).
+        engine.onInput = { key, name ->
+            update { it.heardFrom(key, name) }
+            engine.setClockPpm(settings.value.clockPpm[key])
+        }
     }
 
     override fun onCleared() {
@@ -387,12 +395,8 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
 
     fun stripSeconds(s: AppSettings): Double = s.stripSpanS ?: core.defaultStripS
 
-    /** The key the input in use keeps its clock correction under. */
-    private fun clockKey(s: AppSettings): String = when (s.input) {
-        InputKind.Microphone -> s.deviceKey
-        InputKind.File -> "file"
-        InputKind.Demo -> "demo"
-    }
+    /** The key the input in use keeps its clock correction under ([AppSettings.clockKey]). */
+    private fun clockKey(s: AppSettings): String = s.clockKey()
 
     val software: String
         get() = "Tablet Timegrapher ${BuildConfig.VERSION_NAME} " +

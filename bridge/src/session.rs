@@ -50,6 +50,10 @@ pub const SETTLE_NOTE: &str = "settle ";
 /// it changes.
 pub const CLOCK_NOTE: &str = "card_ppm_fast ";
 
+/// The note a take keeps of the input it is heard from, by the name the
+/// app gives it, as Android routes the take to one (DECISIONS 68).
+pub const INPUT_NOTE: &str = "input ";
+
 /// The Settle a take's note `text` records. None where it is not such a
 /// note.
 pub fn settle_noted(text: &str) -> Option<f64> {
@@ -925,6 +929,16 @@ impl Session {
         if let (Some(file), false) = (file, key.is_empty()) {
             self.memory = Some(tones::Memory::open(file, key, name, tones::today()));
         }
+    }
+
+    /// Android has routed the take to the input `key`, `name`, before its
+    /// first sound: [`Self::set_input`], and noted in the take
+    /// ([`INPUT_NOTE`]). Core's record names the input the app asked for,
+    /// "Microphone" where Android picks; this names the one heard
+    /// (DECISIONS 68).
+    pub fn routed(&mut self, key: &str, name: &str, plugs_in: bool) {
+        self.note(&format!("{INPUT_NOTE}{name}"), "input");
+        self.set_input(key, name, plugs_in);
     }
 
     /// Note in the take which tones it is read without, "none" where it is

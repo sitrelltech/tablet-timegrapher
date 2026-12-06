@@ -136,6 +136,12 @@ class Engine {
     @Volatile var onRecording: ((String) -> Unit)? = null
 
     /**
+     * Told the microphone Android routed a take to, by its key and name, before its first sound:
+     * the take's clock correction is that microphone's (DECISIONS 68).
+     */
+    @Volatile var onInput: ((key: String, name: String) -> Unit)? = null
+
+    /**
      * Say whether the app is on screen. Off it, the take goes on, its end and a timed stop are still
      * watched for, and nothing is fetched to be drawn; back on it, everything is fetched again.
      */
@@ -262,8 +268,12 @@ class Engine {
                             _problem.value = why
                             stop()
                         },
-                        // What this microphone was found to carry before is notched out of this take too.
-                        onRouted = { key, name, plugsIn -> s.setInput(key, name, plugsIn) },
+                        // What this microphone was found to carry before is notched out of this take too,
+                        // and its own clock correction is the take's.
+                        onRouted = { key, name, plugsIn ->
+                            s.setInput(key, name, plugsIn)
+                            onInput?.invoke(key, name)
+                        },
                     )
                 }
                 is Input.File -> {
