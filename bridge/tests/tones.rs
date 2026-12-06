@@ -567,10 +567,17 @@ fn with_no_watch_on_the_stand_no_tone_is_taken() {
 /// finds, core then hears the watch, and the later looks, which take a tone
 /// only where core hears a watch or something ticks, remember it for the
 /// input's next takes (DECISIONS 55).
+///
+/// Three looks running must count, and here only where a reading says
+/// core hears the watch. Fed faster than real time, the readings trail the
+/// sound (core's `push_without_waiting`), by 5 to 30 s on this PC with the
+/// other tests running beside it, so 45 s of sound now and then left too
+/// few looks after the first such reading and nothing was remembered: 75 s
+/// leaves enough (DECISIONS 66). A microphone's readings are current.
 #[test]
 fn a_watch_a_tone_hides_is_heard_and_the_tone_remembered() {
     let file = scratch("drowned").join("tones.json");
-    let sound: Vec<f32> = watch_with(45.0, &[])
+    let sound: Vec<f32> = watch_with(75.0, &[])
         .iter()
         .enumerate()
         .map(|(i, v)| 0.03 * v + 0.3 * (2.0 * std::f64::consts::PI * 4000.0 * i as f64 / f64::from(RATE)).sin() as f32)

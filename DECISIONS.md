@@ -1790,3 +1790,19 @@ Opened, it is read with the 20 ppm (+6.728 s/d, heard +6.729), without any
 notch, and settles 25 to 32 s and 40 to 44 s as heard. Before the change it
 opened with no correction. `tones::a_take_notes_the_tones_typed` now finds
 "none" noted for a take read without any, where it found no note.
+
+### 66. A test of a drowned watch's tone, given time for its readings
+
+`tones::a_watch_a_tone_hides_is_heard_and_the_tone_remembered` (55) failed
+twice in full runs of the bridge's tests on 2026-12-05, with nothing
+remembered, and passed every time it was run alone or with its own file.
+A look counts toward what is remembered only where the latest reading
+says core hears the watch, and three looks running must count. The test
+feeds its 45 s of sound as fast as it can, and core's figures then trail
+the sound (`push_without_waiting`, as the app's feed must): with the other
+tests running beside it, the reading at each look was 5 to 30 s behind.
+Where the first reading that heard the watch came late, too few looks were
+left. The test now feeds 75 s, so three looks run after it. A microphone's
+readings keep up with the sound, so this is the test's timing, not the
+app's. It could not be made to fail on demand, before or after; it has
+passed six runs of its file in a row since.
