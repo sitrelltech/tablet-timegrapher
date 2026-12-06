@@ -327,6 +327,7 @@ class Engine {
         poll = work.launch {
             var seen = -1L
             var roomAsked = 0L
+            val stall = StallWatch()
             while (isActive) {
                 // The tablet filling up: the take is stopped and kept while there is room to finish it.
                 val room = roomLeft
@@ -340,6 +341,13 @@ class Engine {
                 val s = session ?: break
                 val m = s.meter() ?: break
                 _meter.value = m
+                // A microphone whose sound has stopped coming, with no error: said, and unsaid once it
+                // comes again (DECISIONS 70).
+                if (recording && _phase.value == Phase.Listening) {
+                    val stalled = stall.stalled(m.seconds, System.currentTimeMillis())
+                    if (stalled && _problem.value == null) _problem.value = StallWatch.TEXT
+                    if (!stalled && _problem.value == StallWatch.TEXT) _problem.value = null
+                }
                 // Off screen: no snapshot, but a file's or a timed demo's end still stops the take.
                 if (!visible && m.ended && _phase.value == Phase.Listening) stop()
                 if (visible && (m.passes != seen || dirty)) {

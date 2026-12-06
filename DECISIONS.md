@@ -1901,3 +1901,29 @@ to the tablet's own: the record lists one break, at frame 480,000, named
 for the tablet's microphone, the take notes both, and the screen says it.
 Android's listener itself cannot be tried on the emulator, which has one
 microphone, nor on the tablet without the owner; what it hands on is.
+
+### 70. A microphone that stops sending sound is said to
+
+A microphone can stop sending sound with no error from Android: the
+tablet's USB microphone did so for 0.7 s at a time in its loop (38), and a
+take can stall for longer. Core finds the gap only when the sound comes
+back. Until then the bench showed its last figures and said nothing, which
+the review of 2026-12-05 (B8) noted, as 39 had.
+
+Now, once a microphone's take has begun to hear sound, the status line
+says "The microphone has sent no sound for 5 s or more. The take goes on
+when it comes back." when the seconds of sound taken in have stood still
+that long, and takes it back when sound comes again. It says nothing
+while the microphone is still opening, and gives way to any other problem
+already on the line.
+
+The review also asked that a read that fails (Android's error codes) open
+the microphone again a few times before the take ends. That is not done
+here. On the tablet a USB microphone pulled or failing is moved to another
+microphone (69), not ended with an error; a failed read ends the take and
+keeps it as asked, so nothing is lost. A reopen in the middle of the
+capture loop could not be tried on the emulator or tested.
+
+Test: `StallWatchTest` (unit): no stall while no sound has come yet,
+however long; none at 4.9 s of still sound; one at 5 s; none once sound
+comes again. The status line's wiring to it has no test of its own.
