@@ -2678,3 +2678,27 @@ of their own under its title.
 Tests: `PortraitFitTest` (device): the Paper Strip's toolbar at 776 dp,
 where its "?" was 0 px wide, and the banner at 712 dp with a 24 hour
 half's title, which was cut.
+
+### 102. The strip's rows at the unlock are tested on a watch whose unlock and drop differ
+
+The strip's two rows can be set where each side's unlock came, so they
+stand the unlock's beat error apart. The outside review of 2026-12-06
+(T10-02, confirmed) found that its tests used core's synthetic watch, whose
+beat errors from the unlock and from the drop are the same, so the shift
+that moves the rows is about a thousandth of a millisecond there: with the
+shift taken out, or turned round, the bridge's test still passed, and the
+device test, which held the rows to the figure by size alone, saw neither.
+On a real watch, where they differ by about a millisecond, the rows would
+have stood at the drop's beat error, or the wrong way round, while the
+card gave the unlock's.
+
+A new test hears a synthetic watch whose one side's unlock comes a
+millisecond earlier, as where the two sides' lifts differ: unlock −0.60 ms
+and drop +0.40 ms. It holds the rows at the beat to the drop's figure, at
+the unlock to the unlock's, and the move between them to the difference,
+the right way round. The device test now holds the rows to the unlock's
+signed figure. No code changed.
+
+Test: `synthetic::the_strips_rows_follow_the_unlock_where_it_differs_from_the_drop`.
+With the shift taken out, and again with it turned round, it fails, where
+the older test passed both times.

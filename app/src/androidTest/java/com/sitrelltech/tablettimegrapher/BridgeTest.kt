@@ -141,7 +141,11 @@ class BridgeTest {
                 val lead = { side: Byte -> b.leadMs.filterIndexed { i, _ -> b.side[i] == side }.map { it.toDouble() }.average() }
                 lead(0) to lead(1)
             }
-            assertEquals(0.8, kotlin.math.abs(tick - tock), 0.06)
+            // Signed, as the card's figure from the unlock: the Tick's row the Tock's less that. By size
+            // alone, rows turned the wrong way round passed too (DECISIONS 102).
+            val unlockMs = snap.reading!!["beat_error_unlock_ms"].toString().toDouble()
+            assertEquals(0.8, kotlin.math.abs(unlockMs), 0.06)
+            assertEquals(-unlockMs, tick - tock, 0.06)
             // The reading itself comes as core writes it.
             val reading = snap.reading!!
             assertEquals(21_600, reading["bph"].toString().toInt())

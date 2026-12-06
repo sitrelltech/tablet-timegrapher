@@ -221,6 +221,54 @@ fn the_strips_rows_stand_the_unlocks_beat_error_apart() {
     );
 }
 
+/// The strip's rows at the unlock stand the unlock's beat error apart, and
+/// at the beat the drop's, on a watch whose two differ: one side's unlock a
+/// millisecond earlier, as when the two sides' lifts differ. The test above
+/// has a watch whose two are the same, so it did not see the rows' shift:
+/// taken out, or turned round, it still passed (DECISIONS 102).
+#[test]
+fn the_strips_rows_follow_the_unlock_where_it_differs_from_the_drop() {
+    let synth = SynthConfig {
+        duration_s: 60.0,
+        bph: 28_800,
+        rate_s_per_day: 5.0,
+        beat_error_ms: 0.4,
+        even_unlock_lead_s: 0.001,
+        ..Default::default()
+    };
+    let audio = tg::synth::generate(&synth, |_| 270.0, |_| 0.0);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    feed(&mut s, &audio.samples, audio.sample_rate);
+    let _ = s.stop();
+    let apart = |snap: &Value| {
+        let beats = snap["strip"]["beats"].as_array().expect("beats");
+        let mean = |side: f64| {
+            let leads: Vec<f64> = beats.iter().filter(|b| num(&b[2]) == side).map(|b| num(&b[1])).collect();
+            leads.iter().sum::<f64>() / leads.len() as f64
+        };
+        mean(0.0) - mean(1.0)
+    };
+    let at_beat = s.snapshot(30.0);
+    let at_unlock = s.snapshot_rows(30.0, tgbridge::session::Rows::AtTheUnlock);
+    let unlock = num(&at_unlock["reading"]["beat_error_unlock_ms"]);
+    let drop = num(&at_unlock["reading"]["beat_error_ms"]);
+    println!(
+        "rows apart {:+.3} ms at the beat, {:+.3} ms at the unlock; core reads {drop:+.3} from the drop, {unlock:+.3} from the unlock",
+        apart(&at_beat),
+        apart(&at_unlock)
+    );
+    assert!((unlock - drop).abs() > 0.5, "the two beat errors differ: {drop:+.3} and {unlock:+.3}");
+    assert!((apart(&at_beat) + drop).abs() < 0.05, "at the beat the rows are the drop's apart");
+    assert!((apart(&at_unlock) + unlock).abs() < 0.05, "at the unlock, the unlock's");
+    // Moved from the one to the other by the difference, the right way round.
+    let moved = apart(&at_unlock) - apart(&at_beat);
+    assert!((moved + (unlock - drop)).abs() < 0.05, "moved {moved:+.3} ms");
+}
+
 /// With no watch on the stand the cards say so in core's words, and give
 /// no figures.
 #[test]
