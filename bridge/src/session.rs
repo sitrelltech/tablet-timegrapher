@@ -1311,6 +1311,11 @@ impl Session {
         if self.state != State::Listening || self.test.is_some() || self.no_beat_stop.is_some() {
             return;
         }
+        // Listening last started again where the newest break ends: the
+        // take's clock moves on by the time a break lost, which wasn't
+        // listened to, so its silence is counted from there (core's
+        // `listened_from_s`, as the desktop passes `resumed_s`).
+        let resumed = self.skipped.last().map(|&(_, end)| end);
         let Some(nb) = self.no_beat.as_mut() else {
             return;
         };
@@ -1320,7 +1325,7 @@ impl Session {
         }
         nb.read_s = now;
         let (_, heard) = nb.rate.hold(&mut nb.bph, self.live.bph(), self.live.beats());
-        if !heard.stopped_after(now, f64::from(min) * 60.0, None) {
+        if !heard.stopped_after(now, f64::from(min) * 60.0, resumed) {
             return;
         }
         let Some(last) = heard.last_s else {

@@ -66,6 +66,12 @@ impl Mic {
         }
     }
 
+    /// The input stalls for `seconds`: its next block comes that much late,
+    /// which the session takes as a break, the time lost left out.
+    fn stall(&mut self, seconds: f64) {
+        self.start += Duration::from_secs_f64(seconds);
+    }
+
     /// A second of a stopped watch on its stand ([`hiss`]).
     fn quiet_second(&mut self) {
         let second = hiss(&mut self.seed);
@@ -153,6 +159,25 @@ fn a_take_that_never_heard_a_beat_keeps_listening() {
     let mut m = Mic::new(&cfg(Some(ten())), true);
     assert_eq!(m.quiet_until_due(660.0), None);
     assert!(m.s.snapshot(30.0)["status"]["no_beat_stop"].is_null());
+}
+
+/// A break is not silence listened to: a watch heard for 30 s, then the
+/// input stalled for eleven minutes and a few quiet seconds as the sound
+/// comes back, keeps listening, and goes on reading the watch. The silence
+/// is counted from where listening started again, as core's rule has it.
+/// Counted from the last beat, the take was to stop as the watch came back.
+#[test]
+fn a_break_is_not_counted_as_silence() {
+    let mut m = Mic::new(&cfg(Some(ten())), true);
+    m.feed(&watch());
+    m.stall(660.0);
+    for _ in 0..5 {
+        m.quiet_second();
+    }
+    m.feed(&watch());
+    let snap = m.s.snapshot(30.0);
+    assert!(snap["status"]["notices"].as_array().is_some_and(|n| !n.is_empty()), "a break: {}", snap["status"]);
+    assert!(!m.s.no_beat_due(), "{}", snap["status"]["no_beat_stop"]);
 }
 
 /// Minutes asked under core's least are its least: three asked, ten taken.

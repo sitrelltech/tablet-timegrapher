@@ -2987,3 +2987,21 @@ Listen (the demo watch) starts as an NH35A at 21,600. With the picks going
 to Settings as before, it fails at Settings' rate.
 `OpenedTakeTest.aLiftPickedReReadsAnOpenedTakeWithItsOwnCalibreAndRate`
 now picks its lift the card's way.
+
+### 110. A break is not counted as silence by Stop With No Beat
+
+The review of fab6d0d (108) found that a break in the sound counted as
+silence, though 108 said it didn't. The bridge passed no
+`listened_from_s` to core's `Heard::stopped_after`, where the desktop
+passes the second listening last started again (`resumed_s`). A break
+moves the take's clock on by the time it lost (`skip`), so after a long
+stall the quiet seconds as the sound came back made the take due: in the
+review's experiment, 30 s of watch, an input stalled for 660 s and 5 s of
+hiss stopped the take 0.3 s into the watch heard again. The silence is now
+counted from where the newest break ends, the end of the last stretch
+skipped for one; a beat after it counts from the beat, as core's rule
+takes the later of the two.
+
+Test: `no_beat::a_break_is_not_counted_as_silence`, the experiment's shape.
+It keeps listening, where with no `listened_from_s` it said "Stopped
+listening. No beat heard since …" as the watch came back.
