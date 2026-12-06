@@ -884,6 +884,38 @@ fn a_take_moved_to_another_microphone_breaks_there() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Nothing is read across a move to another microphone: core's readings
+/// start afresh there, as at a glitch. Stopped ten seconds after a move,
+/// the take's last reading over 20 s reaches back no further than the
+/// move; with no break it reached across (DECISIONS 69). At Stop the take
+/// is read as a file, so this does not hang on how far the live readings
+/// trail a sound fed this fast.
+#[test]
+fn nothing_is_read_across_a_move_to_another_microphone() {
+    let audio = watch(40.0, 28_800, 270.0, 5.0, 0.4);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        average_s: 20.0,
+        ..Default::default()
+    };
+    let span = |moved: bool| {
+        let mut s = Session::new(&cfg, true).expect("a session starts");
+        s.routed("11:USB Audio Device", "USB Audio Device (USB)", true);
+        let mut fed = 0;
+        feed_with_stops(&mut s, &audio, &mut fed, 30.0, &[], 0.0);
+        if moved {
+            s.reroute("Built-In Microphone (bottom)", false, true);
+        }
+        feed_with_stops(&mut s, &audio, &mut fed, 40.0, &[], 0.0);
+        let _ = s.stop();
+        num(&s.snapshot(30.0)["reading"]["span_s"])
+    };
+    let (across, apart) = (span(false), span(true));
+    println!("stopped: span {across:.2} s with no move, {apart:.2} s with one");
+    assert!(apart <= 10.0, "the last reading reaches back to the move, no further: {apart:.1} s");
+    assert!(across > 15.0, "with no move the same reading reaches across: {across:.1} s");
+}
+
 /// A take moved to a microphone whose clock correction differs from the
 /// one it is read with is read with none from then on, the whole take, and
 /// the screen says so: the figures on show move by the difference. Only the

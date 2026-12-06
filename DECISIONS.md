@@ -1920,6 +1920,17 @@ from whichever thread names it, so the reader is not held up before its
 first read (the review's A11). `RouteTest` (unit) holds the three kinds of
 report.
 
+That nothing is read across the move had no test of its own, the review
+found: the record's break, the notes and the notice were all that was
+held. `synthetic::nothing_is_read_across_a_move_to_another_microphone` now
+holds it. A take stopped ten seconds after a move ends on a reading over
+20 s that reaches back 8.95 s, to the move, where with no break it reaches
+19.95 s. It is read at Stop, as a file: the live readings trail a sound
+fed as fast as the test feeds it, by a varying time, so their spans could
+not hold it. The strip's breaks, which the review proposed, are core's
+jumps and the starts of new positions, and a break in the sound is
+neither.
+
 ### 70. A microphone that stops sending sound is said to
 
 A microphone can stop sending sound with no error from Android: the
