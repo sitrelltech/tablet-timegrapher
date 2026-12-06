@@ -130,4 +130,60 @@ class OpenedTakeTest {
             vm.update { AppSettings() }
         }
     }
+
+    /**
+     * A change of calibre, beat rate or lift in Settings, with a take opened from Takes on the bench,
+     * leaves that take alone: it is not read again and reads on with its own, and Settings' are the
+     * next Listen's. It was read again with Settings' change (DECISIONS 114).
+     */
+    @Test
+    fun aChangeInSettingsLeavesAnOpenedTakeAlone() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        var made: BenchViewModel? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { made = BenchViewModel(app) }
+        val vm = made!!
+        vm.update { AppSettings(calibre = "Seiko NH35A", input = InputKind.Demo) }
+        val dir = File(vm.takesDir, "2026-01-05T00-00-00_DU").apply { deleteRecursively(); mkdirs() }
+        try {
+            writeWav(File(dir, "audio-001.wav"), 30.0)
+            File(dir, "session.json").writeText(
+                """{"watch": "", "calibre": "", "bph": 21600, "position": "DU", "first_position": "DU", "sample_rate": $rate,""" +
+                    """ "bits": 16, "duration_s": 30.0, "segments": ["audio-001.wav"], "notes": []}""",
+            )
+            val take = takesIn(vm.takesDir.absolutePath).first { it.dir == dir.absolutePath }
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { vm.openTake(take) }
+            await("opened", 60_000) { vm.engine.snapshot.value?.source?.kind == "take" && vm.engine.snapshot.value?.beingRead == false }
+            val before = vm.engine.snapshot.value!!
+            // Settings > Watch: another calibre, then a rate and a lift set by hand.
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                vm.setCalibre("Omega 8500")
+                vm.setBph(18_000)
+                vm.setLift(50.0)
+            }
+            val s = vm.settings.value
+            assertEquals("Omega 8500", s.calibre)
+            assertEquals(18_000, s.bph)
+            assertEquals(50.0, s.liftDeg)
+            // Given time to be read again, were it to be: it reads on with its own.
+            Thread.sleep(2_000)
+            val after = vm.engine.snapshot.value!!
+            assertNull("its own calibre, none: ${after.calibre}", after.calibre)
+            assertEquals("its own rate", 21_600, after.cards.beatRate.set)
+            assertEquals("its own lift", before.cards.lift.deg, after.cards.lift.deg, 1e-9)
+            assertEquals("not read again", false, after.beingRead)
+            // The next Listen is Settings'.
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { vm.listen() }
+            await("listening to the demo watch", 30_000) {
+                vm.engine.phase.value == Phase.Listening && vm.engine.snapshot.value?.source?.kind == "demo"
+            }
+            val next = vm.engine.snapshot.value!!
+            assertEquals("Omega 8500", next.calibre)
+            assertEquals(18_000, next.cards.beatRate.set)
+            assertEquals(50.0, next.cards.lift.deg, 1e-9)
+        } finally {
+            vm.engine.close()
+            dir.deleteRecursively()
+            vm.update { AppSettings() }
+        }
+    }
 }

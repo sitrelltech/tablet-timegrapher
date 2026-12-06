@@ -3090,3 +3090,24 @@ the CSV's head with its three standard error columns and Dial Up's
 standard errors), and `PositionNamesTest` (device: core's four namings and
 examples; the Position card in Hour Up; a test started in Hour Up and
 renamed to Crown as it runs).
+
+### 114. A change in Settings leaves an opened take alone
+
+This amends 85 and 109. With a take opened from Takes on the bench, a
+calibre, beat rate or lift changed in Settings > Watch read that take
+again with the change (85), though 109 made the same change on the
+Calibre card the take's own. Settings are for the next Listen, as the
+desktop's watch set aside while a recording is open is. The owner was
+asked "Should changing the watch in Settings leave an opened take alone?"
+and answered "Yes" (relayed by the review session, 2026-12-06). So a
+change there now changes Settings alone: the opened take is not read
+again and reads on with its own, and the next Listen starts from Settings.
+A take of this app's own on the bench, heard here and stopped, is still
+read again with Settings' change, as 85 has it.
+
+Test: `OpenedTakeTest.aChangeInSettingsLeavesAnOpenedTakeAlone` (device).
+A take of 21,600 with no calibre is opened; Settings are changed to an
+Omega 8500, 18,000 and 50°. Two seconds on, the take still reads with no
+calibre, at 21,600 and its own lift, and is not being read again; the
+next Listen (the demo watch) is an Omega 8500 at 18,000 and 50°. With
+the rate going to the take as before, it fails at the take's rate.
