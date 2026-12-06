@@ -407,12 +407,7 @@ private fun ReadingsCards(
         else -> "Auto"
     }
     val average = core.averages.firstOrNull { it.s == vm.averageS }?.text ?: Native.durationText(vm.averageS)
-    val elapsed = buildString {
-        append(snapshot?.recordedText ?: "0:00")
-        if (settings.testLengthS > 0 && phase == Phase.Listening) {
-            append(" / ").append(Native.lengthText(settings.testLengthS.toDouble()))
-        }
-    }
+    val elapsed = vm.listenTime(snapshot, phase)
 
     // The six positions in the order the desktop's Position card has them.
     val positions = remember(core) {

@@ -28,6 +28,7 @@ import com.sitrelltech.tablettimegrapher.core.FullWindChoice
 import com.sitrelltech.tablettimegrapher.core.FullWinds
 import com.sitrelltech.tablettimegrapher.core.fullWindsIn
 import com.sitrelltech.tablettimegrapher.core.Input
+import com.sitrelltech.tablettimegrapher.core.Native
 import com.sitrelltech.tablettimegrapher.core.Phase
 import com.sitrelltech.tablettimegrapher.core.ScratchTakes
 import com.sitrelltech.tablettimegrapher.core.SessionConfig
@@ -627,6 +628,19 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun stop() = engine.stop()
+
+    /**
+     * The Listen card's time: how much of the take is heard, and, while it listens, the length it stops
+     * at, as it was started. Settings' Test Length was said, which a Positions Test or a take opened
+     * never stops at, and which a change mid-take does not move (DECISIONS 99).
+     */
+    fun listenTime(snapshot: Snapshot?, phase: Phase): String = buildString {
+        append(snapshot?.recordedText ?: "0:00")
+        val length = engine.takeLengthS
+        if (length > 0 && phase == Phase.Listening) {
+            append(" / ").append(Native.lengthText(length.toDouble()))
+        }
+    }
 
     val listening: Boolean
         get() = engine.phase.value == Phase.Listening || engine.phase.value == Phase.Starting

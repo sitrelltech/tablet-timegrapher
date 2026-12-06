@@ -2,13 +2,18 @@
 
 package com.sitrelltech.tablettimegrapher
 
+import android.app.Application
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.sitrelltech.tablettimegrapher.core.DemoWatch
 import com.sitrelltech.tablettimegrapher.core.Engine
 import com.sitrelltech.tablettimegrapher.core.Input
 import com.sitrelltech.tablettimegrapher.core.Phase
 import com.sitrelltech.tablettimegrapher.core.SessionConfig
+import com.sitrelltech.tablettimegrapher.settings.AppSettings
+import com.sitrelltech.tablettimegrapher.settings.InputKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -154,6 +159,36 @@ class EngineTest {
         engine.start(Input.Demo(DemoWatch(seconds = 5.0)), SessionConfig(averageS = 20.0), 0)
         await("listening", 10_000) { engine.phase.value == Phase.Listening }
         engine.close()
+    }
+
+    /**
+     * The Listen card's time says the length a take stops at only where it does stop at one. It added
+     * the Test Length in Settings whenever a take listened, so a Positions Test, which runs until its
+     * last position is read, showed a length it never stops at (DECISIONS 99).
+     */
+    @Test
+    fun theTimeSaysOnlyALengthTheTakeStopsAt() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        var made: BenchViewModel? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { made = BenchViewModel(app) }
+        val vm = made!!
+        vm.update { AppSettings(input = InputKind.Demo, testLengthS = 300) }
+        try {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { vm.listen(test = true) }
+            await("listening", 10_000) { vm.engine.phase.value == Phase.Listening && vm.engine.snapshot.value != null }
+            val time = vm.listenTime(vm.engine.snapshot.value, Phase.Listening)
+            assertFalse("a test runs to its last position, not to 5:00: $time", time.contains("/"))
+            vm.stop()
+            await("stopped", 30_000) { vm.engine.phase.value == Phase.Stopped }
+            // A take begun with the length runs to it, and says so.
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { vm.listen() }
+            await("listening", 10_000) { vm.engine.phase.value == Phase.Listening && vm.engine.snapshot.value != null }
+            val timed = vm.listenTime(vm.engine.snapshot.value, Phase.Listening)
+            assertTrue("the length it stops at: $timed", timed.endsWith(" / 5:00"))
+        } finally {
+            vm.engine.close()
+            vm.update { AppSettings() }
+        }
     }
 
     /** A take whose storage is nearly full is stopped, and kept as asked, while it can be finished. */

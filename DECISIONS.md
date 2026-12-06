@@ -2625,3 +2625,19 @@ when the calibre's rate is in use.
 Test: `RateMenuTest` (unit): with a calibre's rate of 21,600 the first item
 reads "The Calibre's, 21600 bph", where it read "Auto"; with none, "Auto",
 with what Auto found to hold.
+
+### 99. The Listen card says only a length the take stops at
+
+The outside review of 2026-12-06 (T08-06, confirmed) found that the Listen
+card added " / " and Settings' Test Length to its time whenever a take
+listened, while the engine stops only at the length it took when the take
+began: none for a Positions Test, which runs until its last position is
+read, and none for a take opened from Takes. So a six-position test ran on
+past "5:00 / 5:00", and a Test Length changed in Settings during a take
+changed the card but not the stop. The card now says the length the take
+was begun with, and only where there is one.
+
+Test: `EngineTest.theTimeSaysOnlyALengthTheTakeStopsAt` (device): with a
+Test Length of five minutes, a Positions Test on the demo watch read
+"0:00 / 5:00" before the change and now reads its time alone; a take begun
+with the length still says " / 5:00".

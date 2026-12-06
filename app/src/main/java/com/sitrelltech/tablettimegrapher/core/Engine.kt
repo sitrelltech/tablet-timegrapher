@@ -98,6 +98,9 @@ class Engine {
     @Volatile private var rowsAtUnlock = false
     @Volatile private var dirty = false
     @Volatile private var lengthS = 0
+
+    /** The length the take on the bench stops at, seconds, as it was started; 0 where it runs until Stop. */
+    val takeLengthS: Int get() = lengthS
     @Volatile private var wantProfiles = false
     @Volatile private var wantScope = false
     @Volatile private var profileDecibels = false
