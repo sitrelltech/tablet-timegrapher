@@ -1809,3 +1809,31 @@ left. The test now feeds 75 s, so three looks run after it. A microphone's
 readings keep up with the sound, so this is the test's timing, not the
 app's. It could not be made to fail on demand, before or after; it has
 passed six runs of its file in a row since.
+
+### 67. A USB microphone is known by its kind and name, not its card number
+
+The app keeps three things by microphone: the input picked in Settings,
+each input's clock correction, and the steady tones each was found to carry
+(37). It knew a microphone by Android's type, product name and address. The
+review of 2026-12-05 (B13, T5) found that a USB device's address is only
+the card and device number Android gave it this time. The same microphone
+plugged in again, or beside another USB sound device, can get another
+number, and then it lost its correction and its tones, and was listed
+twice. Two microphones of one model in the one port shared one key all the
+same.
+
+A USB microphone is now known by its type and product name alone. A
+built-in microphone keeps its address, which names its place on the
+tablet, and a Bluetooth one its own address. Two USB microphones of one
+model are one to the app: Android gives a USB device's serial number only
+once the app has asked for the device itself, a prompt for the owner, and
+Settings now says they share what is remembered. Keys an earlier version
+saved are read as this one writes them: the input picked and the clock
+corrections as the settings load, and the tones under the new key and any
+kept under the old one, written under the new key alone when the
+microphone next finds a tone.
+
+Tests: `InputsKeyTest` (unit) holds the keys and the settings' migration;
+`tones::tests::tones_kept_under_a_card_number_are_the_microphones` finds a
+microphone's tones kept under its old key, where the old code found none,
+and writes them under the new key alone.

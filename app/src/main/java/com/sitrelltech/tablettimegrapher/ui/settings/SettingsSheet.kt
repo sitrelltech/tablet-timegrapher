@@ -408,7 +408,8 @@ private fun MicrophoneSection(vm: BenchViewModel, settings: AppSettings) {
                     "Find Steady Tones",
                     "Listens to a take's first seconds for a steady whine in the sound, such as a USB " +
                         "connection's, and notches it out too. What a microphone is found to carry is notched " +
-                        "out of its later takes from their start. Used from the next Listen.",
+                        "out of its later takes from their start; two USB microphones of one model share " +
+                        "what is remembered, as the tablet cannot tell them apart. Used from the next Listen.",
                 ) {
                     Switch(settings.findTones, { v -> vm.update { it.copy(findTones = v) } })
                 }

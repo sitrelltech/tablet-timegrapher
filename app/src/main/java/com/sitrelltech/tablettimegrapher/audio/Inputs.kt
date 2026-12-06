@@ -30,7 +30,7 @@ enum class SourceChoice(val label: String, val caption: String) {
 
 /** A microphone the tablet offers: built in, or plugged in. */
 data class InputDevice(
-    /** Stays the same across restarts and re-plugging, unlike Android's own id. */
+    /** Stays the same across restarts and re-plugging, unlike Android's own id ([Inputs.keyOf]). */
     val key: String,
     val name: String,
     val kind: String,
@@ -49,6 +49,32 @@ object Inputs {
 
     /** The key a microphone's steady tones are remembered under where Android does not say which it is. */
     const val UNNAMED_KEY = "unnamed"
+
+    private fun isUsb(type: Int) =
+        type == AudioDeviceInfo.TYPE_USB_DEVICE || type == AudioDeviceInfo.TYPE_USB_ACCESSORY ||
+            type == AudioDeviceInfo.TYPE_USB_HEADSET
+
+    /**
+     * The key a microphone is known by, its clock correction and its steady tones kept under: its
+     * kind and its name, and for any but a USB one its address (a built-in microphone's place on
+     * the tablet, a Bluetooth one's own address). A USB microphone's address is only the card
+     * number Android gave it this time, so it is left out: plugged in again it keeps its key. Two
+     * USB microphones of one model are one to the app, as Android gives no serial number to tell
+     * them by without asking for the device (DECISIONS 67).
+     */
+    fun keyOf(type: Int, product: String, address: String?): String {
+        // A colon in a name would read as the end of it.
+        val name = product.replace(':', ' ')
+        return if (isUsb(type)) "$type:$name" else "$type:$name:${address.orEmpty()}"
+    }
+
+    /** A key as an earlier version wrote it, as this one writes it: a USB microphone's card number left out. */
+    fun current(key: String): String {
+        val type = key.substringBefore(':').toIntOrNull() ?: return key
+        if (!isUsb(type)) return key
+        val parts = key.split(':')
+        return if (parts.size > 2) "${parts[0]}:${parts[1]}" else key
+    }
 
     private fun kindOf(type: Int): String? = when (type) {
         AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Built In"
@@ -80,7 +106,7 @@ object Inputs {
             else -> kind
         }
         return InputDevice(
-            key = "${d.type}:$product:${d.address.orEmpty()}",
+            key = keyOf(d.type, product, d.address),
             name = name,
             kind = kind,
             usb = kind.startsWith("USB"),

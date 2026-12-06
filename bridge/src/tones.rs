@@ -540,6 +540,28 @@ fn kept_in(doc: &Value, key: &str, today: i64) -> Vec<Kept> {
     tones
 }
 
+/// The tones `doc` remembers for the input `key`, with those kept under a
+/// key an earlier version gave it, `key` and more after a colon (a USB
+/// microphone's card number, DECISIONS 67): each tone once, as it was last
+/// seen, the one that held the most first.
+fn kept_for(doc: &Value, key: &str, today: i64) -> Vec<Kept> {
+    let mut tones = kept_in(doc, key, today);
+    let older = format!("{key}:");
+    let keys = doc["inputs"].as_object().into_iter().flat_map(|o| o.keys());
+    for k in keys.filter(|k| k.starts_with(&older)) {
+        for t in kept_in(doc, k, today) {
+            match tones.iter_mut().find(|m| same(m.hz, t.hz)) {
+                Some(m) if t.seen_day > m.seen_day => *m = t,
+                Some(_) => {}
+                None => tones.push(t),
+            }
+        }
+    }
+    tones.sort_by(|a, b| b.share.total_cmp(&a.share));
+    tones.truncate(KEPT_MOST);
+    tones
+}
+
 /// What one input was found to carry in the takes heard from it, kept in
 /// a file from take to take.
 #[derive(Debug)]
@@ -558,7 +580,7 @@ impl Memory {
             path: path.to_path_buf(),
             key: key.to_string(),
             name: name.to_string(),
-            tones: kept_in(&read_file(path), key, today),
+            tones: kept_for(&read_file(path), key, today),
         }
     }
 
@@ -576,7 +598,7 @@ impl Memory {
             return Ok(());
         }
         let mut doc = read_file(&self.path);
-        let mut tones = kept_in(&doc, &self.key, today);
+        let mut tones = kept_for(&doc, &self.key, today);
         for s in seen {
             let now = Kept {
                 hz: s.hz,
@@ -590,7 +612,12 @@ impl Memory {
         }
         tones.sort_by(|a, b| b.share.total_cmp(&a.share));
         tones.truncate(KEPT_MOST);
-        // The other inputs' tones stay as the file has them.
+        // The other inputs' tones stay as the file has them; this one's are
+        // kept under its key alone from now on.
+        let older = format!("{}:", self.key);
+        if let Some(inputs) = doc["inputs"].as_object_mut() {
+            inputs.retain(|k, _| !k.starts_with(&older));
+        }
         doc["inputs"][self.key.as_str()] = json!({ "name": self.name, "tones": tones });
         self.tones = tones;
         let text = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
@@ -954,6 +981,39 @@ mod tests {
         // A file that is not this one remembers nothing, and is not a failure.
         std::fs::write(&path, "not json").unwrap();
         assert!(Memory::open(&path, "usb", "USB Microphone", 120).tones().is_empty());
+    }
+
+    /// A USB microphone's tones kept under the key an earlier version gave
+    /// it, with its card number, are its tones under the key it has now,
+    /// and are written under that key alone from then on (DECISIONS 67).
+    #[test]
+    fn tones_kept_under_a_card_number_are_the_microphones() {
+        let path = scratch("card");
+        let old = json!({
+            "schema": SCHEMA,
+            "inputs": {
+                "11:USB Audio Device:card=1;device=0": {
+                    "name": "USB Audio Device (USB)",
+                    "tones": [{ "hz": 9000.0, "share": 0.5, "seen_day": 100 }],
+                },
+                "15:Built-In:bottom": {
+                    "name": "Built-In Microphone (bottom)",
+                    "tones": [{ "hz": 2000.0, "share": 0.2, "seen_day": 100 }],
+                },
+            },
+        });
+        std::fs::write(&path, old.to_string()).unwrap();
+        let seen = |hz: f64, share: f64| Seen { hz, share, at_s: 20.0 };
+        let mut usb = Memory::open(&path, "11:USB Audio Device", "USB Audio Device (USB)", 101);
+        assert_eq!(usb.tones().iter().map(|t| t.hz).collect::<Vec<_>>(), vec![9000.0]);
+        // Not another input's whose key begins the same.
+        assert!(Memory::open(&path, "11:USB Audio", "USB Audio (USB)", 101).tones().is_empty());
+        usb.remember(&[seen(13_500.0, 0.1)], 101).unwrap();
+        let doc = read_file(&path);
+        let keys: Vec<&String> = doc["inputs"].as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["11:USB Audio Device", "15:Built-In:bottom"]);
+        let now = Memory::open(&path, "11:USB Audio Device", "USB Audio Device (USB)", 101);
+        assert_eq!(now.tones().iter().map(|t| t.hz).collect::<Vec<_>>(), vec![9000.0, 13_500.0]);
     }
 
     /// Tones forgotten while a take runs stay forgotten when it writes what

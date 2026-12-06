@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import com.sitrelltech.tablettimegrapher.audio.Inputs
 import com.sitrelltech.tablettimegrapher.audio.SourceChoice
 import com.sitrelltech.tablettimegrapher.core.DemoWatch
 
@@ -173,6 +174,15 @@ data class AppSettings(
 fun typedNotches(typed: String): List<Double> =
     typed.split(',', ' ').mapNotNull { it.trim().toDoubleOrNull() }.filter { it.isFinite() && it > 0 }
 
+/**
+ * The settings with each microphone's key as this version writes it: a USB microphone's was its card
+ * number too, which a re-plug can change ([Inputs.current], DECISIONS 67).
+ */
+fun AppSettings.withCurrentKeys(): AppSettings = copy(
+    deviceKey = Inputs.current(deviceKey),
+    clockPpm = clockPpm.mapKeys { Inputs.current(it.key) },
+)
+
 /** The settings, kept in the app's private preferences as one document. */
 class SettingsStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -188,7 +198,7 @@ class SettingsStore(context: Context) {
     private fun load(): AppSettings {
         val text = prefs.getString(KEY, null) ?: return AppSettings()
         return try {
-            json.decodeFromString(AppSettings.serializer(), text)
+            json.decodeFromString(AppSettings.serializer(), text).withCurrentKeys()
         } catch (_: SerializationException) {
             // Settings from a version that kept them differently: start afresh.
             AppSettings()
