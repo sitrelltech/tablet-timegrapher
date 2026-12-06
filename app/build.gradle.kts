@@ -119,11 +119,13 @@ val cargoNdk by tasks.registering(Exec::class) {
     val bridge = rootProject.layout.projectDirectory.dir("bridge")
     val out = layout.projectDirectory.dir("src/main/jniLibs")
     workingDir = bridge.asFile
+    // The shared library alone (`rustc --crate-type cdylib`): built with the tests' library
+    // beside it, as `build` does, link-time optimisation never reached it (DECISIONS 56).
     commandLine(
         cargo, "ndk", "-P", "26",
         "-t", "arm64-v8a", "-t", "x86_64",
         "-o", out.asFile.absolutePath,
-        "build", "--release",
+        "rustc", "--release", "--lib", "--crate-type", "cdylib",
     )
     inputs.dir(bridge.dir("src"))
     inputs.files(bridge.file("Cargo.toml"), bridge.file("Cargo.lock"), bridge.file("build.rs"))

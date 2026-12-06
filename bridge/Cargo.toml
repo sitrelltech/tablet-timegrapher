@@ -30,9 +30,9 @@ libc = "0.2"
 
 [profile.release]
 opt-level = 3
-# Asked for, but it does not reach the library the app ships: thin LTO is
-# not applied to a crate built as a cdylib and an rlib at once (the review
-# of 2026-12-05 found no `-C lto` in the verbose build).
+# Thin LTO is not applied to a crate built as a cdylib and an rlib at once,
+# so the app's build builds the shared library alone
+# (`cargo rustc --crate-type cdylib`, app/build.gradle.kts): DECISIONS 56.
 lto = "thin"
 # Symbol names stay for a native crash's backtrace; line tables go.
 strip = "debuginfo"

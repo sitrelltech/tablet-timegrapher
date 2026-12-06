@@ -1533,3 +1533,16 @@ in a clean take that the finder's rule of size takes. Tests:
   synthetic watch at 0.03 under a 4 kHz tone at 0.3. Core hears no watch
   without the finder. With it, the first look notches 4 kHz, the take reads
   +4.0 s/d and the tone is remembered. The 3 dB rule notched nothing there.
+
+### 56. The shipped library is built alone, so link-time optimisation reaches it
+
+`Cargo.toml` asks for thin link-time optimisation in the release profile,
+but the review of 2026-12-05 found it never reached the library the app
+ships: the bridge is built as a shared library and as the tests' library at
+once (`crate-type = ["cdylib", "rlib"]`), and Cargo does not apply LTO to
+such a crate. The app's build now builds the shared library alone, with
+`cargo ndk … rustc --release --lib --crate-type cdylib`; the tests still
+build the library as declared. Its verbose build now passes `-C lto=thin`,
+where it passed nothing, and the arm64 library is 10.6 MB where it was
+11.2 MB. The review measured full LTO at 1 to 2% of the analysis, so this is
+a small gain, unmeasured on the tablet.
