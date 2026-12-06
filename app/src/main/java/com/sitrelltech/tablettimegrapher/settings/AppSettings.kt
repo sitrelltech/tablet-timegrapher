@@ -197,6 +197,12 @@ class SettingsStore(context: Context) {
         }
     }
 
+    /**
+     * Change the settings and keep them. One change at a time: two from two threads (a file picked
+     * while a setting is typed) each read the settings before the other wrote, and one was lost
+     * (DECISIONS 63).
+     */
+    @Synchronized
     fun update(change: (AppSettings) -> AppSettings) {
         val next = change(state.value)
         if (next == state.value) return

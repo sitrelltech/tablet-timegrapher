@@ -53,6 +53,9 @@ class Engine {
     )
     private val gate = Mutex()
 
+    /** Where changes to the open take run: one at a time, in the order they were made ([change]). */
+    private val changes = Dispatchers.Default.limitedParallelism(1)
+
     private val _snapshot = MutableStateFlow<Snapshot?>(null)
     private val _meter = MutableStateFlow(Meter())
     private val _phase = MutableStateFlow(Phase.Idle)
@@ -451,10 +454,14 @@ class Engine {
         session = null
     }
 
-    /** Apply a change to the open take, then draw it. */
+    /**
+     * Apply a change to the open take, then draw it. Changes go one at a time, in the order they were
+     * made: each was a coroutine of its own on the shared pool, and two close together reached the
+     * take either way round (DECISIONS 63).
+     */
     private fun change(block: (Session) -> Unit) {
         val s = session ?: return
-        work.launch {
+        work.launch(changes) {
             try {
                 block(s)
             } catch (e: IllegalStateException) {

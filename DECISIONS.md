@@ -1698,3 +1698,33 @@ which are new, so there was no earlier code for them to fail on;
 `BridgeTest.theCalibreTableCrosses` (device) now asks for the rows the
 picker asks for and finds every common calibre among them, where 80 were
 fewer than the 86 it counts.
+
+### 63. Changes reach the take, and the settings, in the order they were made
+
+The review of 2026-12-05 (B13) found three ways a change could be lost or
+applied out of order:
+- Each change to a take (Average Over, Settle, the clock correction, a
+  position, a calibre, a test's step) was a coroutine of its own on the
+  shared pool. Two close together reached the session's lock in whatever
+  order the pool and the lock gave, so the take could keep the one before
+  the last while the settings and the Listen card named the last. Changes
+  now run one at a time, in the order they were made
+  (`Dispatchers.Default.limitedParallelism(1)`).
+- The settings store's `update` read the settings, changed them and wrote
+  them back with nothing to stop two threads doing so at once (a file
+  picked, which updates from a background thread, while a setting is
+  typed): one change was lost. It now takes one at a time.
+- A clock correction set to what it already was ("12", then "12.") read
+  the take's trend again for nothing. It is now left alone, as Average
+  Over is.
+
+Tests:
+- `EngineTest.changesReachTheTakeInTheOrderTheyWereMade` (device): a demo
+  watch heard while Average Over is set 400 times back and forth, five
+  times over, ending on 30 s each time. Before the change, round 1 ended
+  on 10 s.
+- `SettingsStoreTest.changesFromTwoThreadsAreAllKept` (device): two threads
+  each make 2,000 changes to a setting of their own. Without the lock 111
+  of one thread's were lost.
+- `trend::the_same_clock_correction_again_reads_nothing_again`: the same
+  correction twice leaves the trend as read; before, it was behind again.

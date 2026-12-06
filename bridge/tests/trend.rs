@@ -54,6 +54,25 @@ fn listening(average_s: f64) -> (Session, Vec<f32>) {
     (Session::new(&cfg, false).expect("a session starts"), round)
 }
 
+/// A clock correction typed again as it stands ("12", then "12.") reads
+/// nothing again: the trend stays as read. It was read again each time
+/// (DECISIONS 63); a new correction still is.
+#[test]
+fn the_same_clock_correction_again_reads_nothing_again() {
+    let (mut s, round) = listening(2.0);
+    let mut at = 0;
+    feed(&mut s, &round, &mut at, 60.0);
+    s.set_clock_ppm(Some(12.0));
+    assert!(s.trend_behind(), "a new correction reads the trend again");
+    s.read_trend_now();
+    assert!(!s.trend_behind());
+    s.set_clock_ppm(Some(12.0));
+    assert!(!s.trend_behind(), "the same correction again reads nothing again");
+    assert!(s.trend_job().is_none());
+    s.set_clock_ppm(Some(-3.0));
+    assert!(s.trend_behind());
+}
+
 /// A change of Average Over reads the cards again at once and leaves the
 /// trend as it is, behind; the trend is read again from a copy while the
 /// take goes on, and put in place with the readings heard since after it.

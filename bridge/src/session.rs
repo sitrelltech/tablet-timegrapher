@@ -1496,7 +1496,13 @@ impl Session {
     }
 
     pub fn set_clock_ppm(&mut self, ppm: Option<f64>) {
-        self.clock_ppm = ppm.filter(|p| tg::input_domain::card_ppm(*p).is_ok());
+        let ppm = ppm.filter(|p| tg::input_domain::card_ppm(*p).is_ok());
+        // Typing "12" then "12." gives the same twice: the take is not read
+        // again for nothing (DECISIONS 63).
+        if ppm == self.clock_ppm {
+            return;
+        }
+        self.clock_ppm = ppm;
         self.follow_clock(self.live.duration_s());
         self.trend_stale();
         self.read_again();
