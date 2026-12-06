@@ -106,8 +106,14 @@ fun ReadingsCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Txt(title, Type.caption(), maxLines = 1, softWrap = false)
-                Spacer(Modifier.weight(1f))
-                trailing()
+                // What sits at the right has the room left once the "?" has its own: measured before
+                // it, a long chip took it all, and on the Fire the "?" shrank to nothing (DECISIONS 86).
+                Row(
+                    Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = trailing,
+                )
                 if (help.isNotEmpty()) CardHelp(title, help)
             }
             Box(Modifier.fillMaxWidth().height(FigureRow), contentAlignment = Alignment.CenterStart) { figure() }
@@ -524,8 +530,11 @@ fun ListenCard(
         title = "Listen",
         modifier = modifier,
         help = Help.listen,
+        // What the take is doing, beside the card's name. Under the time it had 66 dp on the Fire, and
+        // an opened take's "Opening, of 2:26:16" was cut short (DECISIONS 86).
+        trailing = { FittedText(state, Type.small(), minSize = 9f) },
         figure = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 val source = remember { MutableInteractionSource() }
                 val pressed by source.collectIsPressedAsState()
                 // Listen is the bench's one default command: it is the blue button.
@@ -577,12 +586,10 @@ fun ListenCard(
                     }
                 }
                 Spacer(Modifier.width(10.dp))
-                Column {
-                    // The time and its state share the figure row: at a larger text size the time gives way.
-                    val large = LocalTextScale.current > 1.2f
-                    Txt(elapsed, Type.figure(if (large) 17f else 22f), maxLines = 1, softWrap = false)
-                    Txt(state, Type.small(), maxLines = 1, softWrap = false)
-                }
+                // The time, as large as the room beside the buttons allows: a take of an hour or more
+                // was cut to "1:02…" on the Fire (DECISIONS 86). At a larger text size it starts smaller.
+                val large = LocalTextScale.current > 1.2f
+                FittedText(elapsed, Type.figure(if (large) 17f else 22f), Modifier.weight(1f))
             }
         },
         controls = {

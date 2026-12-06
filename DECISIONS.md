@@ -2347,3 +2347,27 @@ as an Omega 2500; it now keeps no calibre and its own rate.
 take "Omega 2500"; it now says "No Calibre". `BridgeTest`'s check that a
 take is kept as FLAC now allows keeping first, as `OpenWhileKeepingTest`
 does (82): the new test, which opens a take, can run before it.
+
+### 86. The Listen card's time and a reading's "?" fit on the Fire
+
+The outside review of 2026-12-06 (T08-08 and T08-09) found two cards that
+did not fit at the Fire's 1280 dp, in either row of six (the plain bench
+and All Panes):
+- The Listen card is 204 dp, and beside its Listen and Save buttons its
+  time and state had 66 dp. A take of an hour or more is timed h:mm:ss,
+  which at 22 sp needs about 80 dp, so its running time was cut to
+  "1:02…", and an opened take's "Opening, of 2:26:16" was cut too. The
+  state now sits at the right of the card's title row, where a reading's
+  card has its chip, and shrinks to fit there; the time has the room beside
+  the buttons to itself and shrinks to fit it.
+- In a card's title row, the chip saying what limits the reading was
+  measured before the "?" and could take all the room: inside a reading's
+  146 dp, "Beat Error from the Drop" or "Not a Standard Rate" left the "?"
+  no width, so it could not be pressed while the chip showed. The chip now
+  has the room left once the "?" has its own, and ends in an ellipsis where
+  it needs more; pressing it gives every sentence, as before.
+
+Test: `CardsFitTest` (device): the Listen card at 204 dp with "1:02:03" and
+"Opening, of 2:26:16", where the time was cut, and a reading's card at
+146 dp with "Beat Error from the Drop", where the "?" was 0 px wide. Both
+now fit.
