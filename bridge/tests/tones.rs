@@ -484,6 +484,45 @@ fn a_look_starts_again_on_the_microphone_moved_to() {
     assert!((num(&moved["at_s"]) - 1.0).abs() < 0.05, "said where it was made: {moved}");
 }
 
+/// A take moved to another microphone remembers no tones after the move,
+/// for either: the sound from then on is not of the input the take was
+/// begun on, and the take does not know the key of the one it moved to
+/// (DECISIONS 69). Moved after its first look, and inside it.
+#[test]
+fn a_take_moved_to_another_microphone_remembers_no_tones() {
+    for (at_s, when) in [(6.0, "after"), (1.0, "during")] {
+        let file = scratch(&format!("moved-{when}")).join("tones.json");
+        // Tones all through: a take that stayed on its microphone remembers both.
+        let sound = watch_with(45.0, &two_tones());
+        let cfg = Config {
+            find_tones: true,
+            tones_file: Some(file.to_string_lossy().into_owned()),
+            input_key: "usb".to_string(),
+            device: "usb microphone".to_string(),
+            ..Default::default()
+        };
+        let mut s = Session::new(&config(cfg), true).expect("a session starts");
+        let start = SystemTime::now();
+        let cut = (at_s * f64::from(RATE)) as usize;
+        feed(&mut s, &sound[..cut], start);
+        s.reroute("Built-in Microphone", false, true);
+        let block = (RATE / 10) as usize;
+        let mut fed = cut;
+        for b in sound[cut..].chunks(block) {
+            fed += b.len();
+            s.feed(Event::Audio(Block {
+                samples: b.to_vec(),
+                at: start + Duration::from_secs_f64(fed as f64 / f64::from(RATE)),
+            }));
+        }
+        let _ = s.stop();
+        let known = tgbridge::tones::known_doc(&file, tgbridge::tones::today());
+        let _ = std::fs::remove_dir_all(file.parent().expect("its folder"));
+        println!("moved {when} the first look: {known}");
+        assert!(known["inputs"].as_array().is_none_or(Vec::is_empty), "nothing remembered: {known}");
+    }
+}
+
 /// Where `scripts/tones-crosscheck.sh` puts recordings on an Android
 /// device; `TGBRIDGE_TONES_DIR` names another folder.
 const ON_DEVICE: &str = "/data/local/tmp/tgbridge-tones";

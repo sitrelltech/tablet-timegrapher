@@ -2702,3 +2702,27 @@ signed figure. No code changed.
 Test: `synthetic::the_strips_rows_follow_the_unlock_where_it_differs_from_the_drop`.
 With the shift taken out, and again with it turned round, it fails, where
 the older test passed both times.
+
+### 103. Tests for rules and bridge calls that had none
+
+The outside review of 2026-12-06 (T10-11) listed stated rules and calls
+across the bridge with no test of their own. Added, in its order of worth,
+with no change to the code:
+- `tones::a_take_moved_to_another_microphone_remembers_no_tones`: a take
+  moved to another microphone remembers no steady tones for either, moved
+  after its first look or inside it (69). With the move's letting go of
+  the input's memory taken out, the test fails: both tones were remembered
+  for the microphone the take began on.
+- `DecodingTest.theProfileTheScopeAReadingOverAndTheFullWindTestsAreRead`
+  (device): the Tick Tock Profile (linear and in decibels), the Scope, a
+  reading over a span and the list of full-wind tests, each read through
+  the boundary as the app reads it, so a field named one way in the bridge
+  and another in the app shows here, not only on the tablet.
+- `DecodingTest.aMicrophonesSixteenBitSoundIsReadAsItsFloatsAre` (device):
+  15 s of the demo watch pushed as 16-bit sound, as some inputs give it,
+  reads 5 s/d and 270°, as the float push does.
+- `EngineTest.aTimedTakeStopsAtItsLength` (device): a take begun with a
+  length of 3 s stops by itself there.
+The review's other gaps were already covered, or said: the clock rule at a
+move to another microphone has tests (69 and 74), a take killed part way is
+mended in `left_behind`, and 70 says its status line's wiring has no test.

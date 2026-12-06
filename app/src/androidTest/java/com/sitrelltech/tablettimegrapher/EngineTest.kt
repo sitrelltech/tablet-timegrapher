@@ -191,6 +191,18 @@ class EngineTest {
         }
     }
 
+    /** A take begun with a length stops by itself at it (DECISIONS 103). */
+    @Test
+    fun aTimedTakeStopsAtItsLength() {
+        val engine = Engine()
+        engine.start(Input.Demo(DemoWatch(bph = 21_600, seconds = 60.0, speed = 1.0)), SessionConfig(averageS = 20.0), 3)
+        await("listening", 10_000) { engine.phase.value == Phase.Listening }
+        await("stopped at its length", 15_000) { engine.phase.value == Phase.Stopped }
+        val heard = engine.meter.value.seconds
+        assertTrue("three seconds heard: $heard", heard >= 3.0 && heard < 5.0)
+        engine.close()
+    }
+
     /** A take whose storage is nearly full is stopped, and kept as asked, while it can be finished. */
     @Test
     fun aTakeIsStoppedWhenTheTabletIsNearlyFull() {
