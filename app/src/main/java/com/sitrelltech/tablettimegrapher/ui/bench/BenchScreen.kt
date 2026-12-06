@@ -330,7 +330,12 @@ internal fun listenWords(phase: Phase, snapshot: Snapshot?, openingOf: String? =
     Phase.Starting -> "Starting"
     Phase.Listening -> if (openingOf.isNullOrEmpty()) "Listening" else "Opening, of $openingOf"
     Phase.Stopping -> "Stopping"
-    Phase.Stopped -> if (snapshot == null) "Not Started" else "Stopped"
+    Phase.Stopped -> when {
+        snapshot == null -> "Not Started"
+        // An opened take read whole again at a beat rate picked (DECISIONS 106).
+        snapshot.beingRead -> "Reading Again"
+        else -> "Stopped"
+    }
 }
 
 /**

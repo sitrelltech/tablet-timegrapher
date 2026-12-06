@@ -286,6 +286,8 @@ data class Snapshot(
     val error: String? = null,
     @SerialName("recorded_s") val recordedS: Double = 0.0,
     @SerialName("recorded_text") val recordedText: String = "",
+    /** A take opened from Takes being read whole, or read whole again at a beat rate picked (DECISIONS 106). */
+    @SerialName("being_read") val beingRead: Boolean = false,
     @SerialName("sample_rate") val sampleRate: Int = 0,
     @SerialName("average_s") val averageS: Double = 10.0,
     @SerialName("settle_s") val settleS: Double = 0.0,

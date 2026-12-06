@@ -1458,6 +1458,89 @@ fn a_lift_picked_while_a_take_is_read_whole_holds() {
     assert!(amplitude < 260.0, "read at 44°, the amplitude falls: {amplitude}");
 }
 
+/// A take heard with a wrong beat rate set by hand, 28,800 for a watch at
+/// 21,600, kept, and kept as it was heard.
+fn heard_at_a_wrong_rate(dir: &std::path::Path) -> std::path::PathBuf {
+    let audio = watch(40.0, 21_600, 270.0, 5.0, 0.4);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        bph: Some(28_800),
+        save_dir: Some(dir.to_string_lossy().into_owned()),
+        software: "tgbridge test".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    feed(&mut s, &audio.samples, audio.sample_rate);
+    let rec = s.stop().expect("the take's recorder");
+    rec.finish_as_flac(s.result_doc()).expect("the take is finished")
+}
+
+/// A beat rate picked on a take opened from Takes reads it whole again at
+/// that rate, as the desktop app reads a take on show again: a take heard
+/// at a wrong rate set by hand, put right once it is open, reads right.
+/// Asked of its engine, core began its beats again on sound that would
+/// never come, and the take showed "No Beats Heard" (DECISIONS 106).
+#[test]
+fn a_rate_picked_on_an_opened_take_reads_it_again_at_that_rate() {
+    let dir = common::Scratch::new("rate-again");
+    let take = heard_at_a_wrong_rate(&dir);
+    let again = Shared::take(&Config::default(), &take).expect("the take opens");
+    let started = std::time::Instant::now();
+    while !lock(&again.session).ended() {
+        assert!(started.elapsed().as_secs() < 120, "the take never ended");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    again.stop();
+    again.change(|s| s.set_bph(Some(21_600)));
+    // Read again: the reading at the rate picked, its beats on the strip.
+    let started = std::time::Instant::now();
+    let rate = loop {
+        let snap = lock(&again.session).snapshot(30.0);
+        let beats = snap["strip"]["beats"].as_array().map_or(0, Vec::len);
+        if let Some(rate) = snap["reading"]["rate_s_per_day"].as_f64().filter(|_| beats > 0 && snap["reading"]["bph"] == 21_600) {
+            break rate;
+        }
+        assert!(started.elapsed().as_secs() < 30, "never read again at 21,600: {}", snap["cards"]["rate"]);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    println!("put right to 21,600 bph once open: {rate:+.3} s/d");
+    assert!((rate - 5.0).abs() < 0.3, "{rate}");
+}
+
+/// A beat rate picked while a take is read whole: the take is read again
+/// at it once the read under way is made, its readings never left at the
+/// rate it was read at, said to be the one picked (DECISIONS 106).
+#[test]
+fn a_rate_picked_while_a_take_is_read_whole_reads_it_again() {
+    let dir = common::Scratch::new("rate-reading");
+    let take = heard_at_a_wrong_rate(&dir);
+    let kept = catalog::read_take(&take).expect("the take reads");
+    let mut opened = Session::new(&Config { sample_rate: 48_000, bph: Some(28_800), ..Default::default() }, false)
+        .expect("a session");
+    let read = |s: &mut Session| {
+        s.begin_reading();
+        let settings = s.whole_settings();
+        let read = tg::take::open_files(&kept.sound, None, &settings, |_| Ok(None), |_| Ok(None), |_, _| {})
+            .expect("read whole");
+        (read, settings)
+    };
+    let (first, settings) = read(&mut opened);
+    // Picked as it is read.
+    opened.set_bph(Some(21_600));
+    opened.read_whole(first, &kept, &settings.stream, None);
+    opened.opened();
+    assert!(opened.take_read_again(), "read again at the rate picked");
+    let (second, settings) = read(&mut opened);
+    opened.read_whole(second, &kept, &settings.stream, None);
+    opened.opened();
+    assert!(!opened.take_read_again());
+    let snap = opened.snapshot(30.0);
+    assert_eq!(snap["reading"]["bph"], 21_600, "read at the rate picked");
+    let rate = num(&snap["reading"]["rate_s_per_day"]);
+    println!("picked 21,600 bph as it was read: {rate:+.3} s/d");
+    assert!((rate - 5.0).abs() < 0.3, "{rate}");
+}
+
 /// A take of more than an hour whose last hour was kept as FLAC after its
 /// `session.json` was written, which still names that hour's WAV, now gone:
 /// read whole, the FLAC is read in its place, and the take opens with both

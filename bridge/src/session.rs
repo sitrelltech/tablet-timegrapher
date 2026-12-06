@@ -675,6 +675,12 @@ pub struct Session {
     /// they begin at: what the Scope draws, as the engine, made from the
     /// beats read, keeps no sound of its own.
     tail: Option<(f64, Vec<f32>)>,
+    /// A take opened from Takes, read whole: a beat rate or escapement
+    /// picked for it reads it whole again ([`Self::take_read_again`]).
+    whole: bool,
+    /// A beat rate or escapement was picked for the take read whole that
+    /// its read was not made at: it is to be read whole again.
+    read_again_whole: bool,
 }
 
 /// The take's own table of positions, to be built off the session's lock
@@ -969,6 +975,8 @@ impl Session {
             came_up: Vec::new(),
             reading: None,
             tail: None,
+            whole: false,
+            read_again_whole: false,
         };
         // Whether it plugs in is not known until Android has routed to it.
         session.set_input(&cfg.input_key, &cfg.device, false);
@@ -1286,7 +1294,7 @@ impl Session {
     pub fn whole_settings(&self) -> tg::take::EntrySettings {
         tg::take::EntrySettings {
             stream: tg::stream::StreamConfig {
-                analysis: self.live.config().analysis.clone(),
+                analysis: self.resolved.live.analysis.clone(),
                 ..Default::default()
             },
             card_clock: true,
@@ -1294,9 +1302,24 @@ impl Session {
         }
     }
 
-    /// A take opened from Takes is about to be read whole.
+    /// A take opened from Takes is about to be read whole, or read whole
+    /// again.
     pub fn begin_reading(&mut self) {
+        self.whole = true;
+        self.read_again_whole = false;
         self.reading = Some(0.0);
+        self.passes += 1;
+    }
+
+    /// Whether the take read whole is to be read whole again, at a beat rate
+    /// or escapement picked since its read was made; taken once.
+    pub fn take_read_again(&mut self) -> bool {
+        std::mem::take(&mut self.read_again_whole)
+    }
+
+    /// Whether a take is being read whole.
+    pub fn reading_whole(&self) -> bool {
+        self.reading.is_some()
     }
 
     /// How far the take being read whole has got, seconds of its sound.
@@ -1386,25 +1409,30 @@ impl Session {
             })
             .collect();
         let changes: Vec<f64> = moves.iter().map(|m| m.0).collect();
-        let mut live = LiveAnalyzer::from_log(log, self.live.config().clone());
+        // The engine at the settings its read was made at.
+        let mut cfg = self.resolved.live.clone();
+        cfg.analysis = read_with.analysis.clone();
+        let mut live = LiveAnalyzer::from_log(log, cfg);
         live.set_breaks(tg::take::reading_cuts(&breaks, &changes, &settles));
-        // A beat rate, lift or calibre changed while the take was read: the
-        // engine brought to it, each by the engine's own setter, as the
-        // desktop app brings an opened take's engine (its `retune`).
+        // A lift changed while the take was read: the engine brought to it by
+        // its own setter, as the desktop app brings an opened take's engine
+        // (its `retune`). A beat rate or escapement changed meanwhile reads
+        // the take whole again, as one picked once it is open does.
         let (was, now) = (&read_with.analysis, &self.resolved.live.analysis);
-        if now.bph != was.bph {
-            live.set_bph(now.bph);
-        }
         if self.resolved.lift_deg() != was.amplitude.lift_deg {
             live.set_lift(self.resolved.lift_deg());
         }
         if now.lift_known != was.lift_known {
             live.set_known(now.lift_known, false);
         }
-        if now.amplitude.escapement != was.amplitude.escapement {
-            live.set_escapement(now.amplitude.escapement);
-        }
+        self.read_again_whole = now.bph != was.bph || now.amplitude.escapement != was.amplitude.escapement;
         self.live = live;
+        // Read whole again: what the read before made of it goes.
+        self.anchor = None;
+        self.strip_generation += 1;
+        self.last = None;
+        self.notices.clear();
+        self.state = State::Listening;
         let end = self.live.duration_s();
         self.follow_clock(end);
 
@@ -1902,7 +1930,16 @@ impl Session {
         let a = &now.live.analysis;
         let rate_changed = a.bph != was_bph;
         let reads_otherwise = now.lift_deg() != was_lift || a.lift_known != was_known || a.amplitude.escapement != was_esc;
-        if a.bph != was_bph {
+        // A take opened from Takes is read whole again at a new beat rate or
+        // escapement, as the desktop app reads a take on show again
+        // (`change_bph`, #2600): asked of its engine, core began its beats
+        // again, and with no more sound to come the take showed nothing
+        // (DECISIONS 106). Its engine stands meanwhile; one being read is
+        // read again once it is.
+        let read_whole_again = self.whole && (rate_changed || a.amplitude.escapement != was_esc);
+        if read_whole_again {
+            self.read_again_whole = true;
+        } else if a.bph != was_bph {
             let stand = self.live.set_bph(a.bph);
             // A new rate starts the strip again: anchored at once on the
             // beats there are, as a stopped take gets no more sound to
@@ -1924,7 +1961,7 @@ impl Session {
         if a.lift_known != was_known {
             self.live.set_known(a.lift_known, false);
         }
-        if a.amplitude.escapement != was_esc {
+        if a.amplitude.escapement != was_esc && !read_whole_again {
             self.live.set_escapement(a.amplitude.escapement);
         }
         self.given_bph = bph;
@@ -2577,6 +2614,8 @@ impl Session {
             // With the sound held while the take's tones are found; an
             // opened take's sound read so far while it is read whole.
             "recorded_s": self.reading.unwrap_or(t + self.held_s()),
+            // An opened take being read whole, or read whole again.
+            "being_read": self.reading.is_some(),
             "recorded_text": tg::take_length::length_text(self.reading.unwrap_or(t + self.held_s())),
             "sample_rate": self.live.sample_rate(),
             "average_s": self.average_s,

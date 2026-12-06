@@ -183,6 +183,10 @@ pub struct Shared {
     trend_reader: AtomicBool,
     /// Set when the app lets the session go: a trend being read stops.
     gone: AtomicBool,
+    /// A kept take opened again: its folder, to read it whole again.
+    take_dir: Mutex<Option<std::path::PathBuf>>,
+    /// Whether a thread is reading the take whole ([`Shared::read_whole`]).
+    reader: AtomicBool,
 }
 
 impl Shared {
@@ -203,6 +207,8 @@ impl Shared {
             sample_rate: cfg.sample_rate,
             trend_reader: AtomicBool::new(false),
             gone: AtomicBool::new(false),
+            take_dir: Mutex::new(None),
+            reader: AtomicBool::new(false),
         }))
     }
 
@@ -288,28 +294,54 @@ impl Shared {
             ..cfg.clone()
         };
         let shared = Shared::new(&cfg, false, "take")?;
-        {
-            let mut s = lock(&shared.session);
-            // A Positions Test kept with it is shown as kept (DECISIONS 76).
-            s.show_kept_test(crate::positions::Kept::in_take(dir));
-            s.begin_reading();
-        }
-        // Not waited for: let go part way, the read stops at its next look at
-        // how far it has got, and core's threads finish the parts in hand on
-        // their own, seconds on the tablet; nothing is made of it (as a
-        // positions table being built, DECISIONS 84).
-        let me = shared.clone();
-        if let Err(e) = std::thread::Builder::new().name("tg-open".into()).spawn(move || me.read_whole(&kept)) {
-            lock(&shared.session).read_failed(format!("The take could not be opened: {e}"));
-            shared.ended.store(true, Ordering::Relaxed);
-        }
+        *lock(&shared.take_dir) = Some(dir.to_path_buf());
+        // A Positions Test kept with it is shown as kept (DECISIONS 76).
+        lock(&shared.session).show_kept_test(crate::positions::Kept::in_take(dir));
+        shared.spawn_reader(kept);
         Ok(shared)
+    }
+
+    /// Read the take `kept` whole on a thread of its own, unless one reads
+    /// it already. Not waited for: let go part way, the read stops at its
+    /// next look at how far it has got, and core's threads finish the parts
+    /// in hand on their own, seconds on the tablet; nothing is made of it
+    /// (as a positions table being built, DECISIONS 84).
+    fn spawn_reader(self: &Arc<Self>, kept: crate::catalog::Kept) {
+        if self.reader.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        lock(&self.session).begin_reading();
+        let me = self.clone();
+        let spawned = std::thread::Builder::new().name("tg-open".into()).spawn(move || {
+            me.read_whole(&kept);
+            me.reader.store(false, Ordering::Release);
+        });
+        if let Err(e) = spawned {
+            self.reader.store(false, Ordering::Release);
+            lock(&self.session).read_failed(format!("The take could not be opened: {e}"));
+            self.ended.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Whether a thread is reading the take whole: for a test to wait on.
+    pub fn reading_whole(&self) -> bool {
+        self.reader.load(Ordering::Acquire)
     }
 
     /// Read the take `kept` whole and make it the session's; its last
     /// seconds of sound, for the Scope, read beside it. On the take's own
     /// thread.
     fn read_whole(self: &Arc<Self>, kept: &crate::catalog::Kept) {
+        // A beat rate or escapement picked while it was read: read again
+        // at it, at once.
+        while self.read_whole_once(kept) && !self.let_go_already() {
+            lock(&self.session).begin_reading();
+        }
+    }
+
+    /// Read the take `kept` whole once and make it the session's. True
+    /// where it is to be read whole again.
+    fn read_whole_once(self: &Arc<Self>, kept: &crate::catalog::Kept) -> bool {
         let settings = lock(&self.session).whole_settings();
         let me = self.clone();
         let files = kept.sound.clone();
@@ -338,7 +370,7 @@ impl Shared {
                     let mut s = lock(&self.session);
                     // Let go or stopped as the read ended: nothing is made of it.
                     if self.let_go_already() {
-                        return;
+                        return false;
                     }
                     s.read_whole(opened, kept, &settings.stream, tail);
                     self.passes.store(s.passes(), Ordering::Relaxed);
@@ -348,23 +380,25 @@ impl Shared {
                 while self.read_trend() {}
                 let mut s = lock(&self.session);
                 if self.let_go_already() {
-                    return;
+                    return false;
                 }
                 s.opened();
                 lock(&self.meter).reached(s.duration_s());
                 self.passes.store(s.passes(), Ordering::Relaxed);
                 self.ended.store(true, Ordering::Relaxed);
+                s.take_read_again()
             }
             Ok(Err(why)) => {
                 let mut s = lock(&self.session);
                 if self.let_go_already() {
-                    return;
+                    return false;
                 }
                 s.read_failed(format!("The take could not be read: {why}"));
                 self.passes.store(s.passes(), Ordering::Relaxed);
                 self.ended.store(true, Ordering::Relaxed);
+                false
             }
-            Err(panic) if panic.is::<LetGo>() => {}
+            Err(panic) if panic.is::<LetGo>() => false,
             Err(panic) => {
                 let why = panic
                     .downcast_ref::<String>()
@@ -373,13 +407,17 @@ impl Shared {
                     .unwrap_or_else(|| "the take could not be read".to_string());
                 *lock(&self.failed) = Some(why);
                 self.passes.fetch_add(1, Ordering::Relaxed);
+                false
             }
         }
     }
 
-    /// Whether the take is to be read no further: stopped, or let go.
+    /// Whether the take is to be read no further: let go, or stopped before
+    /// it was open. Once it is open the app has stopped it, as it stops any
+    /// take that has ended, and a read again at a rate picked goes on.
     fn let_go_already(&self) -> bool {
-        self.stop.load(Ordering::Relaxed) || self.gone.load(Ordering::Relaxed)
+        self.gone.load(Ordering::Relaxed)
+            || (self.stop.load(Ordering::Relaxed) && !self.ended.load(Ordering::Relaxed))
     }
 
     /// Play core's synthetic watch.
@@ -533,12 +571,21 @@ impl Shared {
     /// its own. Reading it here would hold the session, and with it the
     /// listening, the screen and Stop, for as long as the take is long.
     pub fn change(self: &Arc<Self>, f: impl FnOnce(&mut Session)) {
-        let behind = {
+        let (behind, again) = {
             let mut s = lock(&self.session);
             f(&mut s);
             self.passes.store(s.passes(), Ordering::Relaxed);
-            s.trend_behind()
+            // A take read whole, at a beat rate or escapement picked since: read
+            // whole again, unless a read under way will read it again itself.
+            let again = !s.reading_whole() && s.take_read_again();
+            (s.trend_behind(), again)
         };
+        if again {
+            let kept = lock(&self.take_dir).as_deref().and_then(crate::catalog::read_take);
+            if let Some(kept) = kept {
+                self.spawn_reader(kept);
+            }
+        }
         if behind {
             self.read_trend_again();
         }

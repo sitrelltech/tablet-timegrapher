@@ -305,7 +305,9 @@ sound. Opening reads the take whole, as core and the desktop app read a
 take, which is many times quicker than hearing it again through the
 analysis, as the app did; a take of hours still takes a while on the
 tablet. The bench says how far the read has got and how long the take is,
-and shows the readings kept at its Stop at once (DECISIONS 46 and 105). It is shown and read with its own calibre, beat
+and shows the readings kept at its Stop at once (DECISIONS 46 and 105). A
+beat rate or escapement picked for an opened take reads it whole again at
+it, as the desktop app reads a take on show again (DECISIONS 106). It is shown and read with its own calibre, beat
 rate and lift, not those in Settings; a change of one, on the Calibre card or
 in Settings, reads it again with that one changed (DECISIONS 85).
 A take the app could not stop (the app closed or killed while it listened,

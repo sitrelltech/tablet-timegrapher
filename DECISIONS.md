@@ -2801,3 +2801,34 @@ this PC); `synthetic::a_lift_picked_while_a_take_is_read_whole_holds`
 (fails with the catch-up taken out). The tests that pinned 64, 65, 68 and
 76 pass, 64's narrowed as said; so do the device tests that open takes,
 `OpenWhileKeepingTest` among them.
+
+### 106. A beat rate picked on an opened take reads it whole again
+
+The review of 1e475e7 (105) found that a beat rate picked on a take opened
+from Takes went wrong two ways:
+- Picked while the take was read, it was lost. The engine was made with
+  the session's settings, which the pick had already moved to the new
+  rate, so core's `set_bph` saw no change: the take read at the old rate,
+  saying the new one was set.
+- Picked once the take was open, it emptied the take, where its beats do
+  not stand at the new rate. Core began its beats again on an engine that
+  would hear nothing more, and the take said "No Beats Heard". So a take
+  heard at a wrong rate set by hand, put right once open, showed nothing
+  where it should read right. The replay had done the same.
+A beat rate or escapement picked for an opened take now reads it whole
+again at it, with its positions and settings as they stand, as the desktop
+app reads a take on show again (`change_bph`, #2600). The engine on show
+stands meanwhile, and the Listen card says "Reading Again". One picked
+while the take is read reads it again once the read under way is made,
+and the engine is made at the settings its read used, so nothing is left
+saying one rate while reading another. A lift picked is still put on the
+engine by its own setter, as core reads amplitude again at a lift. Once the
+take is open, the app's Stop of it no longer stops a read again; letting
+it go still does.
+
+Tests: `synthetic::a_rate_picked_on_an_opened_take_reads_it_again_at_that_rate`:
+a watch at 21,600 heard with 28,800 set by hand, opened, and put right to
+21,600; it reads +5.031 s/d, where on 1e475e7 it said "No Beats Heard".
+`synthetic::a_rate_picked_while_a_take_is_read_whole_reads_it_again`: the
+rate picked between core's read and the engine's making; read again, it
+reads +5.031 s/d at 21,600. `ListenWordsTest` (unit) holds "Reading Again".
