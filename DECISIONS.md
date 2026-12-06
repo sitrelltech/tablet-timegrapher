@@ -2566,3 +2566,23 @@ Tests: `ChartGutterTest` (unit) holds the gutter's rule: 85 dp for a mark
 of 73 dp, where it stayed 64. `CardsFitTest.theScopesToolbarLeavesTheHelpItsRoomAtTheLargerText`
 (device): the Scope's toolbar at Larger in 1,256 dp, where the "?" was
 0 px wide.
+
+### 96. A Positions Test's lines have room, beside the table or under it
+
+The Positions pane draws a test's table with its three lines beside it.
+The outside review of 2026-12-06 (T08-01) found that the lines had only
+what the table left: the table sat in a horizontal scroll, and its notes
+and facts with it, each laid out as one unwrapped line, so a long note
+widened the table. In portrait (Stay in Landscape off, about 744 dp of
+pane) a test's 692 dp table left each line a dp or two, and in landscape
+core's longest beat error note did the same; a line with no room drew
+mirrored, over its neighbours. The figures in the table stayed right.
+
+The lines now go beside the table only where each has 120 dp, and under
+it, the pane's width, where not. The notes and facts go under both,
+wrapped to the pane, and no longer widen the table. A line with no room
+for its plot draws nothing, and each is drawn inside its own bounds.
+
+Test: `PositionsFitTest` (device): a test's table and lines at 744 dp, and
+at 1,240 dp beside a long note. Before the change each line was 11 to 22 px
+wide; each now has at least 120 dp.

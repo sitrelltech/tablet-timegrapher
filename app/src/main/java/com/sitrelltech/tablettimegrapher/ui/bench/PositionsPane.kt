@@ -29,6 +29,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -284,20 +289,7 @@ fun PositionsPane(
                 return@Column
             }
             doc.note?.let { Txt(it, Type.body()) }
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gap24)) {
-                Column(Modifier.horizontalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    doc.heading?.let { Txt(it, Type.bodyStrong(), modifier = Modifier.padding(top = 2.dp)) }
-                    doc.dimKey?.let { Txt(it, Type.small(), color = p.textSecondary) }
-                    Table(doc)
-                    for (fact in doc.facts) Txt(fact, Type.body())
-                    for (note in doc.notes) Txt(note, Type.body())
-                }
-                if (doc.lines.isNotEmpty()) {
-                    Row(Modifier.weight(1f).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Dimens.gap12)) {
-                        for (line in doc.lines) PositionLine(line, Modifier.weight(1f))
-                    }
-                }
-            }
+            TableAndLines(doc)
             // In a 24 hour half: the full-wind test's own table, then the two side by side.
             doc.earlier?.let { earlier ->
                 Column(Modifier.horizontalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -580,6 +572,67 @@ private fun seriesColor(p: Palette, series: String): Color = when (series) {
     else -> p.ink(p.beatError)
 }
 
+/** The least a position's line is drawn at beside the table; with less, the lines go under it. */
+private val LineLeast = 120.dp
+
+/**
+ * A table of positions with its lines beside it, or under it where there is not room beside, and its
+ * facts and notes under both, wrapped to the pane. The lines had what the table left, and a note
+ * laid out as one line in the table's scroll widened it: in portrait, or beside a long note, each
+ * line had a dp or two and drew mirrored (DECISIONS 96).
+ */
+@Composable
+internal fun TableAndLines(doc: PositionsDoc) {
+    val p = LocalPalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val lines = doc.lines.size
+        BesideOrUnder(
+            gap = Dimens.gap24,
+            least = LineLeast * lines + Dimens.gap12 * (lines - 1).coerceAtLeast(0),
+            first = {
+                Column(Modifier.horizontalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    doc.heading?.let { Txt(it, Type.bodyStrong(), modifier = Modifier.padding(top = 2.dp)) }
+                    doc.dimKey?.let { Txt(it, Type.small(), color = p.textSecondary) }
+                    Table(doc)
+                }
+            },
+            second = {
+                if (doc.lines.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(Dimens.gap12)) {
+                        for (line in doc.lines) PositionLine(line, Modifier.weight(1f))
+                    }
+                }
+            },
+        )
+        for (fact in doc.facts) Txt(fact, Type.body())
+        for (note in doc.notes) Txt(note, Type.body())
+    }
+}
+
+/**
+ * [first] at its own width, and [second] beside it where at least [least] is left after [gap], or
+ * under it, the whole width, where not.
+ */
+@Composable
+private fun BesideOrUnder(gap: Dp, least: Dp, first: @Composable () -> Unit, second: @Composable () -> Unit) {
+    Layout(contents = listOf(first, second)) { (a, b), constraints ->
+        val width = constraints.maxWidth
+        val placedA = a.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        val widthA = placedA.maxOfOrNull { it.width } ?: 0
+        val heightA = placedA.maxOfOrNull { it.height } ?: 0
+        val room = width - widthA - gap.roundToPx()
+        val beside = room >= least.roundToPx()
+        val forB = Constraints(maxWidth = if (beside) room.coerceAtLeast(0) else width)
+        val placedB = b.map { it.measure(forB) }
+        val heightB = placedB.maxOfOrNull { it.height } ?: 0
+        val height = if (beside) maxOf(heightA, heightB) else heightA + heightB
+        layout(width, height) {
+            placedA.forEach { it.place(0, 0) }
+            placedB.forEach { if (beside) it.place(widthA + gap.roundToPx(), 0) else it.place(0, heightA) }
+        }
+    }
+}
+
 /**
  * One measure's position line, as core lays it out: a lane a position, the
  * horizontal ones above the vertical, a dot at each figure with its ± bar
@@ -601,9 +654,12 @@ private fun PositionLine(line: PositionLineDoc, modifier: Modifier = Modifier) {
     val head = if (keyed) 62.dp else 44.dp
     val height = head + laneH * lanes.size + (if (split > 0) gapH else 0.dp) + 22.dp
     val color = seriesColor(p, line.series)
-    Canvas(modifier.height(height)) {
+    // Named for its title, as it is read aloud, and drawn inside its own bounds.
+    Canvas(modifier.height(height).clipToBounds().semantics { contentDescription = line.title }) {
         val left = 34.dp.toPx()
         val right = size.width - 8.dp.toPx()
+        // With no room for its plot, nothing: it drew mirrored, over its neighbours (DECISIONS 96).
+        if (right - left < 1.dp.toPx()) return@Canvas
         val top = head.toPx()
         val (lo, hi, step) = Triple(axis[0], axis[1], axis[2])
         fun x(v: Double) = left + ((v - lo) / (hi - lo)).toFloat() * (right - left)
