@@ -3,6 +3,12 @@
 
     <!-- The watch sits on a microphone: built in, or a USB contact microphone. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!--
+      A microphone's take is heard in the foreground, so Android does not give
+      the app silence for its microphone once it is off screen (DECISIONS 91).
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <uses-feature
         android:name="android.hardware.microphone"
@@ -38,6 +44,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- A microphone's take, heard from Listen to its Stop (DECISIONS 91). -->
+        <service
+            android:name=".TakeService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <!-- Lets a saved take be shared with another app. -->
         <provider

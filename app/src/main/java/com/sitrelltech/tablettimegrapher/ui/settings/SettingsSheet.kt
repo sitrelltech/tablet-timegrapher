@@ -614,7 +614,11 @@ private fun DisplaySection(vm: BenchViewModel, settings: AppSettings) {
         }
     }
     SettingsGroup("Screen") {
-        SettingsRow("Keep the Screen On", "While a take is listening, the tablet does not sleep.", first = true) {
+        SettingsRow(
+            "Keep the Screen On",
+            "While a take is listening, the tablet does not sleep. Off, a microphone's take is still heard with the screen off.",
+            first = true,
+        ) {
             Switch(settings.keepScreenOn, { v -> vm.update { it.copy(keepScreenOn = v) } })
         }
         SettingsRow("Stay in Landscape", "The bench is laid out wide. Off lets the tablet turn it.") {

@@ -118,6 +118,8 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 keepIfAsked(snap)
             } finally {
+                // Its files finished: no longer heard in the foreground (DECISIONS 91).
+                TakeService.stop()
                 // A kept take's last hour, and any left from before, become FLAC now the take is over.
                 FlacKeeper.release()
                 FlacKeeper.keepPending(takesDir)
@@ -147,6 +149,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         audio.unregisterAudioDeviceCallback(plugged)
         // A take still listening is stopped and kept as asked; then the engine polls nothing more.
         engine.close()
+        TakeService.stop()
     }
 
     /** Look for microphones again, after plugging one in. */
@@ -560,6 +563,9 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         }
         // No keeping as FLAC from here to the take's Stop, or to a start that fails (afterStop).
         FlacKeeper.hold()
+        // A microphone's take is heard in the foreground to its Stop: off screen, Android gave the app
+        // silence for its microphone (DECISIONS 91).
+        if (recording) TakeService.start(app)
         // A test runs until its last position is read, whatever the test length set.
         engine.start(input, config, if (test) 0 else s.testLengthS, room = if (recording) ({ scratchDir.usableSpace }) else null) {
             if (recording) {

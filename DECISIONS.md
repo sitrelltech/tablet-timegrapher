@@ -2443,3 +2443,35 @@ Test: `tones::a_look_starts_again_on_the_microphone_moved_to`: a second of
 a microphone with no tone, then a move to one that carries two. Before the
 change the take was read with no notch and the move said at 0:00; it is
 now read without both tones, and the move said at 1.0 s.
+
+### 91. A microphone's take is heard in the foreground
+
+From Android 9 an app that is not on screen is given silence for its
+microphone. The outside review of 2026-12-06 (LT01) found that a take then
+went on recording silence, with no break and no notice: the stall watch
+(70) sees samples arriving and cannot tell. A take was heard only while the
+screen stayed on (Keep the Screen On, on by default), and with the USB
+microphone in the Fire's only port that runs the battery flat in about
+5.5 h (45). Turning the setting off, pressing the power button or switching
+away lost the rest of the take's sound.
+
+A microphone's take is now heard in the foreground: `TakeService`, a
+service of Android's microphone type, runs from Listen to the take's Stop
+(once its files are finished, or a start that failed), with a notification
+saying a take is being heard; tapping it opens the bench. It records
+nothing itself: the engine hears the take as before. It is let go only
+once in the foreground, as Android ends an app whose service is let go
+before. The demo watch and a file played need none. Keep the Screen On
+stays on by default, to watch the bench; its caption now says a take is
+heard with the screen off too.
+
+Checked on the emulator (Android 16): a microphone's take with the app
+sent to the background, and then with the screen asleep for 15 s, was
+reported by Android as recording (Active, not silenced), and read 21 s
+after 21 s. On the Fire it is to be checked with the tablet's measurement.
+Taking a run of exact zeros from a microphone as a break, which the review
+also suggests for silence from another cause, is left.
+
+Test: `TakeServiceTest` (device): a microphone's take is in the foreground
+while it is heard and not after its Stop (before the change it never was),
+and the demo watch is not.

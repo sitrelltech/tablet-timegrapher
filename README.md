@@ -402,9 +402,11 @@ line (70).
   every change twice; `Android9Layers` asks the runtime to let this app
   use those two classes (DECISIONS.md, 35). No other Android version is
   touched, and where the runtime says no the app is only slower.
-- Android mutes the microphone of an app that is not on screen, so a take
-  only hears the watch while the app is in front. Keep the Screen On is on
-  by default for that reason.
+- Android gives an app that is not on screen silence for its microphone,
+  so a microphone's take is heard in the foreground, with a notification
+  saying so: it carries on with the app off screen or the screen off
+  (DECISIONS 91). Keep the Screen On is still on by default, to watch the
+  bench.
 - Stop finishes a take; there is no pause and resume.
 - From the desktop app, not built: the library of watches, masks and the
   Position Brush on the strip, looking back along the strip, opening a
