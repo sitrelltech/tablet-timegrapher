@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -149,92 +150,103 @@ fun PositionsPane(
     Column(Modifier.fillMaxSize()) {
         ToolRow(Modifier.fillMaxWidth().height(Dimens.topRow).padding(horizontal = Dimens.gap12)) {
             Txt(Pane.PositionsTest.title, Type.caption(), color = p.text, modifier = Modifier.padding(end = 8.dp))
-            ToolSeparator()
-            val (settleShown, measureShown) =
-                testTimesShown(running, doc, Native.durationText(vm.settleS), Native.durationText(vm.testMeasureS))
-            Txt("Settle", Type.small())
-            Box {
-                MenuField(settleShown, { menu = "settle" }, Modifier.width(108.dp), enabled = !running)
-                if (menu == "settle") {
-                    TimeMenu(choices.settles, vm.settleS, { menu = null }, under, { typing = "settle" }, vm::setSettle)
-                }
-            }
-            Txt("Each Position", Type.small())
-            Box {
-                MenuField(measureShown, { menu = "measure" }, Modifier.width(108.dp), enabled = !running)
-                if (menu == "measure") {
-                    TimeMenu(choices.measures, vm.testMeasureS, { menu = null }, under, { typing = "measure" }, vm::setTestMeasure)
-                }
-            }
-            ToolSeparator()
-            if (!running) {
+            // The controls scroll sideways where they do not fit, in portrait; the "?" keeps its place
+            // at the end (DECISIONS 101).
+            Row(
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.gap8),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ToolSeparator()
+                val (settleShown, measureShown) =
+                    testTimesShown(running, doc, Native.durationText(vm.settleS), Native.durationText(vm.testMeasureS))
+                Txt("Settle", Type.small())
                 Box {
-                    WordButton(
-                        "Start Test",
-                        {
-                            when {
-                                busy -> said = "start"
-                                vm.startTestRefused() != null -> said = "refused"
-                                else -> onStartTest()
-                            }
-                        },
-                        icon = Icons.play,
-                        enabled = phase != Phase.Starting && phase != Phase.Stopping,
-                    )
-                    if (said == "refused") {
-                        Popover("24 Hours After", listOf(vm.startTestRefused().orEmpty()), { said = null }, under)
+                    MenuField(settleShown, { menu = "settle" }, Modifier.width(108.dp), enabled = !running)
+                    if (menu == "settle") {
+                        TimeMenu(choices.settles, vm.settleS, { menu = null }, under, { typing = "settle" }, vm::setSettle)
                     }
-                    if (said == "start") {
-                        Popover(
-                            "Start Test",
-                            listOf("A test starts a new take. Stop the take on the bench first, then press Start Test."),
-                            { said = null },
-                            under,
-                        )
+                }
+                Txt("Each Position", Type.small())
+                Box {
+                    MenuField(measureShown, { menu = "measure" }, Modifier.width(108.dp), enabled = !running)
+                    if (menu == "measure") {
+                        TimeMenu(choices.measures, vm.testMeasureS, { menu = null }, under, { typing = "measure" }, vm::setTestMeasure)
                     }
                 }
                 ToolSeparator()
-            }
-            Box {
-                IconButton(
-                    Icons.copy,
-                    "Copy: the table, to paste into a spreadsheet",
-                    {
-                        report("tsv") { text ->
-                            if (text != null) {
-                                context.getSystemService(ClipboardManager::class.java)
-                                    ?.setPrimaryClip(ClipData.newPlainText("Positions Test", text))
+                if (!running) {
+                    Box {
+                        WordButton(
+                            "Start Test",
+                            {
+                                when {
+                                    busy -> said = "start"
+                                    vm.startTestRefused() != null -> said = "refused"
+                                    else -> onStartTest()
+                                }
+                            },
+                            icon = Icons.play,
+                            enabled = phase != Phase.Starting && phase != Phase.Stopping,
+                        )
+                        if (said == "refused") {
+                            Popover("24 Hours After", listOf(vm.startTestRefused().orEmpty()), { said = null }, under)
+                        }
+                        if (said == "start") {
+                            Popover(
+                                "Start Test",
+                                listOf("A test starts a new take. Stop the take on the bench first, then press Start Test."),
+                                { said = null },
+                                under,
+                            )
+                        }
+                    }
+                    ToolSeparator()
+                }
+                Box {
+                    IconButton(
+                        Icons.copy,
+                        "Copy: the table, to paste into a spreadsheet",
+                        {
+                            report("tsv") { text ->
+                                if (text != null) {
+                                    context.getSystemService(ClipboardManager::class.java)
+                                        ?.setPrimaryClip(ClipData.newPlainText("Positions Test", text))
+                                }
+                                said = if (text != null) "copied" else "nothing"
                             }
-                            said = if (text != null) "copied" else "nothing"
+                        },
+                        enabled = doc?.canReport == true && !making,
+                    )
+                    when (said) {
+                        "copied" -> Popover("Copy", listOf("The table is on the clipboard."), { said = null }, under)
+                        "nothing" -> Popover("Copy", listOf("There are no positions read yet."), { said = null }, under)
+                    }
+                }
+                IconButton(
+                    Icons.export,
+                    "Share: the table as a text report",
+                    {
+                        report("text") { text ->
+                            if (text != null) {
+                                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                                context.startActivity(Intent.createChooser(send, "Positions Test"))
+                            }
                         }
                     },
                     enabled = doc?.canReport == true && !making,
                 )
-                when (said) {
-                    "copied" -> Popover("Copy", listOf("The table is on the clipboard."), { said = null }, under)
-                    "nothing" -> Popover("Copy", listOf("There are no positions read yet."), { said = null }, under)
-                }
             }
-            IconButton(
-                Icons.export,
-                "Share: the table as a text report",
-                {
-                    report("text") { text ->
-                        if (text != null) {
-                            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                            context.startActivity(Intent.createChooser(send, "Positions Test"))
-                        }
-                    }
-                },
-                enabled = doc?.canReport == true && !making,
-            )
-            Spacer(Modifier.weight(1f))
             CardHelp(Pane.PositionsTest.title, Help.positions(doc?.info.orEmpty()))
         }
 
         if (!running) {
             // When the test is run: just after a full wind, or 24 hours after it, set against that test.
-            ToolRow(Modifier.fillMaxWidth().height(Dimens.topRow).padding(horizontal = Dimens.gap12)) {
+            // It scrolls sideways where it does not fit, in portrait (DECISIONS 101).
+            ToolRow(
+                Modifier.fillMaxWidth().height(Dimens.topRow).horizontalScroll(rememberScrollState())
+                    .padding(horizontal = Dimens.gap12),
+            ) {
                 Txt("Wind", Type.small(), modifier = Modifier.padding(start = 4.dp))
                 Segmented(
                     options = listOf(false to "Full Wind", true to "24 Hours After"),
@@ -401,7 +413,7 @@ private fun TimeMenu(
  * position, what happens next, how far along it is, and the step's buttons.
  */
 @Composable
-private fun Banner(banner: TestBanner, onAction: (String) -> Unit) {
+internal fun Banner(banner: TestBanner, onAction: (String) -> Unit) {
     val p = LocalPalette.current
     Row(
         Modifier
@@ -415,36 +427,52 @@ private fun Banner(banner: TestBanner, onAction: (String) -> Unit) {
             PositionGlyph(it.pose, p.text, size = 52.dp)
             Spacer(Modifier.width(10.dp))
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Txt(banner.title, Type.heading(), modifier = Modifier.weight(1f), maxLines = 1)
-                // Each step's chip: done, now, to come.
-                for (chip in banner.chips) {
-                    val (fill, ink) = when (chip.state) {
-                        "done" -> p.positions.copy(alpha = if (p.dark) 0.30f else 0.35f) to p.text
-                        "now" -> p.accent to p.onAccent
-                        else -> p.control to p.textTertiary
+        // Narrow, in portrait, the buttons take a line of their own under the title: beside it they
+        // left the title no room (DECISIONS 101).
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val narrow = maxWidth < BannerOneLine
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Txt(banner.title, Type.heading(), modifier = Modifier.weight(1f), maxLines = 1)
+                    // Each step's chip: done, now, to come.
+                    for (chip in banner.chips) {
+                        val (fill, ink) = when (chip.state) {
+                            "done" -> p.positions.copy(alpha = if (p.dark) 0.30f else 0.35f) to p.text
+                            "now" -> p.accent to p.onAccent
+                            else -> p.control to p.textTertiary
+                        }
+                        Box(
+                            Modifier.clip(RoundedCornerShape(6.dp)).background(fill).padding(horizontal = 7.dp, vertical = 3.dp),
+                        ) {
+                            Txt(chip.code, Type.small().copy(fontWeight = FontWeight.SemiBold), color = ink)
+                        }
                     }
-                    Box(
-                        Modifier.clip(RoundedCornerShape(6.dp)).background(fill).padding(horizontal = 7.dp, vertical = 3.dp),
-                    ) {
-                        Txt(chip.code, Type.small().copy(fontWeight = FontWeight.SemiBold), color = ink)
+                    if (!narrow) {
+                        Spacer(Modifier.width(4.dp))
+                        banner.first?.let { b -> WordButton(b.label, { onAction(b.action) }, primary = b.primary) }
+                        banner.restart?.let { b -> WordButton(b.label, { onAction(b.action) }) }
                     }
                 }
-                Spacer(Modifier.width(4.dp))
-                banner.first?.let { b -> WordButton(b.label, { onAction(b.action) }, primary = b.primary) }
-                banner.restart?.let { b -> WordButton(b.label, { onAction(b.action) }) }
-            }
-            Txt(banner.detail, Type.secondary(), color = p.text)
-            Canvas(Modifier.fillMaxWidth().height(6.dp)) {
-                val r = CornerRadius(size.height / 2)
-                drawRoundRect(p.control, cornerRadius = r)
-                val w = size.width * banner.progress.toFloat().coerceIn(0f, 1f)
-                if (w > 0f) drawRoundRect(p.accent, Offset.Zero, Size(w, size.height), r)
+                if (narrow && (banner.first != null || banner.restart != null)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        banner.first?.let { b -> WordButton(b.label, { onAction(b.action) }, primary = b.primary) }
+                        banner.restart?.let { b -> WordButton(b.label, { onAction(b.action) }) }
+                    }
+                }
+                Txt(banner.detail, Type.secondary(), color = p.text)
+                Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+                    val r = CornerRadius(size.height / 2)
+                    drawRoundRect(p.control, cornerRadius = r)
+                    val w = size.width * banner.progress.toFloat().coerceIn(0f, 1f)
+                    if (w > 0f) drawRoundRect(p.accent, Offset.Zero, Size(w, size.height), r)
+                }
             }
         }
     }
 }
+
+/** The width under which the step banner's buttons take a line of their own. */
+private val BannerOneLine = 700.dp
 
 @Composable
 private fun RowScope.Cell(

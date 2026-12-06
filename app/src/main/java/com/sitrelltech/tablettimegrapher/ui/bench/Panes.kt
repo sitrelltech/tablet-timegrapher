@@ -3,6 +3,7 @@
 package com.sitrelltech.tablettimegrapher.ui.bench
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -151,7 +152,7 @@ internal fun PaneTitle(title: String, modifier: Modifier = Modifier) {
  * control, with a separator between groups, and its actions at the right.
  */
 @Composable
-private fun StripToolbar(vm: BenchViewModel, settings: AppSettings, plain: Boolean = false) {
+internal fun StripToolbar(vm: BenchViewModel, settings: AppSettings, plain: Boolean = false) {
     val p = LocalPalette.current
     var menu by remember { mutableStateOf<String?>(null) }
     val under = below(Dimens.control + 4.dp)
@@ -164,71 +165,78 @@ private fun StripToolbar(vm: BenchViewModel, settings: AppSettings, plain: Boole
             CardHelp(Pane.PaperStrip.title, Help.strip)
             return@ToolRow
         }
-        ToolSeparator()
-        // Draw Over the Strip: each reading as a line against the same time, on its own scale.
-        IconButton(
-            Icons.rate, "Draw Over the Strip: Rate",
-            { vm.update { it.copy(overlayRate = !it.overlayRate) } },
-            lit = settings.overlayRate, tint = p.rate,
-        )
-        IconButton(
-            Icons.amplitude, "Draw Over the Strip: Amplitude",
-            { vm.update { it.copy(overlayAmplitude = !it.overlayAmplitude) } },
-            lit = settings.overlayAmplitude, tint = p.amplitude,
-        )
-        IconButton(
-            Icons.beatError, "Draw Over the Strip: Beat Error",
-            { vm.update { it.copy(overlayBeatError = !it.overlayBeatError) } },
-            lit = settings.overlayBeatError, tint = p.beatError,
-        )
-        ToolSeparator()
-        Txt("Width", Type.small())
-        Box {
-            MenuField(widthLabel(settings.stripHalfWidthMs), { menu = "width" }, Modifier.width(118.dp))
-            if (menu == "width") {
-                PopupMenu(
-                    items = StripWidths.map { MenuItem(it, widthLabel(it)) },
-                    current = settings.stripHalfWidthMs,
-                    onPick = { w -> vm.update { it.copy(stripHalfWidthMs = w) } },
-                    onDismiss = { menu = null },
-                    offset = under,
-                    minWidth = 150.dp,
-                )
+        // The controls scroll sideways where they do not fit, in portrait; the "?" keeps its place at
+        // the end. The row did not scroll, and lost its last controls and its "?" (DECISIONS 101).
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.gap8),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ToolSeparator()
+            // Draw Over the Strip: each reading as a line against the same time, on its own scale.
+            IconButton(
+                Icons.rate, "Draw Over the Strip: Rate",
+                { vm.update { it.copy(overlayRate = !it.overlayRate) } },
+                lit = settings.overlayRate, tint = p.rate,
+            )
+            IconButton(
+                Icons.amplitude, "Draw Over the Strip: Amplitude",
+                { vm.update { it.copy(overlayAmplitude = !it.overlayAmplitude) } },
+                lit = settings.overlayAmplitude, tint = p.amplitude,
+            )
+            IconButton(
+                Icons.beatError, "Draw Over the Strip: Beat Error",
+                { vm.update { it.copy(overlayBeatError = !it.overlayBeatError) } },
+                lit = settings.overlayBeatError, tint = p.beatError,
+            )
+            ToolSeparator()
+            Txt("Width", Type.small())
+            Box {
+                MenuField(widthLabel(settings.stripHalfWidthMs), { menu = "width" }, Modifier.width(118.dp))
+                if (menu == "width") {
+                    PopupMenu(
+                        items = StripWidths.map { MenuItem(it, widthLabel(it)) },
+                        current = settings.stripHalfWidthMs,
+                        onPick = { w -> vm.update { it.copy(stripHalfWidthMs = w) } },
+                        onDismiss = { menu = null },
+                        offset = under,
+                        minWidth = 150.dp,
+                    )
+                }
             }
-        }
-        Txt("Length", Type.small())
-        Box {
-            MenuField(Native.durationText(vm.stripSeconds(settings)), { menu = "length" }, Modifier.width(104.dp))
-            if (menu == "length") {
-                PopupMenu(
-                    items = StripSpans.map { MenuItem(it, Native.durationText(it)) },
-                    current = vm.stripSeconds(settings),
-                    onPick = vm::setStripSpan,
-                    onDismiss = { menu = null },
-                    offset = under,
-                    minWidth = 140.dp,
-                )
+            Txt("Length", Type.small())
+            Box {
+                MenuField(Native.durationText(vm.stripSeconds(settings)), { menu = "length" }, Modifier.width(104.dp))
+                if (menu == "length") {
+                    PopupMenu(
+                        items = StripSpans.map { MenuItem(it, Native.durationText(it)) },
+                        current = vm.stripSeconds(settings),
+                        onPick = vm::setStripSpan,
+                        onDismiss = { menu = null },
+                        offset = under,
+                        minWidth = 140.dp,
+                    )
+                }
             }
+            ToolSeparator()
+            // Centre is a momentary action: it never stays lit.
+            IconButton(Icons.centre, "Centre: puts the newest beats on the centre line", { vm.engine.recentre() })
+            // Rate Line is a toggle: one icon, lit in the rate's colour while on.
+            IconButton(
+                Icons.rateLine,
+                "Rate Line: the line a watch at the rate shown would draw",
+                { vm.update { it.copy(rateLine = !it.rateLine) } },
+                lit = settings.rateLine,
+                tint = p.rate,
+            )
+            ToolSeparator()
+            Txt("Direction", Type.small())
+            Segmented(
+                options = listOf(false to "Down", true to "Across"),
+                selected = settings.stripAcross,
+                onSelect = { across -> vm.update { it.copy(stripAcross = across) } },
+            )
         }
-        ToolSeparator()
-        // Centre is a momentary action: it never stays lit.
-        IconButton(Icons.centre, "Centre: puts the newest beats on the centre line", { vm.engine.recentre() })
-        // Rate Line is a toggle: one icon, lit in the rate's colour while on.
-        IconButton(
-            Icons.rateLine,
-            "Rate Line: the line a watch at the rate shown would draw",
-            { vm.update { it.copy(rateLine = !it.rateLine) } },
-            lit = settings.rateLine,
-            tint = p.rate,
-        )
-        ToolSeparator()
-        Txt("Direction", Type.small())
-        Segmented(
-            options = listOf(false to "Down", true to "Across"),
-            selected = settings.stripAcross,
-            onSelect = { across -> vm.update { it.copy(stripAcross = across) } },
-        )
-        Spacer(Modifier.weight(1f))
         CardHelp(Pane.PaperStrip.title, Help.strip)
     }
 }

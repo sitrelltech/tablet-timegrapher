@@ -2661,3 +2661,20 @@ Test: `positions::a_full_wind_test_out_of_its_window_is_refused_as_the_test_star
 a full-wind test begun 40 hours ago, picked; before the change the test
 started against it, and it is now refused, "began 40 hours ago". The
 pane's reading of the list again has no test of its own.
+
+### 101. In portrait the panes' toolbars scroll, and the test's buttons take a line of their own
+
+With Stay in Landscape off, the layout adapts to the narrower window (18).
+The outside review of 2026-12-06 (T08-10) found that in portrait, the
+Fire's 800 dp, the Paper Strip's and the Positions Test's toolbars, plain
+rows that did not scroll, lost their last controls: the strip's Direction
+and its "?", the test's "?", and Share narrowed. The step banner's buttons
+left its title no room in the Turn step. Landscape, the default, was not
+affected. Each toolbar's controls now scroll sideways where they do not
+fit, with the "?" kept in its place at the end, and the test's Wind and
+Compare With row scrolls too. Below 700 dp the banner's buttons take a line
+of their own under its title.
+
+Tests: `PortraitFitTest` (device): the Paper Strip's toolbar at 776 dp,
+where its "?" was 0 px wide, and the banner at 712 dp with a 24 hour
+half's title, which was cut.
