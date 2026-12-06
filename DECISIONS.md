@@ -1325,8 +1325,11 @@ sample for sample before its WAV goes, and named in `session.json`.
 - Share, Save a Copy and Delete wait for an hour being converted to
   finish, and keeping waits for them: none reads or deletes a take while
   one of its hours is being kept (the review's point). `WhileStillTest`
-  catches an hour mid-conversion: Share then packs its FLAC whole, and
-  Delete leaves nothing behind.
+  catches an hour mid-conversion: Share then packs its FLAC whole; without
+  the wait it packed the WAV and the half-written FLAC. Delete leaves
+  nothing behind, but did so without the wait too (core's writer goes on
+  into the deleted file and its rename fails), so that case holds the
+  outcome, not the wait.
 - A take opened while its last hour is being kept opens whole, though its
   replay reaches that hour after its WAV has gone: core reads an hour kept
   as FLAC in place of its WAV (`audio::kept`), and writes and checks the
