@@ -176,7 +176,9 @@ pub fn length_text(seconds: f64) -> String {
 pub fn check_bph(text: &str) -> Value {
     match tg::input_domain::bph_text(text.trim()) {
         Ok(bph) => json!({ "ok": true, "bph": bph }),
-        Err(why) => json!({ "ok": false, "why": why }),
+        // Refused in the app's words, short enough to show whole, as the
+        // desktop app refuses it; the command line keeps its own (#2224).
+        Err(_) => json!({ "ok": false, "why": tg::input_domain::bph_refused_text() }),
     }
 }
 
@@ -512,4 +514,21 @@ pub fn takes(dir: &str) -> Value {
     };
     found.sort_by(|a, b| key(b).cmp(&key(a)));
     json!({ "dir": dir, "takes": found })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A beat rate typed is read by core's rule, any whole number from
+    /// 12,000 to 72,000 (#2224), and refused in the app's own words.
+    #[test]
+    fn a_typed_beat_rate_is_read_or_refused_in_the_apps_words() {
+        assert_eq!(check_bph(" 17570 ")["bph"], 17_570);
+        for refused in ["11999", "72001", "21600.5", "fast", ""] {
+            let doc = check_bph(refused);
+            assert_eq!(doc["ok"], false, "{refused}");
+            assert_eq!(doc["why"], "Beat rate: a whole number, 12000 to 72000 bph", "{refused}");
+        }
+    }
 }

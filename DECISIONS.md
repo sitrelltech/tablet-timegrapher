@@ -3036,3 +3036,20 @@ without the bridge's texts),
 `synthetic::a_watch_read_at_another_rate_gives_no_rate_and_names_the_rate_heard`,
 `CardsFitTest.theBeatRateHeardIsUnderTheFigureAndInItsWords` and
 `CardsFitTest.theHeardLineIsTheFirstFormThatFits` (device).
+
+### 112. A typed beat rate is refused in the app's words and heads the menu
+
+Open Timegrapher 1.2 takes any whole beat rate from 12,000 to 72,000
+typed in (#2224), by core's rule (`input_domain::bph_text`), which the
+Calibre card's Other… box already used. Two things change with 1.2. A rate
+refused now gives the app's own words, "Beat rate: a whole number, 12000
+to 72000 bph" (`bph_refused_text`, short enough for a status line), as the
+desktop app refuses it, not the command line's sentence. And a rate typed
+off the standard ones heads the beat rate menu, so the rate in use is
+ticked there, as the desktop's menu has it (`bph_choices` with
+`typed_first`); before, no item was ticked. The menu follows the rate
+given by hand, not a calibre's own.
+
+Tests: `catalog::a_typed_beat_rate_is_read_or_refused_in_the_apps_words`
+(bridge; fails with core's error kept), and
+`RateMenuTest.aRateTypedOffTheStandardOnesHeadsTheList` (unit).

@@ -351,10 +351,19 @@ internal fun oneRow(width: Dp, textScale: Float, fontScale: Float): Boolean = wi
 /**
  * The Calibre card's beat rate menu: none set first, then the rate Auto found to hold, the standard
  * rates, and Other. [table] is the calibre's own rate, [found] what Auto heard, [set] the rate the
- * take is read at.
+ * take is read at, [typed] one given by hand. A rate typed off the standard ones heads the list, so
+ * the rate in use is ticked, as the desktop app's menu has it (#2224).
  */
-internal fun rateMenuItems(table: Int?, found: Int?, set: Int?, autoText: String?, standard: List<Int>): List<MenuItem<Int?>> =
+internal fun rateMenuItems(
+    table: Int?,
+    found: Int?,
+    set: Int?,
+    autoText: String?,
+    standard: List<Int>,
+    typed: Int? = null,
+): List<MenuItem<Int?>> =
     buildList {
+        if (typed != null && typed !in standard) add(MenuItem<Int?>(typed, "$typed bph"))
         // None set: with a calibre that has a rate of its own, its rate, named as Settings names it.
         // It said "Auto" there, and gave the calibre's rate, never one heard (DECISIONS 98).
         if (table != null) {
@@ -469,6 +478,7 @@ private fun ReadingsCards(
                     set = set,
                     autoText = rate?.autoText,
                     standard = core.standardBph,
+                    typed = given.bph,
                 )
                 PopupMenu(
                     items = items,
