@@ -452,7 +452,7 @@ from there:
   `com.sitrelltech.tablettimegrapher`, in place of the placeholder of 5.
   The JNI functions' names in `bridge/src/jni_api.rs` carry the package, so
   they moved with it;
-- the source is published at <https://github.com/jasonsitrelltech/tablet-timegrapher>,
+- the source is published at <https://github.com/sitrelltech/tablet-timegrapher>,
   which About's Source row opens.
 
 A copy installed under the old ID is a separate app to Android, with its
@@ -3160,5 +3160,5 @@ that the address names no one (relayed by the review session,
 (`sourceUrl` in `app/build.gradle.kts`), NOTICE.md and the README name it,
 and the checkout's `origin` points there. GitHub sends the old address on
 only until another account takes the old name, so a copy built before this
-may name an address that no longer leads here. 32's text is left as it was
-written, as the history it is.
+may name an address that no longer leads here. 32 names the new address
+too: what it says, where the source is published, still holds.
