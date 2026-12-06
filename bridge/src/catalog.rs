@@ -207,6 +207,10 @@ pub struct Kept {
     pub first_position: String,
     /// Each change of position after that: its second, and the position.
     pub moves: Vec<(f64, String)>,
+    /// Where the sound stopped while it was heard, as core reads a take's
+    /// list of breaks (`breaks::from_session`): the frame of its sound each
+    /// is at, and the seconds lost there.
+    pub breaks: Vec<(u64, f64)>,
     /// The tones the take was read without as it was heard, Hz, where it
     /// notes them ([`crate::tones::NOTE`]).
     pub notch_hz: Option<Vec<f64>>,
@@ -252,6 +256,16 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
             (starts_in.common().to_string(), ranges.collect())
         }
         None => (first, noted),
+    };
+    // Its breaks as core reads a take's list, each at a frame of its sound.
+    let rate = s["sample_rate"].as_u64().and_then(|r| u32::try_from(r).ok()).unwrap_or(0);
+    let breaks: Vec<(u64, f64)> = match rate {
+        0 => Vec::new(),
+        rate => tg::breaks::from_session(&s, rate)
+            .0
+            .iter()
+            .map(|b| ((b.audio_s * f64::from(rate)).round() as u64, b.gap_s))
+            .collect(),
     };
     // The take's own note of its notches: the last, were there two.
     let notch_hz = s["notes"]
@@ -318,7 +332,7 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
         "software": word("software"),
         "bph": s["bph"],
         "lift_deg": s["lift_deg"],
-        "breaks": s["breaks"].as_array().map_or(0, Vec::len),
+        "breaks": breaks.len(),
         "figures": figures.flatten(),
         "notch_hz": notch_hz,
         // A Positions Test's results kept beside it, as its list names them.
@@ -338,6 +352,7 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
         lift_deg: s["lift_deg"].as_f64(),
         first_position: first,
         moves: moves.into_iter().map(|(s, p)| (s, p.common().to_string())).collect(),
+        breaks,
         notch_hz,
         sound,
         doc,

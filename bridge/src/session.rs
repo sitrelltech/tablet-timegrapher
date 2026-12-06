@@ -1079,6 +1079,15 @@ impl Session {
         }
     }
 
+    /// A break an opened take lists, where its replay reaches it: given as
+    /// the sound's stopping was given when the take was heard, so the time
+    /// lost is in its clock again and nothing is read across it. A break
+    /// of no time lost is a glitch (DECISIONS 64).
+    pub fn replay_break(&mut self, gap_s: f64) {
+        let l = if gap_s > 0.0 { Live::Break(gap_s) } else { Live::Glitch };
+        self.take(l);
+    }
+
     /// Write `l` into the take, as `record`'s loop writes it.
     fn write_down(&mut self, l: &Live) {
         let Some(rec) = self.rec.as_mut() else {

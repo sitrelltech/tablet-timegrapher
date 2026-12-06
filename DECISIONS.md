@@ -1728,3 +1728,33 @@ Tests:
   of one thread's were lost.
 - `trend::the_same_clock_correction_again_reads_nothing_again`: the same
   correction twice leaves the trend as read; before, it was behind again.
+
+### 64. An opened take replays its breaks where they were
+
+Where a take's sound stopped while it was heard (the input stalled,
+glitched, or dropped sound, or a USB microphone cut out), the session
+skipped the time lost: core's clock moved on by the gap, no reading was
+fitted across it, and a notice said so. Core's recorder lists each such
+break in the take's `session.json`, with its frame and the seconds lost.
+The review of 2026-12-05 (B6) found that opening the take again ignored
+that list: the replay gave the sound either side as one, the take came out
+shorter by the time lost, and nothing was said. Core's own jump search
+finds most such steps, but by its own comment misses about one in sixteen
+at 28,800 bph, which is then read straight across as rate.
+
+Now `read_take` reads a take's breaks as core reads them
+(`breaks::from_session`), and the replay cuts its sound at each break's
+frame and gives the session the break there, as the gap was given when the
+take was heard (`Live::Break` of the seconds lost; a glitch where none
+were). The changes of position are made by the take's own count of its
+sound, not by the session's clock, which now holds the gaps again; one
+noted at a break's frame was made while the sound was stopped, so it is
+made before the break.
+
+Test: `synthetic::a_take_with_breaks_opens_again_with_them`. Core's
+synthetic watch heard as a microphone for 60 s of sound, its sound
+stopping for 3 s at 20 s and 35 s, and moved to crown up at 40 s, then
+kept and opened again. Opened, the take is 66.0 s long as heard, says
+each stop, has a reading at the same whole seconds with none in the gaps,
+moves at 46.0 s as heard, and reads +4.998 s/d where it was heard at
++4.993. Before the change it was 60.0 s long.

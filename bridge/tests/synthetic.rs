@@ -621,6 +621,89 @@ fn feed_with_stops(s: &mut Session, audio: &tg::Audio, fed: &mut usize, to_s: f6
     }
 }
 
+/// A take whose sound stopped while it was heard opens again with those
+/// breaks where they were: the time lost is in its clock again, nothing is
+/// read across a break, each is said, and a change of position after one
+/// is made at its second. The replay joined the sound either side of each
+/// break, and the take came out shorter by the time lost (DECISIONS 64).
+#[test]
+fn a_take_with_breaks_opens_again_with_them() {
+    let dir = std::env::temp_dir().join(format!("tgbridge-breaks-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let audio = watch(60.0, 28_800, 270.0, 5.0, 0.4);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        average_s: 20.0,
+        settle_s: 5.0,
+        position: "DU".into(),
+        save_dir: Some(dir.to_string_lossy().into_owned()),
+        software: "tgbridge test".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, true).expect("a session starts");
+    let (stops, gap_s) = ([20.0, 35.0], 3.0);
+    let mut fed = 0;
+    feed_with_stops(&mut s, &audio, &mut fed, 40.0, &stops, gap_s);
+    s.set_position("CU");
+    feed_with_stops(&mut s, &audio, &mut fed, 60.0, &stops, gap_s);
+    let rec = s.stop().expect("the take's recorder");
+    let heard = s.snapshot(120.0);
+    let take = rec.finish_as_flac(s.result_doc()).expect("the take is finished");
+    let kept = catalog::read_take(&take).expect("the take reads");
+    assert_eq!(kept.breaks.len(), 2, "{:?}", kept.breaks);
+
+    let bench = Config {
+        settle_s: 5.0,
+        average_s: 20.0,
+        ..Default::default()
+    };
+    let again = Shared::take(&bench, &take, 20.0).expect("the take opens");
+    let started = std::time::Instant::now();
+    while !lock(&again.session).ended() {
+        assert!(started.elapsed().as_secs() < 120, "the take never ended");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    again.stop();
+    let opened = lock(&again.session).snapshot(120.0);
+    let numbers = |v: &Value| -> Vec<f64> { v.as_array().expect("a list").iter().map(num).collect() };
+    // The take's length with the time lost, as heard.
+    assert_eq!(num(&opened["recorded_s"]), num(&heard["recorded_s"]), "the take's length with its gaps");
+    // A reading a second, none in the time lost: the same seconds as heard
+    // (the newest, at the take's end, is where its last block ended).
+    let whole = |v: &Value| -> Vec<f64> { numbers(&v["trend"]["t_s"]).into_iter().filter(|t| t.fract() == 0.0).collect() };
+    let (was, now) = (whole(&heard), whole(&opened));
+    assert!(!was.iter().any(|&t| t > 20.0 && t < 23.0), "none in the first gap: {was:?}");
+    assert_eq!(now, was, "the trend's seconds");
+    // Where the readings start afresh (the move, the end of its settling),
+    // as heard to a block of the microphone's.
+    let (was, now) = (numbers(&heard["strip"]["breaks"]), numbers(&opened["strip"]["breaks"]));
+    assert_eq!(now.len(), was.len(), "opened: {now:?}, heard: {was:?}");
+    for (a, b) in now.iter().zip(&was) {
+        assert!((a - b).abs() <= 0.1 + 1e-9, "readings start afresh at {a} s, heard at {b} s");
+    }
+    let said: Vec<&str> = opened["status"]["notices"]
+        .as_array()
+        .expect("notices")
+        .iter()
+        .filter_map(|n| n["text"].as_str())
+        .collect();
+    assert_eq!(said.iter().filter(|t| t.starts_with("The sound stopped for 3.0 s")).count(), 2, "{said:?}");
+    let moved = |v: &Value| num(&v["strip"]["moves"][1]["at_s"]);
+    assert!((moved(&opened) - moved(&heard)).abs() < 0.03, "moved at {} s, heard at {} s", moved(&opened), moved(&heard));
+    let figure = |v: &Value, key: &str| num(&v["reading"][key]);
+    println!(
+        "heard {:+.3} s/d {:.2}° | opened {:+.3} s/d {:.2}°",
+        figure(&heard, "rate_s_per_day"),
+        figure(&heard, "amplitude_deg"),
+        figure(&opened, "rate_s_per_day"),
+        figure(&opened, "amplitude_deg")
+    );
+    assert!((figure(&opened, "rate_s_per_day") - figure(&heard, "rate_s_per_day")).abs() < 0.3);
+    assert!((figure(&opened, "amplitude_deg") - figure(&heard, "amplitude_deg")).abs() < 1.5);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A microphone whose plug does not hold: its sound stops for 1.2 s after
 /// every 1.4 s, as a USB microphone's did on a tablet for an hour and a
 /// quarter (DECISIONS.md, 38). One stop is a break and no more. With the

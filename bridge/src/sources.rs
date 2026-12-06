@@ -165,29 +165,83 @@ pub struct Shared {
     pub kind: &'static str,
     pub label: String,
     pub sample_rate: u32,
-    /// An opened take's changes of position still to come: each is made
-    /// as the replay reaches its second, as it was made when the take was
-    /// heard.
-    moves: Mutex<VecDeque<(f64, String)>>,
+    /// An opened take's moves and breaks still to come, each made as the
+    /// replay reaches it; none for any other input.
+    replay: Mutex<Option<Replay>>,
     /// Whether a thread is reading the trend again ([`Shared::change`]).
     trend_reader: AtomicBool,
     /// Set when the app lets the session go: a trend being read stops.
     gone: AtomicBool,
 }
 
-impl Shared {
-    fn new(cfg: &Config, live_input: bool, kind: &'static str) -> Result<Arc<Shared>, String> {
-        Shared::with_moves(cfg, live_input, kind, VecDeque::new())
+/// What an opened take noted as it was heard, made again as its replay
+/// reaches each: the changes of position at the second of sound each was
+/// made, and the breaks where its sound stopped, at their frames (DECISIONS
+/// 64).
+struct Replay {
+    moves: VecDeque<(f64, String)>,
+    /// Each break's frame, and the seconds lost there.
+    breaks: VecDeque<(u64, f64)>,
+    rate: u32,
+    /// The frames of the take's sound given so far.
+    frames: u64,
+}
+
+impl Replay {
+    /// Give the take's next `block` to `s`: cut at each break inside it,
+    /// given there as its gap was, and each move made once the sound is past
+    /// its second. A move at a break's frame was made before the sound came
+    /// back, so it is made before the break is given.
+    fn feed(&mut self, s: &mut Session, block: Block) {
+        let Block { mut samples, at } = block;
+        loop {
+            self.make_moves(s);
+            match self.breaks.front().copied() {
+                Some((frame, gap_s)) if frame <= self.frames => {
+                    self.breaks.pop_front();
+                    s.replay_break(gap_s);
+                }
+                Some((frame, _)) if frame < self.frames + samples.len() as u64 => {
+                    let rest = samples.split_off((frame - self.frames) as usize);
+                    self.frames += samples.len() as u64;
+                    s.feed(Event::Audio(Block { samples, at }));
+                    samples = rest;
+                }
+                _ => {
+                    self.frames += samples.len() as u64;
+                    s.feed(Event::Audio(Block { samples, at }));
+                    break;
+                }
+            }
+        }
+        self.make_moves(s);
     }
 
-    fn with_moves(
+    /// The moves whose second the sound has reached, in seconds of sound as
+    /// the take noted them (`take_length`, the recorder's own count).
+    fn make_moves(&mut self, s: &mut Session) {
+        let heard = tg::take_length::length_s(self.frames, self.rate);
+        while self.moves.front().is_some_and(|m| m.0 <= heard) {
+            if let Some((_, code)) = self.moves.pop_front() {
+                s.set_position(&code);
+            }
+        }
+    }
+}
+
+impl Shared {
+    fn new(cfg: &Config, live_input: bool, kind: &'static str) -> Result<Arc<Shared>, String> {
+        Shared::with_replay(cfg, live_input, kind, None)
+    }
+
+    fn with_replay(
         cfg: &Config,
         live_input: bool,
         kind: &'static str,
-        moves: VecDeque<(f64, String)>,
+        replay: Option<Replay>,
     ) -> Result<Arc<Shared>, String> {
         Ok(Arc::new(Shared {
-            moves: Mutex::new(moves),
+            replay: Mutex::new(replay),
             session: Mutex::new(Session::new(cfg, live_input)?),
             meter: Mutex::new(Meter::new(cfg.sample_rate)),
             queue: Mutex::new(None),
@@ -250,7 +304,10 @@ impl Shared {
     /// [`replay_files`] for a take kept in parts: nothing between them,
     /// nothing begun again at an hour's end, and the take's clock running
     /// on across it, so a change of position in a later hour is made at
-    /// its own second.
+    /// its own second. Where the sound stopped while it was heard, the
+    /// take lists a break, and the replay gives it there as it was given
+    /// then: the time lost is in the take's clock again, and no reading is
+    /// fitted across it (DECISIONS 64).
     pub fn take(cfg: &Config, dir: &Path, speed: f64) -> Result<Arc<Shared>, String> {
         let kept = crate::catalog::read_take(dir)
             .ok_or_else(|| "This folder holds no take: it has no session.json.".to_string())?;
@@ -280,7 +337,13 @@ impl Shared {
             test_measure_s: None,
             ..cfg.clone()
         };
-        let shared = Shared::with_moves(&cfg, false, "take", kept.moves.into())?;
+        let replay = Replay {
+            moves: kept.moves.into(),
+            breaks: kept.breaks.into(),
+            rate: cap.sample_rate,
+            frames: 0,
+        };
+        let shared = Shared::with_replay(&cfg, false, "take", Some(replay))?;
         shared.spawn_capture(cap);
         Ok(shared)
     }
@@ -361,13 +424,10 @@ impl Shared {
         }
         let fed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut s = lock(&self.session);
-            s.feed(ev);
-            // An opened take's changes of position, as it reaches them.
-            let mut moves = lock(&self.moves);
-            while moves.front().is_some_and(|m| m.0 <= s.duration_s()) {
-                if let Some((_, code)) = moves.pop_front() {
-                    s.set_position(&code);
-                }
+            // An opened take's moves and breaks, as its sound reaches them.
+            match (ev, lock(&self.replay).as_mut()) {
+                (Event::Audio(b), Some(replay)) => replay.feed(&mut s, b),
+                (ev, _) => s.feed(ev),
             }
             (s.passes(), s.ended())
         }));
