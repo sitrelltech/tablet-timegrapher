@@ -1323,6 +1323,11 @@ sample for sample before its WAV goes, and named in `session.json`.
 - Share, Save a Copy and Delete wait for an hour being converted to
   finish, and keeping waits for them: none reads or deletes a take while
   one of its hours is being kept (the review's point).
+- A take opened while its last hour is being kept opens whole, though its
+  replay reaches that hour after its WAV has gone: core reads an hour kept
+  as FLAC in place of its WAV (`audio::kept`), and writes and checks the
+  FLAC before the WAV goes. `OpenWhileKeepingTest` opens a two-hour take
+  with its last hour caught mid-conversion, and hears all of it.
 - A take not kept is never converted: it goes at the next Listen as a WAV.
 - The screen now stays on through Stopping too.
 
