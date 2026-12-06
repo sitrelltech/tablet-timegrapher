@@ -9,6 +9,8 @@
 //! table by `session::positions_table`. The bridge hears the same sound
 //! block by block, as a microphone gives it.
 
+mod common;
+
 use std::time::SystemTime;
 
 use serde_json::Value;
@@ -614,8 +616,7 @@ fn a_test_24_hours_after_is_set_against_the_full_wind_test() {
     let now = positions::unix_now();
     kept.began_unix = now - 24.2 * 3600.0;
     kept.began_utc = "2026-12-03T05:30:00.000Z".into();
-    let takes = std::env::temp_dir().join(format!("tgbridge-wind-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&takes);
+    let takes = common::Scratch::new("wind");
     let take = takes.join("2026-12-03T05-30-00_DU");
     std::fs::create_dir_all(&take).unwrap();
     std::fs::write(take.join(positions::RESULTS_FILE), kept.to_json()).unwrap();
@@ -729,7 +730,6 @@ fn a_test_24_hours_after_is_set_against_the_full_wind_test() {
     };
     let why = Session::new(&bad, false).err().expect("refused");
     assert!(why.contains("full-wind test's results"), "{why}");
-    let _ = std::fs::remove_dir_all(&takes);
 }
 
 /// A full-wind test picked from a list read earlier is looked at again as
@@ -742,9 +742,7 @@ fn a_full_wind_test_out_of_its_window_is_refused_as_the_test_starts() {
     let mut kept = positions::Kept::from_json(&full.kept_test_json().expect("results to keep"))
         .expect("the results read back");
     kept.began_unix = positions::unix_now() - 40.0 * 3600.0;
-    let take = std::env::temp_dir().join(format!("tgbridge-wind-old-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&take);
-    std::fs::create_dir_all(&take).unwrap();
+    let take = common::Scratch::new("wind-old");
     std::fs::write(take.join(positions::RESULTS_FILE), kept.to_json()).unwrap();
     let cfg = Config {
         sample_rate: RATE,
@@ -754,7 +752,6 @@ fn a_full_wind_test_out_of_its_window_is_refused_as_the_test_starts() {
         ..Default::default()
     };
     let refused = Session::new(&cfg, false).err();
-    let _ = std::fs::remove_dir_all(&take);
     let why = refused.expect("refused as it starts");
     println!("{why}");
     assert!(why.contains("40 hours ago"), "{why}");

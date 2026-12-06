@@ -6,6 +6,8 @@
 //! `catalog::left_behind` says whether a folder is still recorded into, and
 //! brings one that is not up to its sound, with core's own calls.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -19,11 +21,8 @@ use tg::synth::SynthConfig;
 
 const RATE: u32 = 48_000;
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("tgbridge-left-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch(name: &str) -> common::Scratch {
+    common::Scratch::new(&format!("left-{name}"))
 }
 
 fn watch(seconds: f64) -> Vec<f32> {
@@ -78,7 +77,8 @@ fn left_unstopped(scratch_dir: &Path) -> PathBuf {
 
 #[test]
 fn a_take_left_unstopped_is_brought_up_to_its_sound_to_keep() {
-    let dir = left_unstopped(&scratch("mend"));
+    let scratch_dir = scratch("mend");
+    let dir = left_unstopped(&scratch_dir);
     let said = record(&dir)["duration_s"].as_f64().unwrap_or(0.0);
     assert!(said < 12.4, "its record lags its sound, as one left unstopped does: {said} s");
     // Looked at only: nothing is changed.
@@ -199,7 +199,8 @@ fn keeping_as_flac_waits_while_a_take_is_heard() {
 
 #[test]
 fn a_folder_with_no_sound_has_no_length() {
-    let dir = scratch("empty").join("2026-12-05T10-00-00_DU");
+    let scratch_dir = scratch("empty");
+    let dir = scratch_dir.join("2026-12-05T10-00-00_DU");
     std::fs::create_dir_all(&dir).unwrap();
     let looked = catalog::left_behind(&dir, true);
     assert_eq!(looked["in_use"], false);

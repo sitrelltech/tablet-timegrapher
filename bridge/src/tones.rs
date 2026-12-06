@@ -958,18 +958,35 @@ mod tests {
         }
     }
 
-    fn scratch(name: &str) -> PathBuf {
+    /// A tones file in a folder of the test's own, which goes with it when the
+    /// test is done, whether it passed or not: the tests left theirs behind.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn file(&self) -> PathBuf {
+            self.0.join("tones.json")
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn scratch(name: &str) -> Scratch {
         let dir = std::env::temp_dir().join(format!("tg-tones-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        dir.join("tones.json")
+        Scratch(dir)
     }
 
     /// What a take saw is remembered for its input, by the input, and
     /// forgotten when it has not been seen for a month.
     #[test]
     fn an_inputs_tones_are_remembered_and_forgotten() {
-        let path = scratch("remembered");
+        let folder = scratch("remembered");
+        let path = folder.file();
         let seen = |hz: f64, share: f64| Seen { hz, share, at_s: 20.0 };
         let mut usb = Memory::open(&path, "usb", "USB Microphone", 100);
         assert!(usb.tones().is_empty());
@@ -1000,7 +1017,8 @@ mod tests {
     /// and are written under that key alone from then on (DECISIONS 67).
     #[test]
     fn tones_kept_under_a_card_number_are_the_microphones() {
-        let path = scratch("card");
+        let folder = scratch("card");
+        let path = folder.file();
         let old = json!({
             "schema": SCHEMA,
             "inputs": {
@@ -1042,7 +1060,8 @@ mod tests {
     /// when it began.
     #[test]
     fn a_forget_during_a_take_stands() {
-        let path = scratch("forget");
+        let folder = scratch("forget");
+        let path = folder.file();
         let seen = |hz: f64, share: f64| Seen { hz, share, at_s: 20.0 };
         Memory::open(&path, "usb", "USB Microphone", 100)
             .remember(&[seen(9000.0, 0.5), seen(13_500.0, 0.1)], 100)

@@ -6,6 +6,8 @@
 //! The watch is core's synthetic one, with steady tones added over it as
 //! a USB microphone adds them (DECISIONS.md, 36 and 37).
 
+mod common;
+
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
@@ -76,11 +78,8 @@ fn heard(cfg: Config, sound: &[f32], microphone: bool) -> (Vec<f64>, Value) {
     (s.notch_hz(), s.snapshot(30.0))
 }
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("tgbridge-tones-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch(name: &str) -> common::Scratch {
+    common::Scratch::new(&format!("tones-{name}"))
 }
 
 fn num(v: &Value) -> f64 {
@@ -358,7 +357,8 @@ fn a_take_notes_the_tones_typed() {
 /// take knows nothing of it.
 #[test]
 fn what_a_take_saw_is_taken_out_of_the_inputs_next_take() {
-    let file = scratch("memory").join("tones.json");
+    let folder = scratch("memory");
+    let file = folder.join("tones.json");
     // 9 kHz all through; 13.33 kHz from 6 s in, after the first look.
     let sound = watch_with(45.0, &[Tone(9000.0, 0.02, 0.0), Tone(13_330.0, 0.012, 6.0)]);
     let on = |key: &str| Config {
@@ -491,7 +491,8 @@ fn a_look_starts_again_on_the_microphone_moved_to() {
 #[test]
 fn a_take_moved_to_another_microphone_remembers_no_tones() {
     for (at_s, when) in [(6.0, "after"), (1.0, "during")] {
-        let file = scratch(&format!("moved-{when}")).join("tones.json");
+        let folder = scratch(&format!("moved-{when}"));
+        let file = folder.join("tones.json");
         // Tones all through: a take that stayed on its microphone remembers both.
         let sound = watch_with(45.0, &two_tones());
         let cfg = Config {
@@ -517,7 +518,6 @@ fn a_take_moved_to_another_microphone_remembers_no_tones() {
         }
         let _ = s.stop();
         let known = tgbridge::tones::known_doc(&file, tgbridge::tones::today());
-        let _ = std::fs::remove_dir_all(file.parent().expect("its folder"));
         println!("moved {when} the first look: {known}");
         assert!(known["inputs"].as_array().is_none_or(Vec::is_empty), "nothing remembered: {known}");
     }
@@ -622,7 +622,8 @@ fn a_tone_typed_near_half_the_rate_is_not_notched() {
 /// 30 days (DECISIONS 55). With the watch on, the same tone is (as above).
 #[test]
 fn with_no_watch_on_the_stand_no_tone_is_taken() {
-    let file = scratch("no-watch").join("tones.json");
+    let folder = scratch("no-watch");
+    let file = folder.join("tones.json");
     let n = (45.0 * f64::from(RATE)) as usize;
     let quiet: Vec<f32> = (0..n)
         .map(|i| 0.02 * (2.0 * std::f64::consts::PI * 13_330.0 * i as f64 / f64::from(RATE)).sin() as f32)
@@ -656,7 +657,8 @@ fn with_no_watch_on_the_stand_no_tone_is_taken() {
 /// leaves enough (DECISIONS 66). A microphone's readings are current.
 #[test]
 fn a_watch_a_tone_hides_is_heard_and_the_tone_remembered() {
-    let file = scratch("drowned").join("tones.json");
+    let folder = scratch("drowned");
+    let file = folder.join("tones.json");
     let sound: Vec<f32> = watch_with(75.0, &[])
         .iter()
         .enumerate()

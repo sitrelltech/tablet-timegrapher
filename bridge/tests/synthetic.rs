@@ -7,6 +7,8 @@
 //! what `timegrapher analyze FILE` prints. The bridge feeds the same sound
 //! through the live engine block by block, as a microphone would.
 
+mod common;
+
 use std::time::SystemTime;
 
 use serde_json::Value;
@@ -422,9 +424,7 @@ fn the_demo_watch_loops_without_a_break() {
 /// against.
 #[test]
 fn a_saved_take_opens_again_in_core() {
-    let dir = std::env::temp_dir().join(format!("tgbridge-take-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::Scratch::new("take");
     let cfg = Config {
         save_dir: Some(dir.to_string_lossy().into_owned()),
         watch: "Bench Watch".into(),
@@ -681,9 +681,7 @@ fn feed_with_stops(s: &mut Session, audio: &tg::Audio, fed: &mut usize, to_s: f6
 /// break, and the take came out shorter by the time lost (DECISIONS 64).
 #[test]
 fn a_take_with_breaks_opens_again_with_them() {
-    let dir = std::env::temp_dir().join(format!("tgbridge-breaks-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::Scratch::new("breaks");
     let audio = watch(60.0, 28_800, 270.0, 5.0, 0.4);
     let cfg = Config {
         sample_rate: audio.sample_rate,
@@ -764,9 +762,7 @@ fn a_take_with_breaks_opens_again_with_them() {
 /// without a tone typed since (DECISIONS 65).
 #[test]
 fn a_take_opens_with_its_own_correction_settle_and_notches() {
-    let dir = std::env::temp_dir().join(format!("tgbridge-own-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::Scratch::new("own");
     let audio = watch(60.0, 28_800, 270.0, 5.0, 0.4);
     let cfg = Config {
         sample_rate: audio.sample_rate,
@@ -828,9 +824,7 @@ fn a_take_opens_with_its_own_correction_settle_and_notches() {
 /// (DECISIONS 68).
 #[test]
 fn a_take_names_the_microphone_android_routed_it_to() {
-    let dir = std::env::temp_dir().join(format!("tgbridge-routed-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::Scratch::new("routed");
     let audio = watch(2.0, 28_800, 270.0, 5.0, 0.4);
     let cfg = Config {
         sample_rate: audio.sample_rate,
@@ -895,9 +889,7 @@ fn the_rate_card_says_whose_clock_correction_it_is_read_with() {
 /// the first microphone's name.
 #[test]
 fn a_take_moved_to_another_microphone_breaks_there() {
-    let dir = std::env::temp_dir().join(format!("tgbridge-moved-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::Scratch::new("moved");
     let audio = watch(20.0, 28_800, 270.0, 5.0, 0.4);
     let rate = audio.sample_rate;
     let cfg = Config {
@@ -1296,9 +1288,7 @@ fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
 /// change of position at its second, and the same figures.
 #[test]
 fn a_kept_take_is_listed_and_opens_again_as_it_was_heard() {
-    let dir = std::env::temp_dir().join(format!("tgbridge-takes-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::Scratch::new("takes");
     let cfg = Config {
         save_dir: Some(dir.to_string_lossy().into_owned()),
         watch: "Bench Watch".into(),
@@ -1432,9 +1422,7 @@ fn kept_in_hours(take: &std::path::Path, to: &std::path::Path, sound: &tg::Audio
 /// 20 s and 30 s stand for the hours here.
 #[test]
 fn a_take_kept_in_two_files_opens_again_with_both() {
-    let dir = std::env::temp_dir().join(format!("tgbridge-hours-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::Scratch::new("hours");
     // Heard for 50 s, and turned crown up at 30 s.
     let audio = watch(50.0, 21_600, 260.0, -4.0, 0.4);
     let cfg = Config {
@@ -1602,9 +1590,7 @@ fn the_strip_overlays_are_the_trend_on_round_scales() {
 #[test]
 fn a_kept_tests_results_stay_beside_its_take() {
     use tgbridge::positions;
-    let dir = std::env::temp_dir().join(format!("tgbridge-test-take-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::Scratch::new("test-take");
     let cfg = Config {
         save_dir: Some(dir.to_string_lossy().into_owned()),
         watch: "Bench Watch".into(),
@@ -1713,9 +1699,7 @@ fn a_take_stopped_while_settling_reads_nothing_of_the_settle() {
 /// with the clock log no take may carry (DECISIONS 79).
 #[test]
 fn a_take_whose_sound_could_not_be_written_is_mended_at_stop() {
-    let dir = std::env::temp_dir().join(format!("tgbridge-unwritten-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::Scratch::new("unwritten");
     let cfg = Config {
         save_dir: Some(dir.to_string_lossy().into_owned()),
         software: "tgbridge test".into(),

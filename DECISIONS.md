@@ -2726,3 +2726,13 @@ with no change to the code:
 The review's other gaps were already covered, or said: the clock rule at a
 move to another microphone has tests (69 and 74), a take killed part way is
 mended in `left_behind`, and 70 says its status line's wiring has no test.
+
+### 104. The bridge's tests take their folders away
+
+The outside review of 2026-12-06 found that the bridge's tests left a
+`tgbridge-*` folder in the system's temporary folder for each test that
+writes takes or tones, on every run: about 816 MB had piled up. Each test's
+folder is now taken away when the test is done, whether it passed or not
+(`tests/common`'s `Scratch`, and the same in the tones file's own unit
+tests). A full run now leaves none. The folders left by earlier runs are
+the owner's to delete.
