@@ -87,6 +87,14 @@ private val FromWidth = 124.dp
 private val RowHeight = 34.dp
 
 /**
+ * What the Settle and Each Position fields say: while a test runs, what it settles and measures for,
+ * which it holds whatever the settings say now (to a test, a Settle of None is 5 s); else the
+ * settings, [settle] and [measure], which the next test takes (DECISIONS 62).
+ */
+internal fun testTimesShown(running: Boolean, doc: PositionsDoc?, settle: String, measure: String): Pair<String, String> =
+    if (running) Pair(doc?.settleText ?: settle, doc?.measureText ?: measure) else Pair(settle, measure)
+
+/**
  * The Positions Test pane: Settle and Each Position, the step panel while a
  * test runs, and the table core fills in, with core's position lines beside
  * it. A take with no test shows the table of the positions marked on the
@@ -129,16 +137,18 @@ fun PositionsPane(
         ToolRow(Modifier.fillMaxWidth().height(Dimens.topRow).padding(horizontal = Dimens.gap12)) {
             Txt(Pane.PositionsTest.title, Type.caption(), color = p.text, modifier = Modifier.padding(end = 8.dp))
             ToolSeparator()
+            val (settleShown, measureShown) =
+                testTimesShown(running, doc, Native.durationText(vm.settleS), Native.durationText(vm.testMeasureS))
             Txt("Settle", Type.small())
             Box {
-                MenuField(Native.durationText(vm.settleS), { menu = "settle" }, Modifier.width(108.dp), enabled = !running)
+                MenuField(settleShown, { menu = "settle" }, Modifier.width(108.dp), enabled = !running)
                 if (menu == "settle") {
                     TimeMenu(choices.settles, vm.settleS, { menu = null }, under, { typing = "settle" }, vm::setSettle)
                 }
             }
             Txt("Each Position", Type.small())
             Box {
-                MenuField(Native.durationText(vm.testMeasureS), { menu = "measure" }, Modifier.width(108.dp), enabled = !running)
+                MenuField(measureShown, { menu = "measure" }, Modifier.width(108.dp), enabled = !running)
                 if (menu == "measure") {
                     TimeMenu(choices.measures, vm.testMeasureS, { menu = null }, under, { typing = "measure" }, vm::setTestMeasure)
                 }

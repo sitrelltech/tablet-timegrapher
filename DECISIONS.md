@@ -1671,3 +1671,30 @@ lever) the table's beat errors are the drop's; with the Omega 2500 (a
 co-axial) they are the unlock's, 0.599 ms where the lever's were 0.600.
 The lever's take retuned to the Omega 2500 now gives the co-axial's table;
 before the change it kept the lever's.
+
+### 62. Three labels say what the session used
+
+The review of 2026-12-05 (B13) found three labels that gave the setting,
+or a count, where the screen showed something else:
+- The Positions Test pane's Settle and Each Position fields showed the
+  settings while a test ran. A test settles 5 s at least (a Settle of None
+  is 5 s to it), and holds its times when Settings changes them, so a test
+  started with Settle None read "0 s" while it counted down from 5. While
+  a test runs the fields now show the times it uses, which the session
+  already sent and nothing drew (`settle_text`, `measure_text`); else the
+  settings, which the next test takes.
+- The Charts pane named its points by a new Average Over the moment it was
+  picked, while they were the old ones until the take was read again in
+  the background (seconds on the tablet). Meanwhile the heading now says
+  "20 s readings, being read again", from the trend's `behind`, which the
+  session also sent unread.
+- The calibre picker said "86 Common Calibres" with nothing typed, and
+  asked core for 80 rows: six could not be reached without typing. With
+  nothing typed it now asks for them all. A search still lists the 80 that
+  match best under its count of matches.
+
+Tests: `LabelsTest` (unit) holds the fields and the heading to these rules,
+which are new, so there was no earlier code for them to fail on;
+`BridgeTest.theCalibreTableCrosses` (device) now asks for the rows the
+picker asks for and finds every common calibre among them, where 80 were
+fewer than the 86 it counts.

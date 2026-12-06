@@ -50,6 +50,12 @@ import java.text.NumberFormat
 import java.util.Locale
 
 /**
+ * How many rows the calibre picker asks for: with nothing typed, every common calibre, which the
+ * list says it holds (it asked for 80 of the 86, DECISIONS 62); a search, the 80 that match best.
+ */
+internal fun calibreRowsAsked(query: String): Int = if (query.isBlank()) Int.MAX_VALUE else 80
+
+/**
  * The calibre picker: a search field over the list it filters, as the
  * desktop's is. The table and the search are core's; with nothing typed it
  * lists the common, modern calibres. Picking one sets the beat rate and
@@ -64,7 +70,7 @@ fun CalibreMenu(
 ) {
     val p = LocalPalette.current
     var query by remember { mutableStateOf("") }
-    val hits = remember(query) { calibreSearch(query, 80) }
+    val hits = remember(query) { calibreSearch(query, calibreRowsAsked(query)) }
     val count = remember { NumberFormat.getIntegerInstance(Locale.US) }
     Popup(offset = offset, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
         Column(

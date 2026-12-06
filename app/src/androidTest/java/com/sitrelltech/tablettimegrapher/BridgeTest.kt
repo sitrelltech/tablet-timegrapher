@@ -20,6 +20,7 @@ import com.sitrelltech.tablettimegrapher.core.checkClockPpm
 import com.sitrelltech.tablettimegrapher.core.checkLift
 import com.sitrelltech.tablettimegrapher.core.takesIn
 import com.sitrelltech.tablettimegrapher.core.tonesKnownIn
+import com.sitrelltech.tablettimegrapher.ui.settings.calibreRowsAsked
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -74,8 +75,11 @@ class BridgeTest {
         assertEquals(28_800, detail.bph)
         assertEquals(50.0, detail.liftDeg!!, 0.0)
         assertNull(calibreDetail("no such calibre anywhere"))
-        // Nothing typed lists the common calibres.
-        assertTrue(calibreSearch("").rows.all { it.common })
+        // Nothing typed lists the common calibres, every one the list says it holds (DECISIONS 62).
+        val common = calibreSearch("", calibreRowsAsked(""))
+        assertTrue(common.rows.all { it.common })
+        assertEquals(common.total, common.rows.size)
+        assertTrue("dozens: ${common.total}", common.total > 80)
     }
 
     /** A card's figure as a number, for a test that holds it to a range: "+5.1", "−20.0", "270°". */

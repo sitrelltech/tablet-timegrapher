@@ -88,6 +88,15 @@ private fun mark(v: Double, step: Double, signed: Boolean): String {
 }
 
 /**
+ * What the heading says of the charts' [points]: readings over [average] (Average Over), and how
+ * many. A new Average Over is the session's at once, but its readings are read again in the
+ * background (seconds on the tablet) and the old ones stay on show meanwhile ([behind]): the
+ * heading says so rather than naming them by the new one (DECISIONS 62).
+ */
+internal fun chartsHeading(average: String, points: Int, behind: Boolean): String =
+    if (behind) "$average readings, being read again" else "$average readings ($points)"
+
+/**
  * The Charts pane: the readings over the whole take, each a reading over
  * Average Over as the cards read it. Rate comes first; the three toggles
  * at the left of the toolbar show or hide each chart and stay in their
@@ -117,7 +126,8 @@ fun ChartsPane(vm: BenchViewModel, settings: AppSettings, snapshot: Snapshot?) {
             val trend = snapshot?.trend
             if (trend != null && trend.t.isNotEmpty()) {
                 // Say what the points are, and how many.
-                Txt("${vm.core.averages.firstOrNull { it.s == snapshot.averageS }?.text ?: "${snapshot.averageS} s"} readings (${trend.t.size})", Type.small())
+                val average = vm.core.averages.firstOrNull { it.s == snapshot.averageS }?.text ?: "${snapshot.averageS} s"
+                Txt(chartsHeading(average, trend.t.size, trend.behind), Type.small())
             }
             CardHelp(Pane.Charts.title, Help.charts)
         }
