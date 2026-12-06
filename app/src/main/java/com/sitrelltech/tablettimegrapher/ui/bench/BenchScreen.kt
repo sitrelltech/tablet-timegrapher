@@ -341,6 +341,26 @@ internal fun listenWords(phase: Phase, snapshot: Snapshot?, openingOf: String? =
 internal fun oneRow(width: Dp, textScale: Float, fontScale: Float): Boolean = width >= 1180.dp * textScale * fontScale
 
 /**
+ * The Calibre card's beat rate menu: none set first, then the rate Auto found to hold, the standard
+ * rates, and Other. [table] is the calibre's own rate, [found] what Auto heard, [set] the rate the
+ * take is read at.
+ */
+internal fun rateMenuItems(table: Int?, found: Int?, set: Int?, autoText: String?, standard: List<Int>): List<MenuItem<Int?>> =
+    buildList {
+        // None set: with a calibre that has a rate of its own, its rate, named as Settings names it.
+        // It said "Auto" there, and gave the calibre's rate, never one heard (DECISIONS 98).
+        if (table != null) {
+            add(MenuItem<Int?>(null, "The Calibre's, $table bph", "The rate of the calibre picked."))
+        } else {
+            add(MenuItem<Int?>(null, "Auto", autoText ?: "The beat rate is heard from the watch."))
+        }
+        // Once Auto has found the rate, it can be held, so noise can't move it.
+        if (set == null && found != null) add(MenuItem<Int?>(found, "Hold $found bph", separated = true))
+        standard.forEachIndexed { i, b -> add(MenuItem<Int?>(b, "$b bph", separated = i == 0)) }
+        add(MenuItem<Int?>(-1, "Other…", separated = true))
+    }
+
+/**
  * What the take on the bench is read with, as given: its own calibre, beat rate and lift, an opened
  * take's not Settings'. With no take, what Settings would start one with (DECISIONS 85).
  */
@@ -440,17 +460,17 @@ private fun ReadingsCards(
         },
         rateMenu = {
             if (menu == Menu.Rate) {
-                val found = rate?.autoFigure?.toIntOrNull()
-                val items = buildList {
-                    add(MenuItem<Int?>(null, "Auto", rate?.autoText ?: "The beat rate is heard from the watch."))
-                    // Once Auto has found the rate, it can be held, so noise can't move it.
-                    if (set == null && found != null) add(MenuItem<Int?>(found, "Hold $found bph", separated = true))
-                    core.standardBph.forEachIndexed { i, b -> add(MenuItem<Int?>(b, "$b bph", separated = i == 0)) }
-                    add(MenuItem<Int?>(-1, "Other…", separated = true))
-                }
+                val items = rateMenuItems(
+                    table = detail?.bph,
+                    found = rate?.autoFigure?.toIntOrNull(),
+                    set = set,
+                    autoText = rate?.autoText,
+                    standard = core.standardBph,
+                )
                 PopupMenu(
                     items = items,
-                    current = set,
+                    // The rate given to the take: none where it is the calibre's, which ticks that item.
+                    current = if (detail?.bph != null) given.bph else set,
                     onPick = { picked -> if (picked == -1) onTypeRate() else vm.setBph(picked) },
                     onDismiss = close,
                     offset = under,

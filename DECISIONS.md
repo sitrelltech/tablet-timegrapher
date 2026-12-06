@@ -2608,3 +2608,20 @@ rows, and their text fits.
 Tests: `CardsFitTest.aLongRateIsShownWholeBesideItsSpread` (device), where
 "+123.4" was cut; `OneRowTest` (unit), where Android's large font kept the
 one row at 1,280 dp.
+
+### 98. The Calibre card names the calibre's own rate as Settings does
+
+The outside review of 2026-12-06 (T08-03, confirmed) found that the
+Calibre card's beat rate menu always named its first item, no rate set,
+"Auto". With a calibre that has a rate of its own, no rate set gives that
+rate (core's `set_rate::set`), so "Auto" kept the rate at, or brought it
+back to, the calibre's (21,600 for an NH35A), never one heard; its caption
+could read "21600 bph found" meanwhile, and Settings named the same item
+"The Calibre's, 21600 bph". The card's first item is now named as Settings
+names it where the calibre has a rate, and "Auto" only where none applies,
+and its tick goes by the rate given to the take, so that item is ticked
+when the calibre's rate is in use.
+
+Test: `RateMenuTest` (unit): with a calibre's rate of 21,600 the first item
+reads "The Calibre's, 21600 bph", where it read "Auto"; with none, "Auto",
+with what Auto found to hold.
