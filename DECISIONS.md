@@ -2389,3 +2389,18 @@ Test: `snapshot_parts::the_trend_read_again_reads_nothing_in_a_break`: 20 s,
 a break of ten minutes, 20 s more, then Average Over changed and the trend
 read again. Before the change it had nine readings inside the break and 29
 points where 37 were heard; it now has none inside and 37.
+
+### 88. A beat rate picked on a stopped take keeps its strip
+
+The strip is drawn from an anchor set on the take's first beats, and a new
+beat rate lets it go. The outside review of 2026-12-06 (S04) found that it
+was set again only as more sound was heard, so on a stopped take, or one
+opened and played to its end, a rate picked whose beats core keeps (the
+rate Auto found, held) left the strip empty under the cards' figures until
+Centre was pressed. The anchor is now set again at once from the beats
+there are. Where core began its beats again, which side's unlock is the
+earlier is left for the new beats' readings to say, as at a take's start.
+
+Test: `snapshot_parts::a_rate_picked_on_a_stopped_take_keeps_its_strip`:
+30 s of the synthetic watch on Auto, stopped, then 21,600 bph held. Before
+the change the strip went from 174 beats to none; it now keeps them.

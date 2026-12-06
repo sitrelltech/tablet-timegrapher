@@ -1656,9 +1656,20 @@ impl Session {
         let rate_changed = a.bph != was_bph;
         let reads_otherwise = now.lift_deg() != was_lift || a.lift_known != was_known || a.amplitude.escapement != was_esc;
         if a.bph != was_bph {
-            self.live.set_bph(a.bph);
-            // A new rate starts the beats again, and the strip with them.
+            let stand = self.live.set_bph(a.bph);
+            // A new rate starts the strip again: anchored at once on the
+            // beats there are, as a stopped take gets no more sound to
+            // anchor it, and its strip stood empty until Centre
+            // (DECISIONS 88).
             self.anchor = None;
+            self.anchor_from_first_beats();
+            self.strip_generation += 1;
+            if !stand {
+                // Core began its beats again: which side's unlock is the
+                // earlier is for the new beats' readings to say.
+                self.sides = 0.0;
+                self.tick_ahead = 0.0;
+            }
         }
         if now.lift_deg() != was_lift {
             self.live.set_lift(now.lift_deg());

@@ -213,3 +213,21 @@ fn the_trend_read_again_reads_nothing_in_a_break() {
     assert!(inside.is_empty(), "no reading in the ten minutes with no sound: {inside:?}");
     assert!(again.iter().any(|&t| t < 20.0) && again.iter().any(|&t| t > 620.0), "readings either side: {again:?}");
 }
+
+/// A beat rate picked on a stopped take keeps its strip. The strip's
+/// anchor was let go with the rate and set again only as more sound came:
+/// a take stopped, or opened and played to its end, showed an empty strip
+/// under the cards' figures until Centre was pressed (DECISIONS 88).
+#[test]
+fn a_rate_picked_on_a_stopped_take_keeps_its_strip() {
+    let mut s = heard(30.0, &[]);
+    let _ = s.stop();
+    let beats = |s: &Session| s.snapshot(30.0)["strip"]["beats"].as_array().map_or(0, Vec::len);
+    let stopped = beats(&s);
+    assert!(stopped > 0, "the strip as the take stopped");
+    // The rate Auto found, held: core keeps the beats it read at it.
+    s.retune(Some(21_600), None, "");
+    let held = beats(&s);
+    println!("{stopped} beats on the strip at Stop, {held} with the rate held");
+    assert!(held > 0, "the strip still drawn with the rate held");
+}
