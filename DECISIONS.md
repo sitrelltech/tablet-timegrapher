@@ -2193,3 +2193,21 @@ The demo watch's take loses its recording after 15 s as a failed write
 does, listens on to 25 s, and is stopped: no clock log, no lock, and its
 record's length within 0.2 s of the sound on disk. With Stop's mend taken
 out, the clock log stays.
+
+### 80. A take stopped while the watch settles reads nothing of the settle
+
+While listening, nothing is read while the watch settles after a move
+(Settle, 20 s by default). The outside review of 2026-12-06 (S06,
+confirmed) found that Stop cleared the settle and read the take's closing
+reading all the same, over the disturbed beats of the stretch just begun:
+a take or test stopped 10 to 20 s into a settle showed that figure on the
+cards, added a trend point inside the settle, and kept it as the take's
+result in `session.json`. Stop now notes a settle under way and takes no
+closing reading then, so the cards show no figure, the trend gets no point
+and no result is kept; a setting changed on the stopped take does not read
+it either. The positions table already left a settle out.
+
+Test: `synthetic::a_take_stopped_while_settling_reads_nothing_of_the_settle`.
+30 s dial up, then crown up, stopped 15 s into a 20 s settle: no reading,
+no result, no trend point after the move, and none after a change of
+Average Over. Before the change the cards read +5.01 s/d from the settle.

@@ -581,6 +581,9 @@ pub struct Session {
     /// Whether the take's recorder was let go before Stop, its sound not
     /// written ([`Self::lose_recording`]).
     rec_lost: bool,
+    /// Whether the take was stopped while the watch settled after a move:
+    /// nothing of that stretch is read (DECISIONS 80).
+    stopped_settling: bool,
 
     /// The Positions Test on the bench, running or finished.
     test: Option<positions::Test>,
@@ -878,6 +881,7 @@ impl Session {
             plugs_in: false,
             input_name: None,
             rec_lost: false,
+            stopped_settling: false,
             test,
             kept_test: None,
             test_live: None,
@@ -1692,7 +1696,7 @@ impl Session {
 
     /// The cards' reading read again now, after a setting changed.
     fn read_again(&mut self) {
-        let settling = self.settle_left(self.live.duration_s()).is_some();
+        let settling = self.settle_left(self.live.duration_s()).is_some() || self.stopped_settling;
         if self.live.duration_s() > 0.0 && !settling {
             self.last = Some(self.live.reading(self.average_s));
             self.note_sides();
@@ -1795,6 +1799,9 @@ impl Session {
             let _ = memory.remember(self.follow.seen(), tones::today());
         }
         self.state = State::Stopped;
+        // Stopped while the watch settled after a move: nothing of the
+        // stretch it settles in is read, as while listening (DECISIONS 80).
+        self.stopped_settling = self.settle_left(self.live.duration_s()).is_some();
         self.settle_to = None;
         // A test stopped part way keeps the positions measured so far.
         let now = self.live.duration_s();
@@ -1807,7 +1814,11 @@ impl Session {
         self.finish_test();
         self.follow_numbering();
         self.anchor_from_first_beats();
-        if self.live.duration_s() > 0.0 {
+        if self.stopped_settling {
+            // No closing reading: no figure on the cards, no trend point
+            // and no result saved from beats still settling.
+            self.last = None;
+        } else if self.live.duration_s() > 0.0 {
             let r = self.live.reading(self.average_s);
             // The figure the cards stop on, as the trend's newest point.
             self.keep(r.time_s, &r);

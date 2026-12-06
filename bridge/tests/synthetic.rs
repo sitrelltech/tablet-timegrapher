@@ -1629,6 +1629,35 @@ fn a_kept_tests_results_stay_beside_its_take() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A take stopped while the watch settles after a move reads nothing of
+/// the stretch it settles in, as while listening: no figure, no trend point
+/// and no result kept. It read the disturbed beats and kept them as the
+/// take's result (DECISIONS 80).
+#[test]
+fn a_take_stopped_while_settling_reads_nothing_of_the_settle() {
+    let audio = watch(45.0, 28_800, 270.0, 5.0, 0.4);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        average_s: 10.0,
+        settle_s: 20.0,
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    let rate = audio.sample_rate as usize;
+    feed(&mut s, &audio.samples[..30 * rate], audio.sample_rate);
+    s.set_position("CU");
+    feed(&mut s, &audio.samples[30 * rate..], audio.sample_rate);
+    let _ = s.stop();
+    let snap = s.snapshot(60.0);
+    assert!(snap["reading"].is_null(), "no figure from beats settling: {}", snap["reading"]["rate_s_per_day"]);
+    assert!(s.result_doc().is_none(), "no result kept");
+    let t = snap["trend"]["t_s"].as_array().expect("the trend").iter().map(num).collect::<Vec<_>>();
+    assert!(t.iter().all(|&x| x <= 30.0), "no trend point in the settle: {:?}", t.last());
+    // Nor once a setting changes on the stopped take.
+    s.set_average(20.0);
+    assert!(s.snapshot(60.0)["reading"].is_null());
+}
+
 /// A take whose sound could not be written (a full or failing store) lets
 /// its recorder go and listens on; at Stop it is mended as a take left
 /// unfinished is: its record brought up to its sound, its lock and its clock
