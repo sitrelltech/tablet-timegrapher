@@ -36,6 +36,10 @@ import com.sitrelltech.tablettimegrapher.core.ScratchTakes
 import com.sitrelltech.tablettimegrapher.core.SessionConfig
 import com.sitrelltech.tablettimegrapher.core.Snapshot
 import com.sitrelltech.tablettimegrapher.core.Shelved
+import com.sitrelltech.tablettimegrapher.core.TakeCheck
+import com.sitrelltech.tablettimegrapher.core.Unpacked
+import com.sitrelltech.tablettimegrapher.core.ZipSource
+import com.sitrelltech.tablettimegrapher.core.checkTake
 import com.sitrelltech.tablettimegrapher.core.TakeDoc
 import com.sitrelltech.tablettimegrapher.core.TakeTransfer
 import com.sitrelltech.tablettimegrapher.core.TakeZips
@@ -349,8 +353,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun roomToPack(dir: File, free: Long): Boolean {
         val bytes = dir.listFiles().orEmpty().filter { it.isFile }.sumOf { it.length() }
-        val left = free - bytes
-        if (left > 0 && Engine.minutesToRun(left, 0, core.preferredSampleRate) >= ROOM_TO_START_MIN) return true
+        if (roomLeft(bytes, free)) return true
         val app = getApplication<Application>()
         engine.report(
             "Packing this take needs ${Formatter.formatShortFileSize(app, bytes)}, and the tablet has " +
@@ -358,6 +361,15 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
                 "still have room for a take. Delete takes you no longer need, or free some space, then try again.",
         )
         return false
+    }
+
+    /**
+     * Whether [bytes] more, with [free] bytes free, still leave room for a take after them, by the rule
+     * Listen starts a take by (DECISIONS 53 and 93).
+     */
+    private fun roomLeft(bytes: Long, free: Long): Boolean {
+        val left = free - bytes
+        return left > 0 && Engine.minutesToRun(left, 0, core.preferredSampleRate) >= ROOM_TO_START_MIN
     }
 
     /** The zip made by [zipTake] as something another app may read. */
@@ -499,6 +511,131 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
                 lines = notSaved,
             )
         }
+    }
+
+    /** Where a zip being imported is unpacked, beside Takes: a take goes into Takes whole, or not at all. */
+    private val importingDir: File get() = File(storage, "importing")
+
+    /** The zips [uris] picked through Android's own picker, imported. */
+    fun importTakesFrom(uris: List<Uri>) {
+        val resolver = getApplication<Application>().contentResolver
+        importTakes(
+            uris.map { uri ->
+                var name = uri.lastPathSegment ?: "A zip"
+                var bytes: Long? = null
+                try {
+                    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) {
+                            c.getString(0)?.let { name = it }
+                            if (!c.isNull(1)) bytes = c.getLong(1)
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Named by its address, and its room looked at as it is written.
+                }
+                ZipSource(name, bytes) {
+                    try {
+                        resolver.openInputStream(uri)
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            },
+        )
+    }
+
+    /**
+     * Import Takes: each zip in [sources], in Save a Copy's form, taken into Takes as a take of its
+     * own under its folder's name, one after another, how far it has got said as it goes and what
+     * came of each said at the end. Each is unpacked beside Takes, checked by core's reading of a take
+     * (bridge `catalog::check_take`), and only then moved in whole. One already in Takes, one with no
+     * room for it by Listen's rule, a damaged zip and one not of that form are left out, each said in
+     * words (DECISIONS 120).
+     */
+    fun importTakes(sources: List<ZipSource>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!_packing.compareAndSet(expect = false, update = true)) {
+                engine.report("A take is being packed: import takes once it is done.")
+                return@launch
+            }
+            val notTaken = mutableListOf<String>()
+            var taken = 0
+            try {
+                for ((i, source) in sources.withIndex()) {
+                    _transfer.value = TakeTransfer("Importing", i + 1, sources.size)
+                    val why = importOne(source)
+                    if (why == null) taken++ else notTaken += "${source.name}: $why"
+                }
+            } finally {
+                importingDir.deleteRecursively()
+                _transfer.value = null
+                _packing.value = false
+            }
+            _takes.value = listTakes()
+            // An hour brought in as a WAV is kept as FLAC, as a take's last hour is after Stop (DECISIONS 49).
+            FlacKeeper.keepPending(takesDir)
+            _transferReport.value = TransferReport(
+                title = "Import Takes",
+                summary = when {
+                    notTaken.isEmpty() && taken == 1 -> "The take was imported into Takes."
+                    notTaken.isEmpty() -> "All $taken takes were imported into Takes."
+                    else -> "$taken of ${sources.size} were imported into Takes. Not imported:"
+                },
+                lines = notTaken,
+            )
+        }
+    }
+
+    /** Take the zip [source] into Takes; why not, in a sentence, where it is not taken in. */
+    private fun importOne(source: ZipSource): String? {
+        val staging = importingDir.apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val app = getApplication<Application>()
+        // Room for it, where its size is known, before anything is written; then as it is written.
+        source.bytes?.let { bytes ->
+            val free = staging.usableSpace
+            if (!roomLeft(bytes, free)) {
+                return "Importing it needs ${Formatter.formatShortFileSize(app, bytes)}, and the tablet has " +
+                    "${Formatter.formatShortFileSize(app, free.coerceAtLeast(0))} free: too little to take it in and " +
+                    "still have room for a take. Delete takes you no longer need, or free some space, then import it."
+            }
+        }
+        val input = source.open() ?: return "It could not be read."
+        val unpacked = try {
+            TakeZips.unpack(
+                input,
+                staging,
+                refuse = { folder -> if (File(takesDir, folder).exists()) "$folder is already in Takes, so it was left as it is." else null },
+                room = {
+                    if (roomLeft(0, staging.usableSpace)) {
+                        null
+                    } else {
+                        "The tablet ran out of room for it, keeping room for a take. Delete takes you no longer need, " +
+                            "or free some space, then import it."
+                    }
+                },
+            )
+        } catch (e: IOException) {
+            return "It could not be imported: ${e.message ?: "no reason given"}."
+        }
+        val dir = when (unpacked) {
+            is Unpacked.Refused -> return unpacked.why
+            is Unpacked.Take -> unpacked.dir
+        }
+        // A take as core reads one: its session.json, and every hour it lists (DECISIONS 120).
+        val check = try {
+            checkTake(dir.absolutePath)
+        } catch (e: IllegalStateException) {
+            TakeCheck(why = e.message)
+        } catch (e: IllegalArgumentException) {
+            TakeCheck(why = e.message)
+        }
+        if (!check.ok) return "${dir.name}: ${check.why ?: "it is not a take core can read."}"
+        val into = File(takesDir, dir.name)
+        if (into.exists()) return "${dir.name} is already in Takes, so it was left as it is."
+        return if (dir.renameTo(into)) null else "It could not be moved into Takes."
     }
 
     /**

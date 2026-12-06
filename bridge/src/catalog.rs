@@ -523,6 +523,43 @@ pub fn takes(dir: &str) -> Value {
     json!({ "dir": dir, "takes": found })
 }
 
+/// Whether the folder `dir` holds a take as core's recorder keeps one, for
+/// Import Takes (DECISIONS 120): a `session.json` that reads as a take's,
+/// with its sample rate and the hours of its sound, and each of those hours
+/// there, an hour kept as FLAC read as its FLAC (core's `audio::kept_path`),
+/// and one core can read (`audio::info`). Why not, in a sentence, where it
+/// does not.
+pub fn check_take(dir: &std::path::Path) -> Value {
+    let record = tg::take::RECORD;
+    let refused = |why: String| json!({ "ok": false, "why": why });
+    let Ok(text) = std::fs::read_to_string(dir.join(record)) else {
+        return refused(format!("It holds no {record} that can be read."));
+    };
+    let Ok(s) = serde_json::from_str::<Value>(&text) else {
+        return refused(format!("Its {record} can't be read: it is not as core writes one."));
+    };
+    if !s["sample_rate"].as_u64().is_some_and(|r| r > 0) {
+        return refused(format!("Its {record} gives no sample rate, as a take's does."));
+    }
+    let Some(hours) = s["segments"].as_array() else {
+        return refused(format!("Its {record} lists no sound, as a take's does."));
+    };
+    for hour in hours {
+        let Some(name) = hour.as_str().filter(|n| !n.is_empty() && !n.contains(['/', '\\'])) else {
+            return refused(format!("Its {record} lists its sound in a form core does not write."));
+        };
+        let listed = dir.join(name);
+        if !listed.is_file() && tg::audio::kept_path(&listed).is_none() {
+            return refused(format!("Its sound {name} is missing."));
+        }
+        if let Err(e) = tg::audio::info(&listed) {
+            let e = e.to_string();
+            return refused(format!("Its sound {name} can't be read: {}.", e.trim_end_matches('.')));
+        }
+    }
+    json!({ "ok": true, "why": null })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -235,6 +235,9 @@ object Help {
         "- Delete asks first.",
         "## Every Take",
         "- Save Every Take writes each take as a zip of its own, as Save a Copy does, into a folder you pick.",
+        "- Import Takes brings takes in from such zips, one or many, each into Takes under its own name: from " +
+            "another tablet, or a copy of this app installed under another name.",
+        "- A take already in Takes, a damaged zip or one that holds no take is left out, and the end says why.",
     )
 
     val scope = listOf(

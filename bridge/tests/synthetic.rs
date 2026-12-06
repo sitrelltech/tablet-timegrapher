@@ -1674,6 +1674,47 @@ fn a_take_read_again_says_afresh_which_sides_unlock_is_the_earlier() {
     assert!((apart(&again) - apart(&straight)).abs() < 0.01, "as the take opened straight draws them");
 }
 
+/// Import Takes takes in only a folder core reads as a take: its
+/// session.json a take's, and each hour it lists there, one kept as FLAC
+/// read as its FLAC, and readable; why not, in a sentence, where it is not
+/// (DECISIONS 120).
+#[test]
+fn a_folder_is_taken_for_a_take_only_where_core_reads_one() {
+    let dir = common::Scratch::new("check-take");
+    let take = heard_at_a_wrong_rate(&dir);
+    assert_eq!(catalog::check_take(&take), serde_json::json!({ "ok": true, "why": null }));
+    let why = |take: &std::path::Path| catalog::check_take(take)["why"].as_str().unwrap_or_default().to_string();
+    let record = take.join("session.json");
+    let kept = std::fs::read_to_string(&record).expect("its record");
+    let s: Value = serde_json::from_str(&kept).expect("its record reads");
+    let hour = s["segments"][0].as_str().expect("an hour").to_string();
+    assert!(hour.ends_with(".flac"), "kept as FLAC: {hour}");
+    // An hour listed as its WAV, kept as FLAC since, is read as its FLAC.
+    std::fs::write(&record, kept.replace(&hour, &hour.replace(".flac", ".wav"))).expect("written");
+    assert_eq!(catalog::check_take(&take)["ok"], true, "{}", why(&take));
+    std::fs::write(&record, &kept).expect("written");
+    // An hour missing, then one that is not sound.
+    let sound = take.join(&hour);
+    let aside = dir.join("aside.flac");
+    std::fs::rename(&sound, &aside).expect("moved aside");
+    assert_eq!(why(&take), format!("Its sound {hour} is missing."));
+    std::fs::write(&sound, b"not a FLAC at all").expect("written");
+    assert!(why(&take).starts_with(&format!("Its sound {hour} can't be read: ")), "{}", why(&take));
+    std::fs::rename(&aside, &sound).expect("put back");
+    assert_eq!(catalog::check_take(&take)["ok"], true);
+    // Its record: not as core writes one, not a take's, or not there.
+    std::fs::write(&record, "{").expect("written");
+    assert_eq!(why(&take), "Its session.json can't be read: it is not as core writes one.");
+    std::fs::write(&record, r#"{"segments": []}"#).expect("written");
+    assert_eq!(why(&take), "Its session.json gives no sample rate, as a take's does.");
+    std::fs::write(&record, r#"{"sample_rate": 48000}"#).expect("written");
+    assert_eq!(why(&take), "Its session.json lists no sound, as a take's does.");
+    std::fs::write(&record, r#"{"sample_rate": 48000, "segments": ["../elsewhere.flac"]}"#).expect("written");
+    assert_eq!(why(&take), "Its session.json lists its sound in a form core does not write.");
+    std::fs::remove_file(&record).expect("removed");
+    assert_eq!(why(&take), "It holds no session.json that can be read.");
+}
+
 /// A beat rate picked while a take is read whole: the take is read again
 /// at it once the read under way is made, its readings never left at the
 /// rate it was read at, said to be the one picked (DECISIONS 106).

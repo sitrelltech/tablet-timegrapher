@@ -9,8 +9,11 @@ import com.sitrelltech.tablettimegrapher.core.BridgeJson
 import com.sitrelltech.tablettimegrapher.core.DemoWatch
 import com.sitrelltech.tablettimegrapher.core.Native
 import com.sitrelltech.tablettimegrapher.core.Shelved
+import com.sitrelltech.tablettimegrapher.core.TakeZips
 import com.sitrelltech.tablettimegrapher.core.TransferReport
 import com.sitrelltech.tablettimegrapher.core.ZipShelf
+import com.sitrelltech.tablettimegrapher.core.ZipSource
+import com.sitrelltech.tablettimegrapher.core.takesIn
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -22,7 +25,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.zip.ZipFile
 
-/** Takes moved off the tablet and back as zips: Save Every Take (DECISIONS 119). */
+/** Takes moved off the tablet and back as zips: Save Every Take and Import Takes (DECISIONS 119 and 120). */
 @RunWith(AndroidJUnit4::class)
 class TakeTransferTest {
     private val rate = 48_000
@@ -150,6 +153,92 @@ class TakeTransferTest {
             good.deleteRecursively()
             bad.deleteRecursively()
             folder.deleteRecursively()
+        }
+    }
+
+    /** Zips as the picker gives them to import: each by its name and size. */
+    private fun sourcesOf(vararg zips: File) = zips.map { z -> ZipSource(z.name, z.length()) { z.inputStream() } }
+
+    /**
+     * A take of two hours kept as FLAC, saved by Save Every Take and imported again, comes back exactly:
+     * every file byte for byte, listed in Takes with its two hours and its length, and nothing is left
+     * beside Takes (DECISIONS 120).
+     */
+    @Test
+    fun aTakeSavedAndImportedComesBackExactly() {
+        val vm = benchVm()
+        val take = keptTake(File(vm.takesDir, "2026-01-06T00-00-00_DU-round-trip"), 30.0, 12.0)
+        val folder = File(app.cacheDir, "round-trip").apply { deleteRecursively(); mkdirs() }
+        val aside = File(app.cacheDir, "round-trip-aside").apply { deleteRecursively() }
+        try {
+            vm.saveEveryTake(shelfOf(folder))
+            waitForReport(vm)
+            val zip = File(folder, "${take.name}.zip")
+            // The take goes from Takes, as on a tablet it was never on, its files kept aside to compare.
+            take.copyRecursively(aside)
+            take.deleteRecursively()
+            vm.importTakes(sourcesOf(zip))
+            val report = waitForReport(vm)
+            assertEquals("${report.lines}", "The take was imported into Takes.", report.summary)
+            assertEquals(aside.list()!!.sorted(), take.list()!!.sorted())
+            for (f in aside.listFiles()!!) assertArrayEquals(f.name, f.readBytes(), File(take, f.name).readBytes())
+            val listed = takesIn(vm.takesDir.absolutePath).first { it.name == take.name }
+            assertEquals(listOf("audio-001.flac", "audio-002.flac"), listed.sound.map { File(it).name })
+            assertEquals(42.0, listed.durationS, 1e-9)
+            assertTrue("nothing left beside Takes", !File(vm.takesDir.parentFile, "importing").exists())
+        } finally {
+            take.deleteRecursively()
+            folder.deleteRecursively()
+            aside.deleteRecursively()
+        }
+    }
+
+    /**
+     * Import Takes leaves out a take already in Takes, a zip cut short, a take one of whose hours is
+     * missing, one there is no room for, and what is not a zip, each said in words by its name, and
+     * takes nothing in from them (DECISIONS 120).
+     */
+    @Test
+    fun importLeavesOutWhatIsNotATakeAndSaysWhy() {
+        val vm = benchVm()
+        val take = keptTake(File(vm.takesDir, "2026-01-07T00-00-00_DU-refusals"), 20.0)
+        val folder = File(app.cacheDir, "refusals").apply { deleteRecursively(); mkdirs() }
+        val missing = File(app.cacheDir, "refusals-src/2026-01-07T01-00-00_DU-missing").apply { deleteRecursively(); mkdirs() }
+        try {
+            vm.saveEveryTake(shelfOf(folder))
+            waitForReport(vm)
+            val zip = File(folder, "${take.name}.zip")
+            // A take not in Takes, its zip cut short where its list of files begins.
+            val whole = File(missing.parentFile, "2026-01-07T02-00-00_DU-cut").also { take.copyRecursively(it) }
+            val bytes = File(folder, "whole.zip").also { TakeZips.write(whole, it.outputStream()) }.readBytes()
+            val directory = (0..bytes.size - 4).first {
+                bytes[it] == 0x50.toByte() && bytes[it + 1] == 0x4B.toByte() && bytes[it + 2] == 0x01.toByte() && bytes[it + 3] == 0x02.toByte()
+            }
+            val cut = File(folder, "cut.zip").apply { writeBytes(bytes.copyOf(directory)) }
+            File(missing, "session.json").writeText(
+                """{"sample_rate": $rate, "segments": ["audio-001.flac"], "duration_s": 20.0}""",
+            )
+            val lacking = File(folder, "lacking.zip").also { TakeZips.write(missing, it.outputStream()) }
+            val notAZip = File(folder, "notes.zip").apply { writeText("not a zip at all") }
+            val before = vm.takesDir.list()!!.toSet()
+            vm.importTakes(
+                sourcesOf(zip, cut, lacking, notAZip) + ZipSource("huge.zip", 1L shl 40) { zip.inputStream() },
+            )
+            val report = waitForReport(vm)
+            assertEquals("0 of 5 were imported into Takes. Not imported:", report.summary)
+            val lines = report.lines
+            assertEquals(5, lines.size)
+            assertEquals("${zip.name}: ${take.name} is already in Takes, so it was left as it is.", lines[0])
+            assertEquals("cut.zip: ${TakeZips.CUT_SHORT}", lines[1])
+            assertEquals("lacking.zip: ${missing.name}: Its sound audio-001.flac is missing.", lines[2])
+            assertEquals("notes.zip: ${TakeZips.NO_TAKE}", lines[3])
+            assertTrue(lines[4], lines[4].startsWith("huge.zip: Importing it needs ") && lines[4].contains("still have room for a take"))
+            assertEquals("nothing new in Takes", before, vm.takesDir.list()!!.toSet())
+            assertTrue("nothing left beside Takes", !File(vm.takesDir.parentFile, "importing").exists())
+        } finally {
+            take.deleteRecursively()
+            folder.deleteRecursively()
+            missing.parentFile!!.deleteRecursively()
         }
     }
 }

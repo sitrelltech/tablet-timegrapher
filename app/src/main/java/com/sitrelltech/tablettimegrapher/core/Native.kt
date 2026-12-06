@@ -55,6 +55,9 @@ object Native {
 
     /** The takes kept in [dir], newest first, each as its session.json records it. */
     @JvmStatic external fun takes(dir: String): String
+
+    /** Whether the folder [dir] holds a take core can read, and why not where it does not: for Import Takes. */
+    @JvmStatic external fun checkTake(dir: String): String
     @JvmStatic external fun leftBehind(dir: String, mend: Boolean): String
     @JvmStatic external fun holdingWav(dir: String): String
     @JvmStatic external fun keepAsFlac(dir: String): String

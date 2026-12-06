@@ -112,10 +112,11 @@ The app's ID is `com.sitrelltech.tablettimegrapher`. Before 2026-12-04 it
 was built as `org.example.timegrapher`, and a copy installed under that ID
 is a separate app to Android: this one installs beside it and does not
 replace it. The old copy keeps its own settings and its own takes (under
-`Android/data/org.example.timegrapher/files/takes`). Share or copy out the
-takes you want from it, in its Takes pane or over USB, before you remove
-it. To update such a copy where it is instead, build for its ID:
-`./gradlew :app:assembleBench -PapplicationId=org.example.timegrapher`.
+`Android/data/org.example.timegrapher/files/takes`). To move them here,
+update the old copy where it is, built for its ID:
+`./gradlew :app:assembleBench -PapplicationId=org.example.timegrapher`. It
+then has Save Every Take, whose zips this app's Import Takes brings in
+(DECISIONS 119 and 120). Remove the old copy only once its takes are here.
 
 A watch is heard best through a contact microphone. A USB one is listed
 under Settings > Microphone once it is plugged in; Signal (the microphone
@@ -337,7 +338,13 @@ Share and Save a Copy give one take as one zip file: its folder, every file
 as it is kept. Save Every Take, at the top of the Takes pane, writes every
 take as such a zip, each of its own, into a folder you pick, one after
 another, saying how far it has got and, at the end, any it could not save
-(DECISIONS 119).
+(DECISIONS 119). Import Takes, beside it, brings takes in from such zips, one
+or many picked at once, each into Takes under its own folder's name. Each
+is unpacked beside Takes and checked as core reads a take (its
+`session.json`, and every hour it lists, an hour kept as FLAC as its FLAC)
+before it is moved in whole. A take already in Takes, one there is no room
+for by Listen's rule, a damaged zip and one not in that form are left out,
+each said in words at the end (DECISIONS 120).
 
 A take read without steady tones says so among its notes
 (`notch 9000,10000,13510`, or `notch none`): give the same to

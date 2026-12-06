@@ -687,6 +687,20 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_takes<
     })
 }
 
+/// Whether the folder `dir` holds a take core can read, and why not where
+/// it does not: for Import Takes.
+#[no_mangle]
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_checkTake<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    dir: JString<'l>,
+) -> jstring {
+    doc(&mut env, |env| {
+        let dir = text(env, &dir);
+        Ok(catalog::check_take(std::path::Path::new(&dir)))
+    })
+}
+
 /// The full-wind Positions Tests a test run now can be set against.
 #[no_mangle]
 pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_fullWinds<'l>(

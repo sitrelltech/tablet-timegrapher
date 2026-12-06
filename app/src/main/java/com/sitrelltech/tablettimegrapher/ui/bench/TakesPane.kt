@@ -85,7 +85,7 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
     // One take is packed at a time, and a long one takes a while: said, and the buttons wait.
     val packing by vm.packing.collectAsStateWithLifecycle()
     val deletingNow by vm.deleting.collectAsStateWithLifecycle()
-    // Save Every Take under way, and what it came to (DECISIONS 119).
+    // Save Every Take or Import Takes under way, and what it came to (DECISIONS 119 and 120).
     val transfer by vm.transfer.collectAsStateWithLifecycle()
     val report by vm.transferReport.collectAsStateWithLifecycle()
     // The list follows the folder: read as the pane opens, and as a take stops.
@@ -100,6 +100,10 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
     // Every take, each as a zip of its own, into a folder picked through Android's own picker.
     val saveEvery = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree != null) vm.saveEveryTake(vm.shelfIn(tree))
+    }
+    // Zips of takes, one or several, picked through Android's own picker.
+    val importZips = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) vm.importTakesFrom(uris)
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -126,13 +130,18 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
             )
             ToolSeparator()
             WordButton("Save Every Take", { saveEvery.launch(null) }, enabled = takes.isNotEmpty() && !busy && !packing)
+            WordButton(
+                "Import Takes",
+                { importZips.launch(arrayOf("application/zip", "application/x-zip-compressed")) },
+                enabled = !busy && !packing,
+            )
             Spacer(Modifier.weight(1f))
             CardHelp(Pane.Takes.title, Help.takes)
         }
         if (takes.isEmpty()) {
             Txt(
                 "No takes are kept yet. Save on the Listen card keeps the take on the bench; with Keep Each Take on, " +
-                    "each take the microphone hears is kept as it stops.",
+                    "each take the microphone hears is kept as it stops. Import Takes brings takes in from their zips.",
                 Type.secondary(),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )

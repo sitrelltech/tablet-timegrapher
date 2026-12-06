@@ -3230,3 +3230,50 @@ holding their folder and nothing else, every file byte for byte.
 that breaks part way ("No space left on device") is said by name and
 taken away, and the next take is saved; with the zip not taken away, it
 fails. `PackingTest` (Share and Save a Copy) passes as before.
+
+### 120. Import Takes
+
+The other half of moving the owner's takes into the release (119): Import
+Takes, beside Save Every Take, takes in zips picked through Android's own
+picker, one or many at once, each a take of its own in Takes under its
+folder's name, the pane saying how far it has got ("Importing 3 of 19…")
+and at the end how many came in and, by name, any that did not and why.
+It takes in Save a Copy's form and only that: one folder of the take's
+files, nothing within it, nothing beside it, and no name that leads out
+of it. Each zip is unpacked beside Takes, in `files/importing`, so a take
+part read is never listed; it is checked as core reads a take, by the
+bridge's `catalog::check_take`: a `session.json` that reads as a take's,
+with its sample rate and the hours of its sound, and every hour it lists
+there and readable by core (`audio::info`), an hour kept as FLAC read as
+its FLAC (`audio::kept_path`). Only then is it moved into Takes, whole.
+Left out, each in words: a take whose folder is already in Takes (asked
+before anything is written), one there is no room for by Listen's rule
+(53, from the zip's size before it is read, and again every 8 MB as it is
+written), a damaged zip (a file whose check does not match, or one cut
+short), and one not in that form. A zip cut short between two of its
+files reads to Java as a whole zip of fewer files, so the zip's end
+record, which lists them all, is looked for at its end and must list as
+many as were read. An hour that comes in as a WAV is kept as FLAC
+afterwards, as a take's last hour is after Stop (49). It is not offered
+while a take is heard, and one transfer runs at a time, with Share's.
+
+Tests: `TakeZipsTest` (unit): a take's folder written and taken in again
+comes back byte for byte; a zip cut between two files, where its list of
+files begins, by one byte, or within a file is refused, the first three
+as cut short (with the end record not looked at, the first is taken in);
+a byte changed is refused by the file's check; folders within or beside
+the take's folder, names leading out of it and a name Android refuses
+are refused; what is not a zip holds no take; a folder already in Takes
+is refused before anything is written; it stops where room runs out.
+`synthetic::a_folder_is_taken_for_a_take_only_where_core_reads_one`
+(bridge): a kept take passes, and one whose hour is listed as its WAV and
+kept as FLAC; an hour missing or not sound, and a session.json that is
+not JSON, not a take's, lists a name leading out, or is not there, are
+each said. `TakeTransferTest.aTakeSavedAndImportedComesBackExactly`
+(device): a take of two hours kept as FLAC, saved by Save Every Take and
+imported again, comes back byte for byte, listed with both hours and its
+42 s. `TakeTransferTest.importLeavesOutWhatIsNotATakeAndSaysWhy`: a take
+already in Takes, a zip cut short, a take whose hour is missing, what is
+not a zip and a zip of a terabyte are each left out with their words, and
+nothing is added to Takes; with the bridge's check skipped, the take
+missing its hour is taken in, and it fails.

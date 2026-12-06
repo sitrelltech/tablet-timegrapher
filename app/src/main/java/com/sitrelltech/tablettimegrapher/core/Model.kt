@@ -580,6 +580,13 @@ fun fullWindsIn(dir: String): FullWinds =
 fun takesIn(dir: String): List<TakeDoc> =
     BridgeJson.decodeFromString(TakesDoc.serializer(), Native.takes(dir)).takes
 
+/** Whether a folder holds a take core can read (bridge `catalog::check_take`), and why not where it does not. */
+@Serializable
+data class TakeCheck(val ok: Boolean = false, val why: String? = null)
+
+fun checkTake(dir: String): TakeCheck =
+    BridgeJson.decodeFromString(TakeCheck.serializer(), Native.checkTake(dir))
+
 /** A take's folder left unfinished where takes are written as they are heard (bridge `catalog::left_behind`). */
 @Serializable
 data class LeftBehind(
