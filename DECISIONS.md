@@ -2475,3 +2475,24 @@ also suggests for silence from another cause, is left.
 Test: `TakeServiceTest` (device): a microphone's take is in the foreground
 while it is heard and not after its Stop (before the change it never was),
 and the demo watch is not.
+
+### 92. A long position in a Positions Test is read no oftener than it costs
+
+While a Positions Test measures a position, its figures so far are read
+once a second, under the session's lock the listening needs (50 left it so
+for a test "minutes long"). The outside review of 2026-12-06 (LT05) found
+that Each Position can be typed up to an hour, and each reading copies the
+take's beats and reads the position so far, at a cost that grows with
+both: by 50's figures, a position of half an hour or more on the tablet
+takes longer to read than the second it is read in, and the listening
+falls behind. The position's figures are now read again no oftener than
+ten times what the last reading took, as the take's own table is built
+(50), and once a second at most: at most a tenth of the time goes on them,
+and they move less often late in a long position. At the default minute,
+and the menu's lengths up to five, nothing changes. Reading them off the
+lock, as the take's table is, is left; a 30 to 60 minute position is to be
+checked with the tablet's measurement.
+
+Test: `session::tests::a_costly_reading_of_the_position_measured_is_taken_less_often`
+holds the rule: a reading of 250 ms is taken every 3 s of sound, one of
+2.6 s every 26 s; with the old rule, once a second whatever it cost.

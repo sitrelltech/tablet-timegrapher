@@ -705,6 +705,16 @@ pub enum PositionsJob {
 /// take grows, and only the position still being heard changes in it.
 const TAKE_TABLE_EVERY: u32 = 10;
 
+/// How often the figures of the position a Positions Test is measuring are
+/// read again, in seconds of sound, where the last reading took `took`:
+/// once a second, but no oftener than [`TAKE_TABLE_EVERY`] times what it
+/// took, as the take's own table. Each reading copies the take's beats and
+/// reads the position so far under the lock the listening needs, at a cost
+/// that grows with both (DECISIONS 92).
+fn live_read_every(took: std::time::Duration) -> f64 {
+    (took.as_secs_f64() * f64::from(TAKE_TABLE_EVERY)).ceil().max(1.0)
+}
+
 /// What a take's positions table was read of: a table of the same is the
 /// same table.
 #[derive(Debug, Clone, PartialEq)]
@@ -2544,8 +2554,9 @@ impl Session {
         match phase {
             TestPhase::Measuring(done) if done >= reading::POSITION_MIN_S => {
                 if now >= self.test_live_next {
-                    self.test_live_next = now.floor() + 1.0;
+                    let started = std::time::Instant::now();
                     self.test_live = self.test_live_now(now);
+                    self.test_live_next = now.floor() + live_read_every(started.elapsed());
                 }
             }
             _ => {
@@ -3408,5 +3419,19 @@ mod tests {
             steady_aheads(&moved, 590.0, ROWS_OVER_S).last(),
             Some(&(600.0, 0.9))
         );
+    }
+
+    /// A position measured at length is read again less often than once a
+    /// second: each reading copies the take's beats and reads the position
+    /// so far under the lock the listening needs, and on the tablet a
+    /// position of half an hour or more took longer to read than the second
+    /// it was read in, so the listening fell behind (DECISIONS 92).
+    #[test]
+    fn a_costly_reading_of_the_position_measured_is_taken_less_often() {
+        use std::time::Duration;
+        assert_eq!(live_read_every(Duration::from_millis(5)), 1.0);
+        assert_eq!(live_read_every(Duration::from_millis(100)), 1.0);
+        assert_eq!(live_read_every(Duration::from_millis(250)), 3.0);
+        assert_eq!(live_read_every(Duration::from_millis(2_600)), 26.0);
     }
 }
