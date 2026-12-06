@@ -703,16 +703,22 @@ fn plain_hz(hz: f64) -> String {
     }
 }
 
-/// The note a take keeps of its notches ([`NOTE`]).
+/// The note a take keeps of its notches ([`NOTE`]): "none" for none.
 pub fn note_text(notches: &[Notch]) -> String {
+    if notches.is_empty() {
+        return format!("{NOTE}none");
+    }
     let hz: Vec<String> = notches.iter().map(|n| plain_hz(n.hz)).collect();
     format!("{NOTE}{}", hz.join(","))
 }
 
-/// The notches a take's note `text` records. None where it is not such a
-/// note.
+/// The notches a take's note `text` records: none for "none". None where
+/// it is not such a note.
 pub fn noted(text: &str) -> Option<Vec<f64>> {
     let list = text.strip_prefix(NOTE)?;
+    if list.trim() == "none" {
+        return Some(Vec::new());
+    }
     let hz: Vec<f64> = list
         .split(',')
         .map(|t| t.trim().parse::<f64>().ok().filter(|hz| hz.is_finite() && *hz > 0.0))
@@ -1014,6 +1020,9 @@ mod tests {
         let note = note_text(&notches);
         assert_eq!(note, "notch 9000,13512.5");
         assert_eq!(noted(&note), Some(vec![9000.0, 13_512.5]));
+        // A take read without any notes that it was (DECISIONS 65).
+        assert_eq!(note_text(&[]), "notch none");
+        assert_eq!(noted("notch none"), Some(Vec::new()));
         for other in ["position DD", "notch ", "notch 9000,x", "notch -5", "notched 9000"] {
             assert_eq!(noted(other), None, "{other}");
         }

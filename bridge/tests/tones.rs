@@ -285,15 +285,16 @@ fn a_take_notes_its_notches_and_opens_again_with_them() {
     let was = s.snapshot(30.0);
 
     let record: Value = serde_json::from_str(&std::fs::read_to_string(take.join(tg::take::RECORD)).unwrap()).unwrap();
-    let notes: Vec<&str> = record["notes"]
+    let notches: Vec<&Value> = record["notes"]
         .as_array()
         .expect("notes")
         .iter()
-        .filter_map(|n| n["text"].as_str())
+        .filter(|n| n["text"].as_str().is_some_and(|t| t.starts_with(tgbridge::tones::NOTE)))
         .collect();
-    assert_eq!(notes, ["notch 9000,13330"], "as the CLI's --notch takes them");
+    assert_eq!(notches.len(), 1, "{notches:?}");
+    assert_eq!(notches[0]["text"], "notch 9000,13330", "as the CLI's --notch takes them");
     // Noted when they were found: once the first look was done.
-    assert!((num(&record["notes"][0]["audio_s"]) - 2.4).abs() < 0.11, "{}", record["notes"][0]);
+    assert!((num(&notches[0]["audio_s"]) - 2.4).abs() < 0.11, "{}", notches[0]);
     let kept = catalog::read_take(&take).expect("the take reads");
     assert_eq!(kept.notch_hz, Some(vec![9000.0, 13_330.0]));
     assert_eq!(kept.doc["notch_hz"], json!([9000.0, 13_330.0]));
@@ -336,7 +337,8 @@ fn a_take_notes_the_tones_typed() {
     let take = rec.finish_as_flac(s.result_doc()).expect("the take is finished");
     let kept = catalog::read_take(&take).expect("the take reads");
     assert_eq!(kept.notch_hz, Some(vec![9000.0, 13_512.5]));
-    // And one with no notch notes none.
+    // And one read without any notes that it was, so it opens so whatever
+    // is typed by then (DECISIONS 65).
     let dir = scratch("plain");
     let cfg = Config {
         find_tones: true,
@@ -347,7 +349,7 @@ fn a_take_notes_the_tones_typed() {
     feed(&mut s, &watch_with(5.0, &[]), SystemTime::now());
     let rec = s.stop().expect("the take's recorder");
     let take = rec.finish_as_flac(s.result_doc()).expect("the take is finished");
-    assert_eq!(catalog::read_take(&take).expect("the take reads").notch_hz, None);
+    assert_eq!(catalog::read_take(&take).expect("the take reads").notch_hz, Some(Vec::new()));
 }
 
 /// A tone that comes up after a take has started is said, is remembered

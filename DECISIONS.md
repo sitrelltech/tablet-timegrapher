@@ -1758,3 +1758,35 @@ kept and opened again. Opened, the take is 66.0 s long as heard, says
 each stop, has a reading at the same whole seconds with none in the gaps,
 moves at 46.0 s as heard, and reads +4.998 s/d where it was heard at
 +4.993. Before the change it was 60.0 s long.
+
+### 65. A take keeps its clock correction, Settle and notches, and opens with them
+
+Core's record of a take (`session.json`) keeps its watch, calibre, beat
+rate, lift angle and moves, but not three things a reading of it rests on:
+the input clock's correction typed in Settings, Settle, and, for a take
+read without any notch, that it was. The review of 2026-12-05 (B6) found
+that an opened take was therefore read uncorrected (20 ppm is 1.73 s/d),
+settled by Settle as it was on the day it was opened, and, where nothing
+was notched as it was heard, without whatever Notch Out held that day.
+
+Now the take notes each, as it already noted its notches (37):
+- `settle 20` as it starts, and again each time Settle changes while it
+  is heard; opened, the first is its Settle and each later one is made at
+  its second, before a move at the same second.
+- `card_ppm_fast 20` as it starts where a correction is typed, and again
+  each time it changes (`card_ppm_fast none` where it is cleared), in core's
+  name for one in a session file and its sign (the card that many parts
+  per million fast). The whole take is read with the last, as it was heard.
+- `notch none` where it is read without any notch, so that it opens so.
+A take from before this has none of these notes. It opens as it did:
+uncorrected, settling by today's Settle, and read without the tones typed
+by then.
+
+Test: `synthetic::a_take_opens_with_its_own_correction_settle_and_notches`.
+Core's synthetic watch heard with a 20 ppm correction and Settle 7 s,
+moved at 25 s, Settle changed to 4 s and moved again at 40 s, nothing
+notched; opened on a bench with no correction, Settle 20 s and 9 kHz typed.
+Opened, it is read with the 20 ppm (+6.728 s/d, heard +6.729), without any
+notch, and settles 25 to 32 s and 40 to 44 s as heard. Before the change it
+opened with no correction. `tones::a_take_notes_the_tones_typed` now finds
+"none" noted for a take read without any, where it found no note.

@@ -704,6 +704,71 @@ fn a_take_with_breaks_opens_again_with_them() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A take opens again read as it was heard: with the input clock's
+/// correction, the Settle and the notches it was heard with, which core's
+/// record of a take does not keep, and not with the bench's today. It
+/// opened with today's: uncorrected, settling by today's Settle, and read
+/// without a tone typed since (DECISIONS 65).
+#[test]
+fn a_take_opens_with_its_own_correction_settle_and_notches() {
+    let dir = std::env::temp_dir().join(format!("tgbridge-own-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let audio = watch(60.0, 28_800, 270.0, 5.0, 0.4);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        average_s: 20.0,
+        settle_s: 7.0,
+        clock_ppm: Some(20.0),
+        position: "DU".into(),
+        save_dir: Some(dir.to_string_lossy().into_owned()),
+        software: "tgbridge test".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, true).expect("a session starts");
+    let mut fed = 0;
+    feed_with_stops(&mut s, &audio, &mut fed, 25.0, &[], 0.0);
+    s.set_position("CU");
+    feed_with_stops(&mut s, &audio, &mut fed, 40.0, &[], 0.0);
+    s.set_settle(4.0);
+    s.set_position("CL");
+    feed_with_stops(&mut s, &audio, &mut fed, 60.0, &[], 0.0);
+    let rec = s.stop().expect("the take's recorder");
+    let heard = s.snapshot(120.0);
+    let take = rec.finish_as_flac(s.result_doc()).expect("the take is finished");
+
+    // The bench today: no correction, another Settle, a tone typed.
+    let bench = Config {
+        settle_s: 20.0,
+        average_s: 20.0,
+        notch_hz: vec![9000.0],
+        ..Default::default()
+    };
+    let again = Shared::take(&bench, &take, 20.0).expect("the take opens");
+    let started = std::time::Instant::now();
+    while !lock(&again.session).ended() {
+        assert!(started.elapsed().as_secs() < 120, "the take never ended");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    again.stop();
+    let opened = lock(&again.session).snapshot(120.0);
+    assert_eq!(opened["clock_ppm"], 20.0, "its correction");
+    assert_eq!(lock(&again.session).notch_hz(), Vec::<f64>::new(), "read without any, as heard");
+    let settles = |v: &Value| -> Vec<(f64, f64)> {
+        v["strip"]["settles"].as_array().expect("settles").iter().map(|p| (num(&p[0]), num(&p[1]))).collect()
+    };
+    let (was, now) = (settles(&heard), settles(&opened));
+    assert_eq!(was, [(25.0, 32.0), (40.0, 44.0)], "heard");
+    assert_eq!(now.len(), was.len(), "opened {now:?}");
+    for (a, b) in now.iter().zip(&was) {
+        assert!((a.0 - b.0).abs() < 0.03 && (a.1 - b.1).abs() < 0.03, "settled {a:?}, heard {b:?}");
+    }
+    let rate = |v: &Value| num(&v["reading"]["rate_s_per_day"]);
+    println!("heard {:+.3} s/d, opened {:+.3} s/d", rate(&heard), rate(&opened));
+    assert!((rate(&opened) - rate(&heard)).abs() < 0.3, "20 ppm is 1.73 s/d");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A microphone whose plug does not hold: its sound stops for 1.2 s after
 /// every 1.4 s, as a USB microphone's did on a tablet for an hour and a
 /// quarter (DECISIONS.md, 38). One stop is a break and no more. With the

@@ -41,6 +41,31 @@ use crate::tones::{self, Notch};
 /// was lost. Past it core is given the sound with what is known by then.
 const HOLD_MOST_S: f64 = 2.0 * tones::LOOK_S;
 
+/// The note a take keeps of its Settle, seconds, as it starts and each
+/// time it changes: core's record of a take has none (DECISIONS 65).
+pub const SETTLE_NOTE: &str = "settle ";
+/// The note a take keeps of the input clock's correction it is read with,
+/// parts per million fast ("none" for none), as core's session files name
+/// one (`card_ppm_fast`): where there is one as it starts, and each time
+/// it changes.
+pub const CLOCK_NOTE: &str = "card_ppm_fast ";
+
+/// The Settle a take's note `text` records. None where it is not such a
+/// note.
+pub fn settle_noted(text: &str) -> Option<f64> {
+    let s = text.strip_prefix(SETTLE_NOTE)?.trim().parse::<f64>().ok()?;
+    (s.is_finite() && s >= 0.0).then_some(s)
+}
+
+/// The clock correction a take's note `text` records: `Some(None)` for
+/// none. None where it is not such a note.
+pub fn clock_noted(text: &str) -> Option<Option<f64>> {
+    match text.strip_prefix(CLOCK_NOTE)?.trim() {
+        "none" => Some(None),
+        ppm => ppm.parse::<f64>().ok().filter(|p| p.is_finite()).map(Some),
+    }
+}
+
 /// Most points kept in the trend over a whole take; older ones are thinned
 /// by core's [`keep_trend_point`], as `record --live` thins its own.
 const MAX_TREND: usize = 600;
@@ -860,7 +885,33 @@ impl Session {
             // Nothing to look for: the notches are the typed ones, now.
             session.note_notches();
         }
+        // What reading the take again needs that core's record lacks.
+        session.note_settle();
+        if session.clock_ppm.is_some() {
+            session.note_clock();
+        }
         Ok(session)
+    }
+
+    /// Note `text` in the take, where one is written; `what` names it if
+    /// it cannot be.
+    fn note(&mut self, text: &str, what: &str) {
+        if let Some(rec) = self.rec.as_mut() {
+            if let Err(e) = rec.note(text) {
+                self.rec_error = Some(format!("The take's {what} could not be noted in it: {e}"));
+            }
+        }
+    }
+
+    /// Note the take's Settle in it ([`SETTLE_NOTE`]).
+    fn note_settle(&mut self) {
+        self.note(&format!("{SETTLE_NOTE}{}", self.settle_s), "Settle");
+    }
+
+    /// Note the take's clock correction in it ([`CLOCK_NOTE`]).
+    fn note_clock(&mut self) {
+        let ppm = self.clock_ppm.map_or_else(|| "none".to_string(), |p| p.to_string());
+        self.note(&format!("{CLOCK_NOTE}{ppm}"), "clock correction");
     }
 
     /// Name the input the take is heard from, by the key the tones found
@@ -876,18 +927,13 @@ impl Session {
         }
     }
 
-    /// Note in the take which tones it is read without, where there are
-    /// any: one of core's notes, which opening the take again reads back
-    /// ([`tones::noted`]).
+    /// Note in the take which tones it is read without, "none" where it is
+    /// read without any: one of core's notes, which opening the take again
+    /// reads back ([`tones::noted`]). A take that noted none was opened
+    /// with whatever Notch Out held by then (DECISIONS 65).
     fn note_notches(&mut self) {
-        if self.notches.is_empty() {
-            return;
-        }
-        if let Some(rec) = self.rec.as_mut() {
-            if let Err(e) = rec.note(&tones::note_text(&self.notches)) {
-                self.rec_error = Some(format!("The take's notches could not be noted in it: {e}"));
-            }
-        }
+        let text = tones::note_text(&self.notches);
+        self.note(&text, "notches");
     }
 
     /// The seconds of the take's first sound held back from core.
@@ -1499,8 +1545,10 @@ impl Session {
         if self.test.as_ref().is_some_and(positions::Test::running) {
             return;
         }
-        if settle_s.is_finite() {
+        if settle_s.is_finite() && settle_s.max(0.0) != self.settle_s {
             self.settle_s = settle_s.max(0.0);
+            // The moves after it settle by it, the take's opening again too.
+            self.note_settle();
         }
     }
 
@@ -1512,6 +1560,8 @@ impl Session {
             return;
         }
         self.clock_ppm = ppm;
+        // The whole take is read with it, so its opening again is too.
+        self.note_clock();
         self.follow_clock(self.live.duration_s());
         self.trend_stale();
         self.read_again();

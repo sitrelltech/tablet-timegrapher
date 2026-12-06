@@ -212,8 +212,14 @@ pub struct Kept {
     /// is at, and the seconds lost there.
     pub breaks: Vec<(u64, f64)>,
     /// The tones the take was read without as it was heard, Hz, where it
-    /// notes them ([`crate::tones::NOTE`]).
+    /// notes them ([`crate::tones::NOTE`]): none where it notes none.
     pub notch_hz: Option<Vec<f64>>,
+    /// The input clock's correction it was read with, as it last noted one
+    /// ([`crate::session::CLOCK_NOTE`]); none where it noted none.
+    pub clock_ppm: Option<f64>,
+    /// Its Settle as it noted it ([`crate::session::SETTLE_NOTE`]): the
+    /// second of sound each was noted at, and the seconds, oldest first.
+    pub settles: Vec<(f64, f64)>,
     /// The take's sound, every hour of it, in the order it was recorded.
     pub sound: Vec<std::path::PathBuf>,
     pub doc: Value,
@@ -268,12 +274,17 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
             .collect(),
     };
     // The take's own note of its notches: the last, were there two.
-    let notch_hz = s["notes"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|n| crate::tones::noted(n["text"].as_str()?))
-        .last();
+    let notes = || s["notes"].as_array().into_iter().flatten();
+    let notch_hz = notes().filter_map(|n| crate::tones::noted(n["text"].as_str()?)).last();
+    // Its clock correction as it last noted it, and each Settle it noted
+    // (DECISIONS 65).
+    let clock_ppm = notes()
+        .filter_map(|n| crate::session::clock_noted(n["text"].as_str()?))
+        .last()
+        .flatten();
+    let settles: Vec<(f64, f64)> = notes()
+        .filter_map(|n| Some((n["audio_s"].as_f64()?, crate::session::settle_noted(n["text"].as_str()?)?)))
+        .collect();
     // The positions in the order the watch was in them, each once.
     let mut positions: Vec<Position> = Vec::new();
     for p in Position::parse(&first).into_iter().chain(moves.iter().map(|m| m.1)) {
@@ -354,6 +365,8 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
         moves: moves.into_iter().map(|(s, p)| (s, p.common().to_string())).collect(),
         breaks,
         notch_hz,
+        clock_ppm,
+        settles,
         sound,
         doc,
     })

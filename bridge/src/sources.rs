@@ -175,11 +175,12 @@ pub struct Shared {
 }
 
 /// What an opened take noted as it was heard, made again as its replay
-/// reaches each: the changes of position at the second of sound each was
-/// made, and the breaks where its sound stopped, at their frames (DECISIONS
-/// 64).
+/// reaches each: the changes of position and of Settle at the second of
+/// sound each was made, and the breaks where its sound stopped, at their
+/// frames (DECISIONS 64 and 65).
 struct Replay {
     moves: VecDeque<(f64, String)>,
+    settles: VecDeque<(f64, f64)>,
     /// Each break's frame, and the seconds lost there.
     breaks: VecDeque<(u64, f64)>,
     rate: u32,
@@ -217,10 +218,15 @@ impl Replay {
         self.make_moves(s);
     }
 
-    /// The moves whose second the sound has reached, in seconds of sound as
-    /// the take noted them (`take_length`, the recorder's own count).
+    /// The changes whose second the sound has reached, in seconds of sound
+    /// as the take noted them (`take_length`, the recorder's own count): a
+    /// Settle before a move at the same second, which then settles by it.
     fn make_moves(&mut self, s: &mut Session) {
         let heard = tg::take_length::length_s(self.frames, self.rate);
+        while let Some(&(_, settle_s)) = self.settles.front().filter(|c| c.0 <= heard) {
+            self.settles.pop_front();
+            s.set_settle(settle_s);
+        }
         while self.moves.front().is_some_and(|m| m.0 <= heard) {
             if let Some((_, code)) = self.moves.pop_front() {
                 s.set_position(&code);
@@ -296,8 +302,12 @@ impl Shared {
     /// with the watch, calibre, beat rate, lift angle and positions its
     /// `session.json` records, each change of position made at the second
     /// it was made. It is read without the tones it notes it was heard
-    /// without, and no others are looked for; a take with no such note is
-    /// read without the tones typed now. Nothing is recorded again.
+    /// without, none where it notes none, and no others are looked for; a
+    /// take with no such note is read without the tones typed now. It is
+    /// read with the input clock's correction and the Settle it notes it was
+    /// heard with; one that notes no correction was heard with none, and
+    /// one with no Settle noted settles by today's (DECISIONS 65). Nothing
+    /// is recorded again.
     ///
     /// A take of more than an hour is kept an hour to a file. They are
     /// replayed one after the other as one sound, by core's
@@ -321,6 +331,16 @@ impl Shared {
         // A lift angle is the take's own only where it is neither its
         // calibre's nor core's default: those are found again by name.
         let from_calibre = crate::session::resolve(None, None, &kept.calibre, &[]).lift_deg();
+        // Its own Settle as it began, where it noted one; a change after is
+        // made at its second (DECISIONS 65).
+        let mut settles: VecDeque<(f64, f64)> = kept.settles.into();
+        let settle_s = match settles.front() {
+            Some(&(at, s)) if at <= 0.0 => {
+                settles.pop_front();
+                s
+            }
+            _ => cfg.settle_s,
+        };
         let cfg = Config {
             sample_rate: cap.sample_rate,
             bits: cap.bits,
@@ -331,6 +351,9 @@ impl Shared {
             lift_deg: kept.lift_deg.filter(|l| (l - from_calibre).abs() > 1e-9),
             position: kept.first_position.clone(),
             notch_hz: kept.notch_hz.clone().unwrap_or_else(|| cfg.notch_hz.clone()),
+            // The correction it was read with, none where it noted none.
+            clock_ppm: kept.clock_ppm,
+            settle_s,
             find_tones: false,
             tones_file: None,
             save_dir: None,
@@ -339,6 +362,7 @@ impl Shared {
         };
         let replay = Replay {
             moves: kept.moves.into(),
+            settles,
             breaks: kept.breaks.into(),
             rate: cap.sample_rate,
             frames: 0,
