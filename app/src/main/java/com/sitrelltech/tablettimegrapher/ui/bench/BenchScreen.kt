@@ -25,6 +25,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sitrelltech.tablettimegrapher.BenchViewModel
@@ -332,6 +334,13 @@ internal fun listenWords(phase: Phase, snapshot: Snapshot?, openingOf: String? =
 }
 
 /**
+ * Whether the bench's cards go in one row at [width]: where all of them fit at the text size they are
+ * drawn at, the app's Text Size times Android's own font size. The row went by the app's alone, so at
+ * the Fire's Large font size a rate lost its decimal (DECISIONS 97).
+ */
+internal fun oneRow(width: Dp, textScale: Float, fontScale: Float): Boolean = width >= 1180.dp * textScale * fontScale
+
+/**
  * What the take on the bench is read with, as given: its own calibre, beat rate and lift, an opened
  * take's not Settings'. With no take, what Settings would start one with (DECISIONS 85).
  */
@@ -479,7 +488,9 @@ private fun ReadingsCards(
 
     if (plain != null) {
         val gap = Arrangement.spacedBy(Dimens.gap12)
-        val scale = LocalTextScale.current
+        // The size the cards' text is drawn at: the app's Text Size and Android's own font size.
+        val fontScale = LocalDensity.current.fontScale
+        val scale = LocalTextScale.current * fontScale
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth
             val readings: @Composable (Float) -> Unit = { by ->
@@ -492,7 +503,7 @@ private fun ReadingsCards(
                 }
             }
             Column(Modifier.fillMaxSize(), verticalArrangement = gap) {
-                if (wide >= 1180.dp * scale) {
+                if (oneRow(wide, LocalTextScale.current, fontScale)) {
                     // One row: Listen and Calibre at their own size, and the readings as large
                     // as the rest of the width has room for, all of one height.
                     val beside = (204.dp + 264.dp) * scale
@@ -520,8 +531,9 @@ private fun ReadingsCards(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = Arrangement.spacedBy(Dimens.gap12)
         // Larger text needs wider cards: the one row only where all six still fit.
-        val scale = LocalTextScale.current
-        if (maxWidth >= 1180.dp * scale) {
+        val fontScale = LocalDensity.current.fontScale
+        val scale = LocalTextScale.current * fontScale
+        if (oneRow(maxWidth, LocalTextScale.current, fontScale)) {
             Row(horizontalArrangement = gap) {
                 position(Modifier.width(198.dp * scale))
                 calibre(Modifier.width(264.dp * scale))

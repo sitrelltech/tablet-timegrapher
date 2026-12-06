@@ -2586,3 +2586,25 @@ for its plot draws nothing, and each is drawn inside its own bounds.
 Test: `PositionsFitTest` (device): a test's table and lines at 744 dp, and
 at 1,240 dp beside a long note. Before the change each line was 11 to 22 px
 wide; each now has at least 120 dp.
+
+### 97. A reading's figure is shown whole, and the row goes by the real text size
+
+The outside review of 2026-12-06 (T08-02) found that a reading's figure
+could lose its last characters with no ellipsis. Its ± and unit were laid
+out first, at their full size, and the figure had what was left, shrinking
+to 20 sp and then cut: in the 146 dp of a reading's card on the 1,280 dp
+row, "+123.4 ± 12.5 s/d" left about 62 dp for 65 dp of figure. The row of
+cards was chosen by the app's Text Size alone, while Android's own font
+size enlarges every text too, so at the Fire's Large font size a rate of
+three figures lost its decimal, and at Largest "−123.4" could show as
+"−12". The figure is now laid out first, whole; its ± and unit have what
+is left and end in an ellipsis where they need more, and a figure that
+cannot fit even at 20 sp ends in one too. The cards go in one row only
+where they fit at the text size they are drawn at, the app's Text Size
+times Android's font size, and are sized by it. The review's other part,
+the rows' heights at Larger, does not show: there the bench uses its two
+rows, and their text fits.
+
+Tests: `CardsFitTest.aLongRateIsShownWholeBesideItsSpread` (device), where
+"+123.4" was cut; `OneRowTest` (unit), where Android's large font kept the
+one row at 1,280 dp.

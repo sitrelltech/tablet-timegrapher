@@ -134,7 +134,14 @@ internal fun CardHelp(title: String, lines: List<String>) {
 
 /** A line of text that shrinks to stay on one line inside its room. */
 @Composable
-internal fun FittedText(text: String, style: TextStyle, modifier: Modifier = Modifier, minSize: Float = 12f) {
+internal fun FittedText(
+    text: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    minSize: Float = 12f,
+    /** What becomes of the end of a text that does not fit even at [minSize]. */
+    overflow: TextOverflow = TextOverflow.Clip,
+) {
     val scale = LocalTextScale.current
     BasicText(
         text = text,
@@ -142,7 +149,7 @@ internal fun FittedText(text: String, style: TextStyle, modifier: Modifier = Mod
         modifier = modifier,
         maxLines = 1,
         softWrap = false,
-        overflow = TextOverflow.Clip,
+        overflow = overflow,
         autoSize = TextAutoSize.StepBased(
             minFontSize = (minSize * scale).sp,
             maxFontSize = style.fontSize,
@@ -177,11 +184,15 @@ private fun FigureOrWait(
             verticalAlignment = Alignment.Bottom,
         ) {
             if (told) Popover(title, about, { told = false }, below(FigureRow))
+            // The figure first, whole: its ± and unit give way to it, and end in an ellipsis where
+            // they must. Laid out first, they left the figure too little, and it lost its last
+            // characters with no ellipsis (DECISIONS 97).
             FittedText(
                 figure,
                 Type.figure(34f).copy(color = if (greyed) p.textSecondary else p.text),
-                Modifier.weight(1f, fill = false).alignByBaseline(),
+                Modifier.alignByBaseline(),
                 minSize = 20f,
+                overflow = TextOverflow.Ellipsis,
             )
             val tail = buildString {
                 if (pm != null) append(" ± ").append(pm)
@@ -196,7 +207,7 @@ private fun FigureOrWait(
                     Type.unit(),
                     maxLines = 1,
                     softWrap = false,
-                    modifier = Modifier.alignByBaseline().padding(start = 2.dp),
+                    modifier = Modifier.weight(1f, fill = false).alignByBaseline().padding(start = 2.dp),
                 )
             }
         }

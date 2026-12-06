@@ -13,9 +13,15 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sitrelltech.tablettimegrapher.core.Phase
+import com.sitrelltech.tablettimegrapher.core.PositionDoc
+import com.sitrelltech.tablettimegrapher.core.RateCard
+import com.sitrelltech.tablettimegrapher.core.Snapshot
+import com.sitrelltech.tablettimegrapher.core.Cards
 import com.sitrelltech.tablettimegrapher.core.CoreInfo
+import com.sitrelltech.tablettimegrapher.core.Lift
 import com.sitrelltech.tablettimegrapher.settings.Lower
 import com.sitrelltech.tablettimegrapher.ui.bench.ListenCard
+import com.sitrelltech.tablettimegrapher.ui.bench.RateCard
 import com.sitrelltech.tablettimegrapher.ui.bench.ReadingsCard
 import com.sitrelltech.tablettimegrapher.ui.bench.SoundPane
 import com.sitrelltech.tablettimegrapher.ui.theme.TimegrapherTheme
@@ -77,6 +83,26 @@ class CardsFitTest {
         val dot = compose.onNodeWithText("?").fetchSemanticsNode().size.width
         val least = with(compose.density) { 27.dp.toPx() }
         assertTrue("the \"?\" is $dot px wide", dot >= least)
+    }
+
+    /**
+     * A rate of three figures with a spread of ten or more, in a reading's card on the one row: its
+     * "± 12.5 s/d" was laid out first, and the figure lost its last characters, with no ellipsis
+     * (DECISIONS 97).
+     */
+    @Test
+    fun aLongRateIsShownWholeBesideItsSpread() {
+        val snapshot = Snapshot(
+            state = "stopped",
+            position = PositionDoc(code = "DU"),
+            cards = Cards(rate = RateCard(figure = "+123.4", pm = "12.5", unit = "s/d"), lift = Lift(deg = 52.0)),
+        )
+        compose.setContent {
+            TimegrapherTheme(dark = false, textScale = 1f) {
+                Box(Modifier.requiredWidth(178.dp)) { RateCard(snapshot) }
+            }
+        }
+        assertTrue("the figure", whole("+123.4"))
     }
 
     /** A long chip in a reading's title took the room first, and its "?" shrank to nothing. */
