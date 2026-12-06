@@ -181,6 +181,10 @@ fn the_strip_holds_each_beat_once_with_its_side() {
 /// apart: the Tick's lead less the Tock's is the unlock's beat error with
 /// its sign turned. On the synthetic watch the drop's is the same, so the
 /// rows are where the beats' own times put them.
+///
+/// Read once the take is stopped, as a file: the live readings trail a
+/// sound fed as fast as this, by a varying time, and its beat errors were
+/// now and then not there yet when it looked (DECISIONS 66).
 #[test]
 fn the_strips_rows_stand_the_unlocks_beat_error_apart() {
     let audio = watch(60.0, 28_800, 270.0, 5.0, 0.4);
@@ -190,6 +194,7 @@ fn the_strips_rows_stand_the_unlocks_beat_error_apart() {
     };
     let mut s = Session::new(&cfg, false).expect("a session starts");
     feed(&mut s, &audio.samples, audio.sample_rate);
+    let _ = s.stop();
     let apart = |snap: &Value| {
         let beats = snap["strip"]["beats"].as_array().expect("beats");
         let mean = |side: f64| {

@@ -1819,6 +1819,14 @@ readings keep up with the sound, so this is the test's timing, not the
 app's. It could not be made to fail on demand, before or after; it has
 passed six runs of its file in a row since.
 
+The review then found another test of the same kind:
+`synthetic::the_strips_rows_stand_the_unlocks_beat_error_apart` looked at
+the reading straight after feeding 60 s as fast as it could, and its beat
+errors were now and then not there yet (2 of 4 runs of its file on the
+review's computer, 1 of 4 here). It now stops the take first, so the take
+is read as a file, as `synthetic::nothing_is_read_across_a_move_to_another_microphone`
+does: 4 of 4 runs of its file passed.
+
 ### 67. A USB microphone is known by its kind and name, not its card number
 
 The app keeps three things by microphone: the input picked in Settings,
