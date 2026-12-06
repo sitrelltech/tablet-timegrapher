@@ -325,9 +325,12 @@ rates are on the input's own clock, with core's "input clock not corrected"
 caveat. A correction in ppm can be typed for each input under Settings >
 Microphone: each microphone keeps its own, and with Whichever Android
 Picks it is the one Android routed the last take to, which Settings names
-(68). Should Android move a take to another microphone as it listens (a
-USB one pulled, or come back), that is a break, noted and said, and where
-the two have different corrections the take is read with none (69). A
+(68). The Rate card says when its figure is corrected, and for which
+microphone the correction was typed; two USB microphones of one model
+share one, as the tablet cannot tell them apart (73). Should Android move
+a take to another microphone as it listens (a USB one pulled, or come
+back), that is a break, noted and said, and where the two have different
+corrections the take is read with none, which is said too (69, 74). A
 microphone that sends no sound for five seconds is said to on the status
 line (70).
 
