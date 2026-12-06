@@ -59,16 +59,42 @@ class MicCapture(
     /**
      * Tells [onRerouted] of each microphone Android moves the recording to, from the one it was
      * first routed to, [heard]; a change of route that leaves it on the same microphone is none.
+     * Where Android had not yet named the first ([heard] null, the take started as [assumed]), its
+     * first report names it, through [onRouted], and is no move.
      */
     private class Moves(
-        @Volatile private var heard: String,
+        @Volatile private var heard: String?,
+        private val assumed: String,
+        private val onRouted: (String, String, Boolean) -> Unit,
         private val onRerouted: (String, String, Boolean) -> Unit,
     ) : AudioRouting.OnRoutingChangedListener {
         override fun onRoutingChanged(router: AudioRouting) {
             val now = router.routedDevice?.let(Inputs::describe) ?: return
-            if (now.key == heard) return
+            val route = routeOf(heard, assumed, now.key)
             heard = now.key
-            onRerouted(now.key, now.name, now.plugsIn)
+            when (route) {
+                Route.Same -> {}
+                Route.Named -> onRouted(now.key, now.name, now.plugsIn)
+                Route.Moved -> onRerouted(now.key, now.name, now.plugsIn)
+            }
+        }
+    }
+
+    /** What a report of Android's routing is to a take being read. */
+    enum class Route { Same, Named, Moved }
+
+    companion object {
+        /**
+         * What Android's report that the recording is on the microphone [now] is, where it was on
+         * [heard], or not yet named by Android ([heard] null, the take started as [assumed]): the
+         * same microphone; the take's own microphone named at last; or a move to another
+         * (DECISIONS 69).
+         */
+        fun routeOf(heard: String?, assumed: String, now: String): Route = when {
+            now == heard -> Route.Same
+            heard == null && now == assumed -> Route.Same
+            heard == null -> Route.Named
+            else -> Route.Moved
         }
     }
 
@@ -199,8 +225,9 @@ class MicCapture(
                 val named = routed?.let(Inputs::describe)
                 val heard = named?.key ?: device?.key ?: Inputs.UNNAMED_KEY
                 onRouted(heard, named?.name ?: device?.name ?: "Microphone", (named ?: device)?.plugsIn ?: false)
-                // Each move to another microphone, said once.
-                val moves = Moves(heard, onRerouted)
+                // Each move to another microphone, said once; the microphone itself, if Android names
+                // it only now.
+                val moves = Moves(named?.key, heard, onRouted, onRerouted)
                 rec.addOnRoutingChangedListener(moves, Handler(Looper.getMainLooper()))
                 movesHeard = moves
                 while (running) {

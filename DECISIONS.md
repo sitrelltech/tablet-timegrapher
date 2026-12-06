@@ -1902,6 +1902,15 @@ for the tablet's microphone, the take notes both, and the screen says it.
 Android's listener itself cannot be tried on the emulator, which has one
 microphone, nor on the tablet without the owner; what it hands on is.
 
+Where Android has not yet named the microphone in a take's first 200 ms,
+the take starts as the microphone picked, or as none. Android's first
+report then names it (`MicCapture.Route.Named`), as at the start, and is no
+move; counted as one it would have broken the take at its start. The
+microphone is now given to the session on the engine's queue of changes,
+from whichever thread names it, so the reader is not held up before its
+first read (the review's A11). `RouteTest` (unit) holds the three kinds of
+report.
+
 ### 70. A microphone that stops sending sound is said to
 
 A microphone can stop sending sound with no error from Android: the

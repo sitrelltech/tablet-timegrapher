@@ -273,8 +273,10 @@ class Engine {
                         },
                         // What this microphone was found to carry before is notched out of this take too,
                         // and its own clock correction is the take's.
+                        // On the changes' own queue, from whichever thread names it: the reader is not
+                        // held up before its first read (DECISIONS 69).
                         onRouted = { key, name, plugsIn ->
-                            s.setInput(key, name, plugsIn)
+                            change { it.setInput(key, name, plugsIn) }
                             onInput?.invoke(key, name)
                         },
                         // Moved to another microphone as it listens: a break, named for it.
