@@ -68,12 +68,16 @@ object Inputs {
         return if (isUsb(type)) "$type:$name" else "$type:$name:${address.orEmpty()}"
     }
 
-    /** A key as an earlier version wrote it, as this one writes it: a USB microphone's card number left out. */
+    /**
+     * A key as an earlier version wrote it, as this one writes it: a USB microphone's card number left
+     * out. Its name was all between the first colon and the last, any colon in it kept.
+     */
     fun current(key: String): String {
         val type = key.substringBefore(':').toIntOrNull() ?: return key
         if (!isUsb(type)) return key
-        val parts = key.split(':')
-        return if (parts.size > 2) "${parts[0]}:${parts[1]}" else key
+        val first = key.indexOf(':')
+        val last = key.lastIndexOf(':')
+        return if (last > first) keyOf(type, key.substring(first + 1, last), null) else key
     }
 
     private fun kindOf(type: Int): String? = when (type) {

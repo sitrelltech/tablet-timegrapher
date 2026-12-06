@@ -1847,6 +1847,14 @@ Tests: `InputsKeyTest` (unit) holds the keys and the settings' migration;
 microphone's tones kept under its old key, where the old code found none,
 and writes them under the new key alone.
 
+The review then found that a name with a colon in it was read short: an
+earlier version kept the colon (`11:Mic A:B:card=1;device=0`), so the whole
+name is everything between the first colon and the last, and the key now
+gives each colon as a space (`11:Mic A B`). Reading only up to the second
+colon gave `11:Mic A`, and the microphone's correction and tones did not
+follow it. The settings and the tones both read it so now; both tests hold
+such a name, and the old reading found no tones for it.
+
 ### 68. A take is read with the clock correction of the microphone it is heard from
 
 A clock correction is typed in Settings for an input. With a microphone

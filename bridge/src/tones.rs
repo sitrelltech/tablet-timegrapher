@@ -540,15 +540,28 @@ fn kept_in(doc: &Value, key: &str, today: i64) -> Vec<Kept> {
     tones
 }
 
+/// Whether `k` is the key an earlier version gave the input `key` now has:
+/// a USB microphone's, its type, its name, and its card number after the
+/// last colon (DECISIONS 67). Its name was all between the first colon and
+/// the last, any colon in it kept, where `key` has each one a space. A key
+/// for a built-in or Bluetooth microphone keeps its address now as then,
+/// so none is ever read as another's this way.
+fn earlier_key(k: &str, key: &str) -> bool {
+    match (k.find(':'), k.rfind(':')) {
+        (Some(first), Some(last)) if last > first => {
+            format!("{}:{}", &k[..first], k[first + 1..last].replace(':', " ")) == key
+        }
+        _ => false,
+    }
+}
+
 /// The tones `doc` remembers for the input `key`, with those kept under a
-/// key an earlier version gave it, `key` and more after a colon (a USB
-/// microphone's card number, DECISIONS 67): each tone once, as it was last
-/// seen, the one that held the most first.
+/// key an earlier version gave it ([`earlier_key`]): each tone once, as it
+/// was last seen, the one that held the most first.
 fn kept_for(doc: &Value, key: &str, today: i64) -> Vec<Kept> {
     let mut tones = kept_in(doc, key, today);
-    let older = format!("{key}:");
     let keys = doc["inputs"].as_object().into_iter().flat_map(|o| o.keys());
-    for k in keys.filter(|k| k.starts_with(&older)) {
+    for k in keys.filter(|k| earlier_key(k, key)) {
         for t in kept_in(doc, k, today) {
             match tones.iter_mut().find(|m| same(m.hz, t.hz)) {
                 Some(m) if t.seen_day > m.seen_day => *m = t,
@@ -614,9 +627,8 @@ impl Memory {
         tones.truncate(KEPT_MOST);
         // The other inputs' tones stay as the file has them; this one's are
         // kept under its key alone from now on.
-        let older = format!("{}:", self.key);
         if let Some(inputs) = doc["inputs"].as_object_mut() {
-            inputs.retain(|k, _| !k.starts_with(&older));
+            inputs.retain(|k, _| !earlier_key(k, &self.key));
         }
         doc["inputs"][self.key.as_str()] = json!({ "name": self.name, "tones": tones });
         self.tones = tones;
@@ -1000,6 +1012,11 @@ mod tests {
                     "name": "Built-In Microphone (bottom)",
                     "tones": [{ "hz": 2000.0, "share": 0.2, "seen_day": 100 }],
                 },
+                // A name with a colon in it, written as it was.
+                "11:Mic A:B:card=2;device=0": {
+                    "name": "Mic A:B (USB)",
+                    "tones": [{ "hz": 8000.0, "share": 0.3, "seen_day": 100 }],
+                },
             },
         });
         std::fs::write(&path, old.to_string()).unwrap();
@@ -1011,9 +1028,13 @@ mod tests {
         usb.remember(&[seen(13_500.0, 0.1)], 101).unwrap();
         let doc = read_file(&path);
         let keys: Vec<&String> = doc["inputs"].as_object().unwrap().keys().collect();
-        assert_eq!(keys, ["11:USB Audio Device", "15:Built-In:bottom"]);
+        assert_eq!(keys, ["11:Mic A:B:card=2;device=0", "11:USB Audio Device", "15:Built-In:bottom"]);
         let now = Memory::open(&path, "11:USB Audio Device", "USB Audio Device (USB)", 101);
         assert_eq!(now.tones().iter().map(|t| t.hz).collect::<Vec<_>>(), vec![9000.0, 13_500.0]);
+        // The one with a colon in its name is found under its key now, where
+        // its key's name is spaced.
+        let colon = Memory::open(&path, "11:Mic A B", "Mic A:B (USB)", 101);
+        assert_eq!(colon.tones().iter().map(|t| t.hz).collect::<Vec<_>>(), vec![8000.0]);
     }
 
     /// Tones forgotten while a take runs stay forgotten when it writes what

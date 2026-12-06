@@ -32,6 +32,9 @@ class InputsKeyTest {
     fun anEarlierKeyReadsAsTheKeyNow() {
         assertEquals("$usb:USB Audio Device", Inputs.current("$usb:USB Audio Device:card=1;device=0"))
         assertEquals("$usb:USB Audio Device", Inputs.current("$usb:USB Audio Device"))
+        // A name with a colon in it was written as it was: all of it is the name.
+        assertEquals("$usb:Mic A B", Inputs.current("$usb:Mic A:B:card=1;device=0"))
+        assertEquals(Inputs.keyOf(usb, "Mic A:B", "card=1;device=0"), Inputs.current("$usb:Mic A:B:card=1;device=0"))
         val builtIn = AudioDeviceInfo.TYPE_BUILTIN_MIC
         assertEquals("$builtIn:Tablet:bottom", Inputs.current("$builtIn:Tablet:bottom"))
         assertEquals("", Inputs.current(""))
