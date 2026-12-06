@@ -443,6 +443,47 @@ fn a_look_starts_again_after_sound_is_lost() {
     assert!(snap["reading"]["rate_s_per_day"].is_number(), "{}", snap["reading"]);
 }
 
+/// A take moved to another microphone inside its first look: the look
+/// starts again on the sound of the microphone moved to, and finds the
+/// tones only it carries. The look went on across the move, and as it
+/// keeps each frequency's least over its parts, a tone the first
+/// microphone did not carry was missed and left in the whole take. The
+/// move is said where it was made, where it was said at 0:00 (DECISIONS 90).
+#[test]
+fn a_look_starts_again_on_the_microphone_moved_to() {
+    let clean = watch_with(20.0, &[]);
+    let with_tones = watch_with(20.0, &two_tones());
+    let cfg = Config {
+        find_tones: true,
+        ..Default::default()
+    };
+    let mut s = Session::new(&config(cfg), true).expect("a session starts");
+    let start = SystemTime::now();
+    // A second of the first microphone, which carries no tone.
+    feed(&mut s, &clean[..RATE as usize], start);
+    s.reroute("USB Microphone", true, true);
+    // The rest from the microphone moved to, with its tones.
+    let block = (RATE / 10) as usize;
+    let mut fed = RATE as usize;
+    for b in with_tones[RATE as usize..].chunks(block) {
+        fed += b.len();
+        s.feed(Event::Audio(Block {
+            samples: b.to_vec(),
+            at: start + Duration::from_secs_f64(fed as f64 / f64::from(RATE)),
+        }));
+    }
+    let _ = s.stop();
+    let snap = s.snapshot(30.0);
+    let notices = snap["status"]["notices"].as_array().expect("notices").clone();
+    println!("notches {:?}; notices {notices:?}", s.notch_hz());
+    assert_eq!(s.notch_hz(), vec![9000.0, 13_330.0], "the tones of the microphone moved to");
+    let moved = notices
+        .iter()
+        .find(|n| n["text"].as_str().is_some_and(|t| t.contains("now comes from")))
+        .expect("the move said");
+    assert!((num(&moved["at_s"]) - 1.0).abs() < 0.05, "said where it was made: {moved}");
+}
+
 /// Where `scripts/tones-crosscheck.sh` puts recordings on an Android
 /// device; `TGBRIDGE_TONES_DIR` names another folder.
 const ON_DEVICE: &str = "/data/local/tmp/tgbridge-tones";

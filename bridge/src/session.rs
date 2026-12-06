@@ -1013,15 +1013,25 @@ impl Session {
         self.input_name = Some(name.to_string());
         self.plugs_in = plugs_in;
         self.memory = None;
+        // The look under way starts again on the new microphone's sound, and
+        // the looks after it count from there: a look across the move missed
+        // a tone only the new one carries, and in a take's first look left
+        // it in the whole take (DECISIONS 90).
+        if let Some(watch) = self.watch.as_mut() {
+            watch.lost();
+        }
+        let at = self.duration_s();
+        self.follow.take(at, &[]);
         match self.hold.as_mut() {
             Some(hold) if self.held > 0 => hold.push(Held::Sound(Live::Cut)),
             Some(_) => {}
             None => self.give(Live::Cut),
         }
-        self.notices.push_back((self.live.duration_s(), format!("The sound now comes from {name}.")));
+        // Said where it was made, the sound held for the first look counted.
+        self.notices.push_back((at, format!("The sound now comes from {name}.")));
         if !keeps_clock && self.clock_ppm.is_some() {
             self.set_clock_ppm(None);
-            self.notices.push_back((self.live.duration_s(), SET_ASIDE.to_string()));
+            self.notices.push_back((at, SET_ASIDE.to_string()));
         }
         while self.notices.len() > MAX_NOTICES {
             self.notices.pop_front();

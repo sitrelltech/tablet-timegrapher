@@ -2424,3 +2424,22 @@ two positions, its table built for the report, then a move, and again
 then Stop, before the report is made. Before the change the report began a
 table under the lock after the move; it now begins none, and the table is
 built again off the lock.
+
+### 90. A look for steady tones starts again on the microphone moved to
+
+Where Android moves a take to another microphone as it listens, the take
+breaks there and is read on from the new microphone (69 and 74). The
+outside review of 2026-12-06 (T03-3) found that the look for steady tones
+under way went on across the move. A look keeps each frequency's least over
+its three parts, so a tone only the new microphone carries was missed; in
+a take's first look, which fixes the notches for the whole take, a take
+moved onto a USB microphone in its first seconds was read with that
+microphone's lines left in. The move was also said at 0:00 while the first
+sound was held. The look under way now starts again on the new
+microphone's sound, as after sound lost, and the looks after it count from
+there; the move is said at the second it was made.
+
+Test: `tones::a_look_starts_again_on_the_microphone_moved_to`: a second of
+a microphone with no tone, then a move to one that carries two. Before the
+change the take was read with no notch and the move said at 0:00; it is
+now read without both tones, and the move said at 1.0 s.
