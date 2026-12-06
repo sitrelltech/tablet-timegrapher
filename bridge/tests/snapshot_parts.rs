@@ -186,3 +186,30 @@ fn the_trend_reads_nothing_in_a_stretch_skipped_for_a_break() {
     assert_eq!(inside, 0, "no reading in the ten minutes with no sound");
     assert!(t.iter().any(|&s| s < 20.0) && t.iter().any(|&s| s > 620.0), "readings either side: {t:?}");
 }
+
+/// The trend read again after a change of setting leaves a break out as
+/// the trend read while listening does: no reading in it, and none of the
+/// trend's points spent on its seconds. Read again, it took a reading at
+/// the break's seconds too, from the beats before it (DECISIONS 87).
+#[test]
+fn the_trend_read_again_reads_nothing_in_a_break() {
+    let audio = watch(40.0);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        average_s: 10.0,
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, true).expect("a session starts");
+    feed(&mut s, &audio, 40.0, &[20.0], 600.0);
+    let trend = |s: &Session| -> Vec<f64> {
+        s.snapshot(30.0)["trend"]["t_s"].as_array().expect("a trend").iter().filter_map(Value::as_f64).collect()
+    };
+    let heard = trend(&s);
+    s.set_average(20.0);
+    s.read_trend_now();
+    let again = trend(&s);
+    let inside: Vec<f64> = again.iter().copied().filter(|&t| t > 21.0 && t < 619.0).collect();
+    println!("{} points as heard, {} read again; inside the break: {inside:?}", heard.len(), again.len());
+    assert!(inside.is_empty(), "no reading in the ten minutes with no sound: {inside:?}");
+    assert!(again.iter().any(|&t| t < 20.0) && again.iter().any(|&t| t > 620.0), "readings either side: {again:?}");
+}

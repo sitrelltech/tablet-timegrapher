@@ -415,15 +415,30 @@ impl TrendPoint {
     }
 }
 
+/// Whether second `t` is inside one of `stretches`, each (from, to).
+fn inside(stretches: &[(f64, f64)], t: f64) -> bool {
+    stretches.iter().any(|&(from, to)| t > from && t < to)
+}
+
 /// The whole seconds a trend kept while listening holds of the first
 /// `to_s` seconds of a take, by core's [`keep_trend_point`]: one in each
 /// of its steps, and the newest. No second inside one of `settles` is
-/// among them: nothing is read while the watch settles.
-fn kept_seconds(to_s: f64, settles: &[(f64, f64)]) -> Vec<f64> {
+/// among them, nor one inside a stretch `skipped` for a break: nothing is
+/// read while the watch settles, nor where there was no sound, and those
+/// seconds take no share of the points (DECISIONS 87).
+fn kept_seconds(to_s: f64, settles: &[(f64, f64)], skipped: &[(f64, f64)]) -> Vec<f64> {
     let (mut kept, mut step, mut newest) = (Vec::new(), 1.0, None);
+    // The breaks come in order, one after another: only the first not yet
+    // passed can hold the second, so a take of many is not looked through
+    // whole at each.
+    let mut gap = 0;
     let mut t = 1.0;
     while t <= to_s {
-        if !settles.iter().any(|&(from, to)| t > from && t < to) {
+        while skipped.get(gap).is_some_and(|&(_, end)| end <= t) {
+            gap += 1;
+        }
+        let in_break = skipped.get(gap).is_some_and(|&(from, end)| t > from && t < end);
+        if !in_break && !inside(settles, t) {
             newest = keep_trend_point(&mut kept, &mut step, MAX_TREND, |t: &f64| *t, t);
         }
         t += 1.0;
@@ -448,6 +463,9 @@ pub struct TrendJob {
     live: LiveAnalyzer,
     average_s: f64,
     settles: Vec<(f64, f64)>,
+    /// The stretches skipped for a break: no reading in them, as while
+    /// listening (DECISIONS 87).
+    skipped: Vec<(f64, f64)>,
     /// The last whole second this reads: while listening, the last the
     /// trend had read, as the seconds after it are read on the new
     /// footing when the figures reach them.
@@ -480,8 +498,8 @@ impl TrendJob {
         let mut out = Vec::new();
         let mut t = (self.read_to - SPARK_S).max(1.0);
         while t <= self.read_to {
-            // No reading from inside a settle, as while listening.
-            if !self.settles.iter().any(|&(from, to)| t > from && t < to) {
+            // No reading from inside a settle or a break, as while listening.
+            if !inside(&self.settles, t) && !inside(&self.skipped, t) {
                 out.extend(self.point(t));
             }
             t += 1.0;
@@ -494,7 +512,7 @@ impl TrendJob {
     /// for them any more, or the read has gone stale.
     pub fn whole(&self, recent: &TrendRecent, gone: impl Fn() -> bool) -> Option<TrendWhole> {
         let mut out = Vec::new();
-        for t in kept_seconds(self.read_to, &self.settles) {
+        for t in kept_seconds(self.read_to, &self.settles, &self.skipped) {
             if gone() || self.stale() {
                 return None;
             }
@@ -554,8 +572,12 @@ pub struct Session {
     trend_newest: Option<TrendPoint>,
     spark: VecDeque<TrendPoint>,
     next_second: f64,
-    /// Stretches of the take's clock skipped for a break, no sound in them: (from, to), s.
+    /// Stretches of the take's clock skipped for a break, no sound in them:
+    /// (from, to), s, oldest first. All are kept: a trend read again leaves
+    /// them out too (DECISIONS 87).
     skipped: Vec<(f64, f64)>,
+    /// The first of [`Self::skipped`] the trend's next second has not passed.
+    skipped_ahead: usize,
     /// Counts each change to what the trend's readings rest on: Average
     /// Over, the beat rate, the lift angle, the calibre and the input's
     /// clock. A [`TrendJob`] watches it, so a read made stale stops.
@@ -872,6 +894,7 @@ impl Session {
             spark: VecDeque::new(),
             next_second: 1.0,
             skipped: Vec::new(),
+            skipped_ahead: 0,
             trend_rev: Arc::new(AtomicU64::new(0)),
             trend_read: 0,
             last: None,
@@ -1356,14 +1379,17 @@ impl Session {
         // with its beat rate set grows (DECISIONS 48).
         // Stretches left behind need no more looking at.
         let from = self.next_second;
-        self.skipped.retain(|&(_, end)| end > from);
+        while self.skipped.get(self.skipped_ahead).is_some_and(|&(_, end)| end <= from) {
+            self.skipped_ahead += 1;
+        }
         while self.next_second <= self.live.settled_s().floor() {
             let second = self.next_second;
             // A stretch skipped for a break holds no sound: no reading is
             // taken at each of its seconds, where one taken under the lock at
             // each second of ten minutes skipped held the listening up for
             // half a second on a desktop (DECISIONS 51).
-            if let Some(&(_, end)) = self.skipped.iter().find(|&&(from, end)| from < second && second < end) {
+            let ahead = &self.skipped[self.skipped_ahead..];
+            if let Some(&(_, end)) = ahead.iter().find(|&&(from, end)| from < second && second < end) {
                 self.next_second = end.ceil().max(second + 1.0);
                 continue;
             }
@@ -1521,6 +1547,7 @@ impl Session {
             live: self.live.clone(),
             average_s: self.average_s,
             settles: self.settles.clone(),
+            skipped: self.skipped.clone(),
             read_to: if stopped {
                 // To the figure the cards stand on, the trend's newest
                 // point: where the take's reading ends, as at Stop.

@@ -2371,3 +2371,21 @@ Test: `CardsFitTest` (device): the Listen card at 204 dp with "1:02:03" and
 "Opening, of 2:26:16", where the time was cut, and a reading's card at
 146 dp with "Beat Error from the Drop", where the "?" was 0 px wide. Both
 now fit.
+
+### 87. A trend read again leaves breaks out, as the trend heard does
+
+While listening, the trend takes no reading inside a stretch skipped for a
+break (51). The outside review of 2026-12-06 (S02) found that the trend
+read again after a change of setting (Average Over, the beat rate, the lift,
+the calibre or the clock correction) did: the job that reads it had no copy
+of the breaks, and the session let go of each once the listening had passed
+it. So the seconds just inside a break got readings from the beats before
+it, and the break's seconds took a share of the trend's 600 points, so a
+take with long breaks came back with fewer real points than it showed. The
+session now keeps every break, the job takes a copy, and its readings of
+the last minute and of the whole take leave them out as the listening does.
+
+Test: `snapshot_parts::the_trend_read_again_reads_nothing_in_a_break`: 20 s,
+a break of ten minutes, 20 s more, then Average Over changed and the trend
+read again. Before the change it had nine readings inside the break and 29
+points where 37 were heard; it now has none inside and 37.
