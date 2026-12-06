@@ -231,3 +231,33 @@ fn a_rate_picked_on_a_stopped_take_keeps_its_strip() {
     println!("{stopped} beats on the strip at Stop, {held} with the rate held");
     assert!(held > 0, "the strip still drawn with the rate held");
 }
+
+/// The strip's overlays and its rows are read from a reading each second
+/// over the longest strip, past the first ten minutes of a take too. The
+/// trend before the last minute is thinned as the take grows (a reading
+/// every two seconds from ten minutes, every 32 at four hours), and the
+/// overlays and rows took it as it was thinned: a five minute strip's
+/// lines had half their readings at twelve minutes, and lost most of them
+/// past a day (DECISIONS 94).
+#[test]
+fn a_strips_lines_have_a_reading_a_second_past_ten_minutes() {
+    let s = heard(720.0, &[]);
+    let snap = s.snapshot(300.0);
+    let t = snap["recorded_s"].as_f64().expect("its length");
+    let rate = snap["strip"]["overlays"]
+        .as_array()
+        .expect("overlays")
+        .iter()
+        .find(|o| o["key"] == "rate")
+        .expect("the rate's line")
+        .clone();
+    let times: Vec<f64> = rate["runs"]
+        .as_array()
+        .expect("runs")
+        .iter()
+        .flat_map(|run| run.as_array().expect("a run").iter().filter_map(|p| p[0].as_f64()).collect::<Vec<_>>())
+        .collect();
+    let before_the_last_minute = times.iter().filter(|&&x| x > t - 290.0 && x < t - 70.0).count();
+    println!("{} readings on the line, {before_the_last_minute} from 290 s to 70 s before the end", times.len());
+    assert!(before_the_last_minute >= 200, "a reading a second: {before_the_last_minute} in 220 s");
+}

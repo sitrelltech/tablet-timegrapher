@@ -80,6 +80,11 @@ pub fn clock_noted(text: &str) -> Option<Option<f64>> {
 const MAX_TREND: usize = 600;
 /// The seconds the reading cards' sparklines cover, as the desktop app's.
 const SPARK_S: f64 = 60.0;
+/// The seconds of readings kept one a second, newest last: the sparklines'
+/// minute, and what the strip's lines and rows are read from, over the
+/// longest strip (five minutes) and the rows' four minutes. The trend
+/// before them is thinned as the take grows (DECISIONS 94).
+const RECENT_S: f64 = 300.0;
 /// The beats the strip's anchor is centred on, as core's surfaces centre it.
 const ANCHOR_BEATS: usize = 16;
 /// Breaks said in the status line: the newest of them.
@@ -491,12 +496,12 @@ impl TrendJob {
         TrendPoint::heard(t, &self.live.reading_at(t, self.average_s))
     }
 
-    /// The readings at each whole second of the last minute, which the
-    /// cards' sparklines and the lines over the strip draw: read first,
-    /// as they are what is on show.
+    /// The readings at each whole second of the last [`RECENT_S`], which
+    /// the cards' sparklines and the lines and rows of the strip draw: read
+    /// first, as they are what is on show.
     pub fn recent(&self) -> TrendRecent {
         let mut out = Vec::new();
-        let mut t = (self.read_to - SPARK_S).max(1.0);
+        let mut t = (self.read_to - RECENT_S).max(1.0);
         while t <= self.read_to {
             // No reading from inside a settle or a break, as while listening.
             if !inside(&self.settles, t) && !inside(&self.skipped, t) {
@@ -570,6 +575,8 @@ pub struct Session {
     trend: Vec<TrendPoint>,
     trend_step_s: f64,
     trend_newest: Option<TrendPoint>,
+    /// The readings of the last [`RECENT_S`], one a second: the sparklines'
+    /// minute, and what the strip's lines and rows are read from.
     spark: VecDeque<TrendPoint>,
     next_second: f64,
     /// Stretches of the take's clock skipped for a break, no sound in them:
@@ -1529,12 +1536,13 @@ impl Session {
         true
     }
 
-    /// The sparklines hold the minute up to their newest reading.
+    /// The readings kept one a second hold the [`RECENT_S`] up to their
+    /// newest: the sparklines' minute is the last of them.
     fn trim_spark(&mut self) {
         let Some(newest) = self.spark.back().map(|p| p.t) else {
             return;
         };
-        while self.spark.front().is_some_and(|f| f.t < newest - SPARK_S) {
+        while self.spark.front().is_some_and(|f| f.t < newest - RECENT_S) {
             self.spark.pop_front();
         }
     }
@@ -2318,8 +2326,11 @@ impl Session {
         let col = |f: fn(&TrendPoint) -> Option<f64>| -> Vec<Option<f64>> {
             points.iter().map(|p| f(p)).collect()
         };
+        // The sparklines' minute: the last of the readings kept one a second.
+        let newest = self.spark.back().map_or(f64::NEG_INFINITY, |p| p.t);
+        let minute: Vec<&TrendPoint> = self.spark.iter().filter(|p| p.t >= newest - SPARK_S).collect();
         let spark = |f: fn(&TrendPoint) -> Option<f64>| -> Vec<Option<f64>> {
-            self.spark.iter().map(f).collect()
+            minute.iter().map(|p| f(p)).collect()
         };
 
         // The reading as core writes it, with the beat rate heard beside
@@ -2413,7 +2424,7 @@ impl Session {
         if wants.spark {
             doc["spark"] = json!({
                 "span_s": SPARK_S,
-                "t_s": self.spark.iter().map(|p| p.t).collect::<Vec<_>>(),
+                "t_s": minute.iter().map(|p| p.t).collect::<Vec<_>>(),
                 "rate": spark(|p| p.rate),
                 "amplitude": spark(|p| p.amplitude),
                 "beat_error": spark(|p| p.beat_error),

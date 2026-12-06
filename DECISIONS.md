@@ -2522,3 +2522,24 @@ leaves nothing; a take of one sparse terabyte is refused, with nothing
 written; and Save a Copy writes the zip where it is saved with no zip in
 the cache. The last two are new rules, so there was no older form for them
 to fail on.
+
+### 94. The strip's lines and rows are read from a reading each second
+
+The strip's overlaid lines and its rows at the unlock (the middle of the
+last four minutes of readings) were read from the trend: one reading a
+second over the last minute, and the trend as it is thinned before that,
+under 600 points over the whole take, so a reading every 2 s from ten
+minutes, every 32 s at four hours. The outside review of 2026-12-06 (LT10)
+found that the rows' four minutes were, after the first quarter hour,
+mostly the last minute's, so half a minute of misread unlocks moved them;
+and that a five minute strip's lines lost most of their readings past a
+day, breaking where they were missing. The last five minutes of readings
+are now kept one a second, the longest strip and the rows' four minutes;
+the lines and rows are read from them, and the sparklines still show their
+minute. After a change of setting, the trend read again reads the five
+minutes first.
+
+Test: `snapshot_parts::a_strips_lines_have_a_reading_a_second_past_ten_minutes`:
+a twelve minute take, its rate line on a five minute strip. Before the
+change it had 109 readings from 290 s to 70 s before the end; it now has
+219.
