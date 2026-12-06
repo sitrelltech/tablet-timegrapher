@@ -79,7 +79,7 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
     val takes by vm.takes.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var deleting by remember { mutableStateOf<TakeDoc?>(null) }
-    var copying by remember { mutableStateOf<File?>(null) }
+    var copying by remember { mutableStateOf<TakeDoc?>(null) }
     val busy = phase == Phase.Listening || phase == Phase.Starting || phase == Phase.Stopping
     // One take is packed at a time, and a long one takes a while: said, and the buttons wait.
     val packing by vm.packing.collectAsStateWithLifecycle()
@@ -87,10 +87,11 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
     // The list follows the folder: read as the pane opens, and as a take stops.
     LaunchedEffect(phase) { vm.refreshTakes() }
 
+    // The copy is packed straight into the place picked: nothing waits in the cache (DECISIONS 93).
     val saveCopy = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { to ->
-        val zip = copying
+        val take = copying
         copying = null
-        if (to != null && zip != null) vm.saveCopy(zip, to)
+        if (to != null && take != null) vm.saveCopy(take, to)
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -175,12 +176,8 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
                         Icons.save,
                         "Save a Copy: the take as one zip file, where you choose",
                         {
-                            scope.launch {
-                                vm.zipTake(take)?.let { zip ->
-                                    copying = zip
-                                    saveCopy.launch(zip.name)
-                                }
-                            }
+                            copying = take
+                            saveCopy.launch("${File(take.dir).name}.zip")
                         },
                         enabled = !packing,
                     )

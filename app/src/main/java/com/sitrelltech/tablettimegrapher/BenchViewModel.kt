@@ -8,7 +8,9 @@ import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.text.format.Formatter
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +46,7 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -313,22 +316,50 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         exportsDir.listFiles().orEmpty()
             .filter { (it.name.toLongOrNull() ?: 0L) < now - EXPORT_KEPT_MS }
             .forEach { it.deleteRecursively() }
+        // Packed only where it leaves room for a take after it: a pack that filled the tablet left
+        // it full for up to an hour, and Listen refused meanwhile (DECISIONS 93).
+        exportsDir.mkdirs()
+        if (!roomToPack(dir, exportsDir.usableSpace)) return@withContext null
         val out = File(exportsDir, now.toString()).apply { mkdirs() }
         val zip = File(out, "${dir.name}.zip")
         try {
-            ZipOutputStream(zip.outputStream().buffered()).use { z ->
-                // The sound is compressed already: stored as it is.
-                z.setLevel(Deflater.NO_COMPRESSION)
-                dir.listFiles().orEmpty().filter { it.isFile }.sortedBy { it.name }.forEach { f ->
-                    z.putNextEntry(ZipEntry("${dir.name}/${f.name}"))
-                    f.inputStream().use { it.copyTo(z) }
-                    z.closeEntry()
-                }
-            }
+            zipInto(dir, zip.outputStream())
             zip
         } catch (e: IOException) {
+            // Part written, it goes with its folder: it held room a take needs (DECISIONS 93).
+            out.deleteRecursively()
             engine.report("The take could not be packed: ${e.message ?: "no reason given"}.")
             null
+        }
+    }
+
+    /**
+     * Whether there is room to pack the take in [dir] with [free] bytes free, and still room for a
+     * take after it; said where there is not.
+     */
+    private fun roomToPack(dir: File, free: Long): Boolean {
+        val bytes = dir.listFiles().orEmpty().filter { it.isFile }.sumOf { it.length() }
+        val left = free - bytes
+        if (left > 0 && Engine.minutesToRun(left, 0, core.preferredSampleRate) >= ROOM_TO_START_MIN) return true
+        val app = getApplication<Application>()
+        engine.report(
+            "Packing this take needs ${Formatter.formatShortFileSize(app, bytes)}, and the tablet has " +
+                "${Formatter.formatShortFileSize(app, free.coerceAtLeast(0))} free: too little to pack it and " +
+                "still have room for a take. Delete takes you no longer need, or free some space, then try again.",
+        )
+        return false
+    }
+
+    /** The take's folder [dir] as one zip, written into [out]: its sound and its session.json, as kept. */
+    private fun zipInto(dir: File, out: OutputStream) {
+        ZipOutputStream(out.buffered()).use { z ->
+            // The sound is compressed already: stored as it is.
+            z.setLevel(Deflater.NO_COMPRESSION)
+            dir.listFiles().orEmpty().filter { it.isFile }.sortedBy { it.name }.forEach { f ->
+                z.putNextEntry(ZipEntry("${dir.name}/${f.name}"))
+                f.inputStream().use { it.copyTo(z) }
+                z.closeEntry()
+            }
         }
     }
 
@@ -336,20 +367,37 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     fun shareUri(zip: File): Uri =
         FileProvider.getUriForFile(getApplication(), "${BuildConfig.APPLICATION_ID}.files", zip)
 
-    /** Write [zip] to the place the user picked for a copy. */
-    fun saveCopy(zip: File, to: Uri) {
+    /**
+     * Save a copy of [take] as one zip where the user picked, [to]: written there straight, with no
+     * copy in the cache, which stayed for up to an hour (DECISIONS 93). One take is packed at a time.
+     */
+    fun saveCopy(take: TakeDoc, to: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
+            if (!_packing.compareAndSet(expect = false, update = true)) {
+                engine.report("Another take is being packed: save the copy once it is done.")
+                return@launch
+            }
             try {
-                val out = getApplication<Application>().contentResolver.openOutputStream(to)
-                if (out == null) {
-                    engine.report("The copy could not be written there.")
-                } else {
-                    out.use { o -> zip.inputStream().use { it.copyTo(o) } }
+                val dir = kept(take) ?: return@launch
+                val resolver = getApplication<Application>().contentResolver
+                // Not while one of its hours is being kept as FLAC (DECISIONS 49).
+                FlacKeeper.whileStill(takesDir) {
+                    try {
+                        val out = resolver.openOutputStream(to)
+                        if (out == null) engine.report("The copy could not be written there.") else zipInto(dir, out)
+                    } catch (e: IOException) {
+                        // A copy part written is taken away again, where the place allows it.
+                        try {
+                            DocumentsContract.deleteDocument(resolver, to)
+                        } catch (_: Exception) {
+                        }
+                        engine.report("The copy could not be written: ${e.message ?: "no reason given"}.")
+                    } catch (e: SecurityException) {
+                        engine.report("The copy could not be written: ${e.message ?: "no reason given"}.")
+                    }
                 }
-            } catch (e: IOException) {
-                engine.report("The copy could not be written: ${e.message ?: "no reason given"}.")
-            } catch (e: SecurityException) {
-                engine.report("The copy could not be written: ${e.message ?: "no reason given"}.")
+            } finally {
+                _packing.value = false
             }
         }
     }

@@ -2496,3 +2496,29 @@ checked with the tablet's measurement.
 Test: `session::tests::a_costly_reading_of_the_position_measured_is_taken_less_often`
 holds the rule: a reading of 250 ms is taken every 3 s of sound, one of
 2.6 s every 26 s; with the old rule, once a second whatever it cost.
+
+### 93. Packing a take checks the room, and leaves nothing behind
+
+Share and Save a Copy pack a take into one zip (54). The outside review of
+2026-12-06 (LT08) found three faults:
+- The take was packed into the app's cache without a look at the room
+  left. A pack that filled the tablet left it full until the export was an
+  hour old (54), Listen refused for room meanwhile, and as Share works
+  during a take, a pack could fill the tablet between the take's looks at
+  the room. A take is now packed only where the room left after it would
+  still let a take start, by Listen's own rule (53); otherwise it is said,
+  with what packing needs and what is free.
+- A pack that failed part way left its part written zip in the cache, where
+  a second try could not clear it. It now goes with its folder.
+- Save a Copy packed into the cache and then copied, and the zip stayed
+  there for up to an hour, or for ever where the picker was cancelled. The
+  copy is now packed straight into the place picked, with nothing in the
+  cache, and a copy part written there is taken away again where the place
+  allows it. One take is still packed at a time.
+
+Tests (`PackingTest`, device): a pack that fails part way (a file of the
+take gone as it is packed) left its zip behind before the change, and now
+leaves nothing; a take of one sparse terabyte is refused, with nothing
+written; and Save a Copy writes the zip where it is saved with no zip in
+the cache. The last two are new rules, so there was no older form for them
+to fail on.

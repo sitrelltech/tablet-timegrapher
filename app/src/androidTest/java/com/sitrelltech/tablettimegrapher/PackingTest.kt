@@ -13,9 +13,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.zip.ZipFile
 
 /**
@@ -55,6 +57,98 @@ class PackingTest {
             assertTrue("two files: $zip, $again", again.absolutePath != zip.absolutePath)
             assertTrue("the first still there", zip.isFile && zip.length() > 0)
             assertEquals(zip.name, again.name)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    /**
+     * A pack that fails part way leaves nothing behind. Its zip, part written, stayed in the cache for
+     * up to an hour, holding room a take needs, and a second try could not clear it (DECISIONS 93).
+     */
+    @Test
+    fun aPackThatFailsLeavesNothingBehind() = runBlocking {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        val vm = InstrumentationRegistry.getInstrumentation().let { inst ->
+            var made: BenchViewModel? = null
+            inst.runOnMainSync { made = BenchViewModel(app) }
+            made!!
+        }
+        val exports = File(app.cacheDir, "exports")
+        val dir = File(vm.takesDir, "2026-01-01T00-00-00_DU-failing-pack").apply { deleteRecursively(); mkdirs() }
+        try {
+            File(dir, "audio-001.wav").outputStream().use { out -> repeat(160) { out.write(ByteArray(1 shl 20)) } }
+            val record = File(dir, "session.json").apply { writeText("{}") }
+            val take = TakeDoc(dir = dir.absolutePath, name = dir.name)
+            val packed = async(Dispatchers.IO) { vm.zipTake(take) }
+            // Once its zip is begun, a file of the take goes: the pack fails when it reaches it.
+            val until = System.currentTimeMillis() + 20_000
+            while (exports.walk().none { it.name == "${dir.name}.zip" }) {
+                assertTrue("packing began", System.currentTimeMillis() < until)
+                Thread.sleep(1)
+            }
+            record.delete()
+            assertNull("not packed", packed.await())
+            val left = exports.walk().filter { it.name == "${dir.name}.zip" }.toList()
+            assertTrue("nothing left behind: $left", left.isEmpty())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    /**
+     * Save a Copy writes the zip straight into the place picked, with nothing left in the cache: a
+     * copy of a take of hours stayed there for up to an hour after it was saved (DECISIONS 93).
+     */
+    @Test
+    fun aCopyIsWrittenStraightToWhereItIsSaved() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        val vm = InstrumentationRegistry.getInstrumentation().let { inst ->
+            var made: BenchViewModel? = null
+            inst.runOnMainSync { made = BenchViewModel(app) }
+            made!!
+        }
+        val exports = File(app.cacheDir, "exports")
+        val dir = File(vm.takesDir, "2026-01-01T00-00-00_DU-copy").apply { deleteRecursively(); mkdirs() }
+        val copy = File(app.cacheDir, "saved-copy.zip").apply { delete() }
+        try {
+            File(dir, "audio-001.wav").outputStream().use { out -> repeat(4) { out.write(ByteArray(1 shl 20)) } }
+            File(dir, "session.json").writeText("{}")
+            val before = exports.walk().count { it.name == "${dir.name}.zip" }
+            vm.saveCopy(TakeDoc(dir = dir.absolutePath, name = dir.name), android.net.Uri.fromFile(copy))
+            val until = System.currentTimeMillis() + 20_000
+            while (!copy.isFile || vm.packing.value) {
+                assertTrue("the copy written", System.currentTimeMillis() < until)
+                Thread.sleep(5)
+            }
+            val names = ZipFile(copy).use { z -> z.entries().toList().map { it.name } }
+            assertEquals(listOf("${dir.name}/audio-001.wav", "${dir.name}/session.json"), names)
+            assertEquals("nothing packed into the cache", before, exports.walk().count { it.name == "${dir.name}.zip" })
+        } finally {
+            dir.deleteRecursively()
+            copy.delete()
+        }
+    }
+
+    /** A take with no room to pack it is not packed: said, with nothing written (DECISIONS 93). */
+    @Test
+    fun aTakeWithNoRoomToPackItIsNotPacked() = runBlocking {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        val vm = InstrumentationRegistry.getInstrumentation().let { inst ->
+            var made: BenchViewModel? = null
+            inst.runOnMainSync { made = BenchViewModel(app) }
+            made!!
+        }
+        val exports = File(app.cacheDir, "exports")
+        val dir = File(vm.takesDir, "2026-01-01T00-00-00_DU-no-room").apply { deleteRecursively(); mkdirs() }
+        try {
+            // A terabyte of sound, as its length says, which takes no room of its own.
+            val made = runCatching { RandomAccessFile(File(dir, "audio-001.flac"), "rw").use { it.setLength(1L shl 40) } }
+            assumeTrue("a sparse file of a terabyte: ${made.exceptionOrNull()}", made.isSuccess)
+            File(dir, "session.json").writeText("{}")
+            assertNull("not packed", vm.zipTake(TakeDoc(dir = dir.absolutePath, name = dir.name)))
+            assertTrue("said: ${vm.engine.problem.value}", vm.engine.problem.value?.contains("too little to pack it") == true)
+            assertTrue("nothing written", exports.walk().none { it.name == "${dir.name}.zip" })
         } finally {
             dir.deleteRecursively()
         }
