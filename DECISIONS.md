@@ -3185,9 +3185,17 @@ at the rate picked, and the read again's one closing reading could not
 turn it round: the rows at the unlock stood the wrong way round, the
 unlock's lead added to the drop's beat error where it should be taken from
 it, while the card gave the unlock's. A read again now begins this afresh
-too, and its own readings say it, as for a take first opened. The
-screenshots do not settle that this was what the Fire showed; that take
-read again at 25,200 on the Fire, once this is on it, would.
+too, and its own readings say it, as for a take first opened.
+
+It was not what the Fire showed. Read again at 25,200 on the Fire with
+this in, that take draws the same strip as before, pixel for pixel. What
+differs between its two reads is core's beats: read at a set 25,200, the
+stretch before the jump at 4:22:54 reads otherwise than on Auto, its Tock
+beats scattered and their row drifting from the Tick's, while the cards
+give the same figures. The strip draws core's good beats as they are. The
+reset stands for the case its test shows, a read again that names the
+sides the other way round. Why core's two reads differ there, which
+comparing their beats would show, is left open.
 
 Test: `synthetic::a_take_read_again_says_afresh_which_sides_unlock_is_the_earlier`:
 a watch with one side's unlock 3 ms early is opened, given a rate, and read
