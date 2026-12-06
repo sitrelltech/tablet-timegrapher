@@ -821,9 +821,24 @@ impl Session {
         // settles and measures by its own times, fixed while it runs.
         // The 24 hour half is set against a full-wind test's kept results.
         let full = match cfg.test_after.as_deref().filter(|_| cfg.test_measure_s.is_some()) {
-            Some(dir) => Some(positions::Kept::in_take(Path::new(dir)).ok_or_else(|| {
-                "The full-wind test's results could not be read from its take.".to_string()
-            })?),
+            Some(dir) => {
+                let kept = positions::Kept::in_take(Path::new(dir)).ok_or_else(|| {
+                    "The full-wind test's results could not be read from its take.".to_string()
+                })?;
+                // Still 12 to 36 hours old as the test starts: the list it was
+                // picked from may have been read long before (DECISIONS 100).
+                let hours = (positions::unix_now() - kept.began_unix) / 3600.0;
+                let window = &positions::FULL_WIND_HOURS;
+                if !window.contains(&hours) {
+                    return Err(format!(
+                        "The full-wind test picked began {hours:.0} hours ago, and a 24 Hours After test is set \
+                         against one {:.0} to {:.0} hours old. Pick another, or run a full-wind test again.",
+                        window.start(),
+                        window.end(),
+                    ));
+                }
+                Some(kept)
+            }
             None => None,
         };
         let test = cfg.test_measure_s.map(|measure_s| {

@@ -2641,3 +2641,23 @@ Test: `EngineTest.theTimeSaysOnlyALengthTheTakeStopsAt` (device): with a
 Test Length of five minutes, a Positions Test on the demo watch read
 "0:00 / 5:00" before the change and now reads its time alone; a take begun
 with the length still says " / 5:00".
+
+### 100. The full-wind tests to set a test against are read again as things change
+
+A 24 Hours After test is set against a full-wind test kept 12 to 36 hours
+before. The outside review of 2026-12-06 (T08-07, confirmed) found that
+the Positions pane read the list of them only when 24 Hours After was
+switched on, so it stood as first read for the life of the app: a test
+deleted from Takes stayed picked, and Start Test then failed; one that came
+into its 12 to 36 hours while 24 Hours After stayed on was never offered,
+and Start Test said no test was kept; and one that aged past 36 hours
+stayed usable, as nothing looked at its age again. The list is now read
+again whenever the pane shows, as a take stops and as the takes change,
+keeping the pick where it is still listed. And as the test starts, the
+bridge looks at the age of the test picked again, and refuses one outside
+its 12 to 36 hours, saying how old it is.
+
+Test: `positions::a_full_wind_test_out_of_its_window_is_refused_as_the_test_starts`:
+a full-wind test begun 40 hours ago, picked; before the change the test
+started against it, and it is now refused, "began 40 hours ago". The
+pane's reading of the list again has no test of its own.

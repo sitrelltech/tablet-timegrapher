@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -135,6 +136,13 @@ fun PositionsPane(
     val after by vm.testAfter.collectAsStateWithLifecycle()
     val fullWinds by vm.fullWinds.collectAsStateWithLifecycle()
     val compareWith by vm.compareWith.collectAsStateWithLifecycle()
+    // The full-wind tests to set one against, read again as the pane shows, as a take stops and as
+    // the takes change: read once, one deleted stayed picked and one that came into its 12 to 36
+    // hours was never offered (DECISIONS 100).
+    val takes by vm.takes.collectAsStateWithLifecycle()
+    LaunchedEffect(after, phase, takes) {
+        if (after) vm.refreshFullWinds()
+    }
     val under = below(Dimens.control + 4.dp)
     val context = LocalContext.current
 

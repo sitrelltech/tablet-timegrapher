@@ -732,6 +732,34 @@ fn a_test_24_hours_after_is_set_against_the_full_wind_test() {
     let _ = std::fs::remove_dir_all(&takes);
 }
 
+/// A full-wind test picked from a list read earlier is looked at again as
+/// the 24 hour half starts: one now past 36 hours is refused, saying why.
+/// It was set against whatever its age (DECISIONS 100).
+#[test]
+fn a_full_wind_test_out_of_its_window_is_refused_as_the_test_starts() {
+    let (mut full, _) = run_test(1.0);
+    let _ = full.stop();
+    let mut kept = positions::Kept::from_json(&full.kept_test_json().expect("results to keep"))
+        .expect("the results read back");
+    kept.began_unix = positions::unix_now() - 40.0 * 3600.0;
+    let take = std::env::temp_dir().join(format!("tgbridge-wind-old-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&take);
+    std::fs::create_dir_all(&take).unwrap();
+    std::fs::write(take.join(positions::RESULTS_FILE), kept.to_json()).unwrap();
+    let cfg = Config {
+        sample_rate: RATE,
+        settle_s: SETTLE_S,
+        test_measure_s: Some(MEASURE_S),
+        test_after: Some(take.to_string_lossy().into_owned()),
+        ..Default::default()
+    };
+    let refused = Session::new(&cfg, false).err();
+    let _ = std::fs::remove_dir_all(&take);
+    let why = refused.expect("refused as it starts");
+    println!("{why}");
+    assert!(why.contains("40 hours ago"), "{why}");
+}
+
 /// The take's own table is built off the session's lock: the job copies
 /// what it is read of, builds the same table as the pane would, and the
 /// table stands while only the take's length moves on, until it is due
