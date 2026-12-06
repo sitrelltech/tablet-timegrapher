@@ -342,6 +342,13 @@ internal fun listenWords(phase: Phase, snapshot: Snapshot?, openingOf: String? =
 }
 
 /**
+ * The Listen card's time heard: how much of the take is heard, and while an opened take is read whole,
+ * how far the read has got. Read whole again, the strip and the charts keep the take on show, read
+ * before, whose length is not how far the read again has got (DECISIONS 116).
+ */
+internal fun listenHeard(snapshot: Snapshot?): String = snapshot?.readText ?: snapshot?.recordedText ?: "0:00"
+
+/**
  * Whether the bench's cards go in one row at [width]: where all of them fit at the text size they are
  * drawn at, the app's Text Size times Android's own font size. The row went by the app's alone, so at
  * the Fire's Large font size a rate lost its decimal (DECISIONS 97).

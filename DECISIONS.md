@@ -3129,3 +3129,24 @@ the pane as the app does, and fails with the session's naming taken out;
 `positions::a_takes_own_table_names_its_positions_as_chosen` (new) builds
 a take's own table off the lock in Hour Up, and fails with
 `take_table_doc`'s naming taken out.
+
+### 116. A take read again keeps the take on show on the strip
+
+The review of 9c7202a found that while an opened take was read whole
+again (106), the strip drew nothing until the read was made. The length
+the snapshot gave, which the strip's and the charts' time go by, was how
+far the read had got, though the engine on show was still the take read
+before: a strip at 0:05 of a 0:40 take shows none of its beats. Read whole
+again, the length given is now the take on show's, so the strip and the
+charts stay as they were until the new read is made, and how far the read
+has got is given beside it, for the Listen card. A take first read whole,
+with nothing on show yet, still gives how far its read has got as its
+length.
+
+Tests: `synthetic::a_take_read_again_keeps_the_take_on_show_on_the_strip`:
+a take first read whole gives 3 s, 3 s in; opened and read again, 5 s in,
+it gives the take's 40 s with its strip's beats, and "0:05" read. With the
+length the read's as before, it fails at 5 s.
+`ListenWordsTest.aTakeReadAgainSaysHowFarTheReadHasGot` (unit): the Listen
+card says "0:05" read, not the take's "0:40", and fails with the card going
+by the length alone.

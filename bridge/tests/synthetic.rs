@@ -1552,6 +1552,46 @@ fn a_rate_picked_on_an_opened_take_reads_it_again_at_that_rate() {
     assert!((rate - 5.0).abs() < 0.3, "{rate}");
 }
 
+/// While a take on show is read whole again, the strip, the charts and
+/// the take's length go by the take on show, read before; how far the
+/// read again has got is given beside it, for the Listen card. The length
+/// was the read's progress, so the strip's time went back to it and drew
+/// no beats until the read was made. A take first read whole, with
+/// nothing on show yet, still gives its progress as its length.
+#[test]
+fn a_take_read_again_keeps_the_take_on_show_on_the_strip() {
+    let dir = common::Scratch::new("read-again-shown");
+    let take = heard_at_a_wrong_rate(&dir);
+    let kept = catalog::read_take(&take).expect("the take reads");
+    let mut opened = Session::new(&Config { sample_rate: 48_000, ..Default::default() }, false).expect("a session");
+    // First read whole, 3 s in: its progress is its length.
+    opened.begin_reading();
+    opened.reading_to(3.0);
+    let first = opened.snapshot(30.0);
+    assert_eq!(num(&first["recorded_s"]), 3.0);
+    assert_eq!(first["read_text"], "0:03");
+    let settings = opened.whole_settings();
+    let read = tg::take::open_files(&kept.sound, None, &settings, |_| Ok(None), |_| Ok(None), |_, _| {})
+        .expect("read whole");
+    opened.read_whole(read, &kept, &settings.stream, None);
+    opened.opened();
+    let shown = opened.snapshot(30.0);
+    let length = num(&shown["recorded_s"]);
+    assert!(length > 30.0, "the take on show: {length} s");
+    assert!(shown["read_text"].is_null(), "no read under way");
+    let beats = |snap: &Value| snap["strip"]["beats"].as_array().map_or(0, Vec::len);
+    assert!(beats(&shown) > 0, "its strip");
+    // Read again, 5 s in.
+    opened.begin_reading();
+    opened.reading_to(5.0);
+    let snap = opened.snapshot(30.0);
+    assert_eq!(snap["being_read"], true);
+    assert_eq!(num(&snap["recorded_s"]), length, "the take on show, not the read's 5 s");
+    assert_eq!(snap["recorded_text"], shown["recorded_text"]);
+    assert_eq!(snap["read_text"], "0:05", "how far the read again has got");
+    assert_eq!(beats(&snap), beats(&shown), "its strip still drawn");
+}
+
 /// A beat rate picked while a take is read whole: the take is read again
 /// at it once the read under way is made, its readings never left at the
 /// rate it was read at, said to be the one picked (DECISIONS 106).

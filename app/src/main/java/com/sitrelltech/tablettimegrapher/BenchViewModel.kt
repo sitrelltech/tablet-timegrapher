@@ -45,6 +45,7 @@ import com.sitrelltech.tablettimegrapher.settings.Pane
 import com.sitrelltech.tablettimegrapher.settings.SettingsStore
 import com.sitrelltech.tablettimegrapher.settings.clockKey
 import com.sitrelltech.tablettimegrapher.settings.heardFrom
+import com.sitrelltech.tablettimegrapher.ui.bench.listenHeard
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -652,7 +653,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
      * never stops at, and which a change mid-take does not move (DECISIONS 99).
      */
     fun listenTime(snapshot: Snapshot?, phase: Phase): String = buildString {
-        append(snapshot?.recordedText ?: "0:00")
+        append(listenHeard(snapshot))
         val length = engine.takeLengthS
         if (length > 0 && phase == Phase.Listening) {
             append(" / ").append(Native.lengthText(length.toDouble()))

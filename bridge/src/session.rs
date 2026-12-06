@@ -2730,17 +2730,29 @@ impl Session {
         let first_move = self.moves.iter().rposition(|(at, _)| *at <= shown_from).unwrap_or(0);
         let settles: Vec<(f64, f64)> = self.settles.iter().copied().filter(|s| s.1 >= shown_from).collect();
 
+        // A take read again has its earlier read on show, stopped, as a
+        // take first read whole has none.
+        let read_again = self.reading.is_some() && self.state == State::Stopped;
+        let shown_s = match self.reading {
+            Some(read) if !read_again => read,
+            _ => t + self.held_s(),
+        };
         let mut doc = json!({
             "schema": "tablet-timegrapher.snapshot/1",
             "state": if running { "listening" } else { "stopped" },
             "ended": self.ended,
             "error": self.error,
             // With the sound held while the take's tones are found; an
-            // opened take's sound read so far while it is read whole.
-            "recorded_s": self.reading.unwrap_or(t + self.held_s()),
+            // opened take's sound read so far while it is first read whole.
+            // Read whole again, the take on show is the one read before:
+            // the strip, the charts and its length go by it.
+            "recorded_s": shown_s,
             // An opened take being read whole, or read whole again.
             "being_read": self.reading.is_some(),
-            "recorded_text": tg::take_length::length_text(self.reading.unwrap_or(t + self.held_s())),
+            "recorded_text": tg::take_length::length_text(shown_s),
+            // How far the read has got while a take is read whole, for
+            // the Listen card: of a read again too.
+            "read_text": self.reading.map(tg::take_length::length_text),
             "sample_rate": self.live.sample_rate(),
             "average_s": self.average_s,
             "settle_s": self.settle_s,

@@ -21,4 +21,13 @@ class ListenWordsTest {
         assertEquals("Stopped", listenWords(Phase.Stopped, snapshot(reading = false)))
         assertEquals("Not Started", listenWords(Phase.Stopped, null))
     }
+
+    /** Read whole again, the take on show keeps its length, and the card says how far the read has got (DECISIONS 116). */
+    @Test
+    fun aTakeReadAgainSaysHowFarTheReadHasGot() {
+        val shown = snapshot(reading = false).copy(recordedText = "0:40")
+        assertEquals("0:40", listenHeard(shown))
+        assertEquals("0:05", listenHeard(shown.copy(beingRead = true, readText = "0:05")))
+        assertEquals("0:00", listenHeard(null))
+    }
 }

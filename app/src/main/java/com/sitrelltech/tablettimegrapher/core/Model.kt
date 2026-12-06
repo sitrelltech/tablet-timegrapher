@@ -312,6 +312,8 @@ data class Snapshot(
     @SerialName("recorded_text") val recordedText: String = "",
     /** A take opened from Takes being read whole, or read whole again at a beat rate picked (DECISIONS 106). */
     @SerialName("being_read") val beingRead: Boolean = false,
+    /** How far the read has got while an opened take is read whole, of a read again too: for the Listen card. */
+    @SerialName("read_text") val readText: String? = null,
     @SerialName("sample_rate") val sampleRate: Int = 0,
     @SerialName("average_s") val averageS: Double = 10.0,
     @SerialName("settle_s") val settleS: Double = 0.0,
