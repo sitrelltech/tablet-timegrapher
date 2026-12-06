@@ -8,8 +8,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.sitrelltech.tablettimegrapher.core.BridgeJson
 import com.sitrelltech.tablettimegrapher.core.DemoWatch
 import com.sitrelltech.tablettimegrapher.core.Native
+import com.sitrelltech.tablettimegrapher.core.Phase
 import com.sitrelltech.tablettimegrapher.core.takesIn
 import com.sitrelltech.tablettimegrapher.settings.AppSettings
+import com.sitrelltech.tablettimegrapher.settings.InputKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -69,11 +71,59 @@ class OpenedTakeTest {
             assertNull("heard with no calibre", vm.engine.snapshot.value?.calibre)
             assertEquals(21_600, vm.engine.snapshot.value?.cards?.beatRate?.set)
             // A lift picked on the Calibre card.
-            InstrumentationRegistry.getInstrumentation().runOnMainSync { vm.setLift(50.0) }
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { vm.pickLift(50.0) }
             await("read again at 50°", 30_000) { vm.engine.snapshot.value?.cards?.lift?.deg == 50.0 }
             val after = vm.engine.snapshot.value!!
             assertNull("still its own calibre, none: ${after.calibre}", after.calibre)
             assertEquals("still its own rate", 21_600, after.cards.beatRate.set)
+        } finally {
+            vm.engine.close()
+            dir.deleteRecursively()
+            vm.update { AppSettings() }
+        }
+    }
+
+    /**
+     * A beat rate, lift or calibre picked on the Calibre card for a take opened from Takes is that
+     * take's own: Settings, and with them the next Listen, are left as they were, as the desktop app
+     * keeps a microphone's watch aside while a recording is open. A rate picked there moved Settings'
+     * rate, and the next Listen started at it (DECISIONS 109).
+     */
+    @Test
+    fun whatIsPickedOnAnOpenedTakeStaysWithThatTake() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        var made: BenchViewModel? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { made = BenchViewModel(app) }
+        val vm = made!!
+        // Settings name another watch, a calibre of 21,600 bph, and the next Listen is the demo watch's.
+        vm.update { AppSettings(calibre = "Seiko NH35A", input = InputKind.Demo) }
+        val dir = File(vm.takesDir, "2026-01-04T00-00-00_DU").apply { deleteRecursively(); mkdirs() }
+        try {
+            writeWav(File(dir, "audio-001.wav"), 30.0)
+            File(dir, "session.json").writeText(
+                """{"watch": "", "calibre": "", "bph": 21600, "position": "DU", "first_position": "DU", "sample_rate": $rate,""" +
+                    """ "bits": 16, "duration_s": 30.0, "segments": ["audio-001.wav"], "notes": []}""",
+            )
+            val take = takesIn(vm.takesDir.absolutePath).first { it.dir == dir.absolutePath }
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { vm.openTake(take) }
+            await("opened", 60_000) { vm.engine.snapshot.value?.source?.kind == "take" }
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { vm.pickBph(18_000) }
+            await("read again at 18,000", 60_000) { vm.engine.snapshot.value?.cards?.beatRate?.set == 18_000 }
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { vm.pickLift(50.0) }
+            await("read again at 50°", 60_000) { vm.engine.snapshot.value?.cards?.lift?.deg == 50.0 }
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { vm.pickCalibre("Omega 2500") }
+            await("read again as an Omega 2500", 60_000) { vm.engine.snapshot.value?.calibre == "Omega 2500" }
+            val s = vm.settings.value
+            assertEquals("Settings' calibre", "Seiko NH35A", s.calibre)
+            assertNull("Settings' rate: the calibre's", s.bph)
+            assertNull("Settings' lift: the calibre's", s.liftDeg)
+            // The next Listen starts from Settings: the NH35A at its own 21,600.
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { vm.listen() }
+            await("listening to the demo watch", 30_000) {
+                vm.engine.phase.value == Phase.Listening && vm.engine.snapshot.value?.source?.kind == "demo"
+            }
+            assertEquals("Seiko NH35A", vm.engine.snapshot.value?.calibre)
+            assertEquals(21_600, vm.engine.snapshot.value?.cards?.beatRate?.set)
         } finally {
             vm.engine.close()
             dir.deleteRecursively()

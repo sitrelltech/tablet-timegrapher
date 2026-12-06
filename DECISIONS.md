@@ -2955,3 +2955,35 @@ engine's whole microphone path. Core refuses a microphone faster than real
 time (`capture::FAST_INPUT_AHEAD_S`), so that test takes ten and a half
 minutes and runs only when asked for (`-e long true`). Run on the
 emulator on 2026-12-06, it passed in 633 s.
+
+### 109. What is picked on an opened take's Calibre card stays with that take
+
+This amends 85. A beat rate picked on the Calibre card for a take opened
+from Takes moved Settings' own beat rate too, so the next Listen started
+at it. On the tablet on 2026-12-06, 25,200 was picked for a four-hour take
+opened again, and the next take started at 25,200, not its calibre's
+21,600. The owner was asked "Should a beat rate picked on an opened take
+stay with that take only?" and answered "Yes, that take only" (relayed by
+the review session, 2026-12-06).
+
+So it is done as the desktop app does it. That app sets a microphone's
+watch aside the first time a recording is opened over it
+(`keep_mic_setup`: its watch, calibre, escapement, lift, beat rate and
+position) and puts it back at the next Listen (`start_microphone`), so
+what is changed for the opened take stays with that take. The Calibre
+card's calibre, beat rate and lift, picked or typed, are now the opened
+take's own: it is read again with each, as 85 and 106 have it, and
+Settings are left as they were. The calibre and lift follow the rate
+under the one rule, as the desktop's setup holds all three. On any other
+take the card is Settings', as before. Settings > Watch is not changed by
+this: a change there is Settings', and still reads the take on the bench
+again (85).
+
+Test: `OpenedTakeTest.whatIsPickedOnAnOpenedTakeStaysWithThatTake`
+(device). Settings name a Seiko NH35A; a take of 21,600 is opened; 18,000,
+50° and an Omega 2500 are picked on it, and it is read again with each.
+Settings still name the NH35A at its own rate and lift, and the next
+Listen (the demo watch) starts as an NH35A at 21,600. With the picks going
+to Settings as before, it fails at Settings' rate.
+`OpenedTakeTest.aLiftPickedReReadsAnOpenedTakeWithItsOwnCalibreAndRate`
+now picks its lift the card's way.

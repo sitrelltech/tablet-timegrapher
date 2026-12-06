@@ -672,6 +672,19 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         engine.setSettle(seconds)
     }
 
+    /** Whether the take on the bench was opened from Takes. */
+    private val openedOnBench: Boolean get() = engine.snapshot.value?.source?.kind == "take"
+
+    /**
+     * The Calibre card's calibre, beat rate and lift. On a take opened from Takes each is that take's
+     * own: it is read again with it, and Settings, and with them the next Listen, are left as they
+     * were, as the desktop app sets a microphone's watch aside while a recording is open and puts it
+     * back at the next Listen (DECISIONS 109). On any other take, as Settings' below.
+     */
+    fun pickCalibre(name: String) = if (openedOnBench) engine.setCalibre(name) else setCalibre(name)
+    fun pickBph(bph: Int?) = if (openedOnBench) engine.setBph(bph) else setBph(bph)
+    fun pickLift(deg: Double?) = if (openedOnBench) engine.setLift(deg) else setLift(deg)
+
     /** Pick a calibre: its beat rate and lift angle replace any set by hand. */
     // Each re-reads the take on the bench with its one change: what else it is read with stays its
     // own. An opened take was read again with Settings' calibre, rate and lift (DECISIONS 85).

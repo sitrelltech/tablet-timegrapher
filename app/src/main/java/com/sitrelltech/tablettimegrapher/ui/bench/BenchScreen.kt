@@ -213,7 +213,7 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
             unit = "°",
             initial = benchGiven(snapshot, settings).liftDeg?.let { degrees(it).removeSuffix("°") }.orEmpty(),
             check = { typed -> typed.toDoubleOrNull()?.let(::checkLift) ?: Checked(false, vm.core.liftRangeText) },
-            onSave = { checked -> checked.liftDeg?.let { vm.setLift(it) } },
+            onSave = { checked -> checked.liftDeg?.let { vm.pickLift(it) } },
             onDismiss = { over = null },
         )
         Over.TypeRate -> TypedValueSheet(
@@ -222,7 +222,7 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
             unit = "bph",
             initial = benchGiven(snapshot, settings).bph?.toString().orEmpty(),
             check = ::checkBph,
-            onSave = { checked -> checked.bph?.let { vm.setBph(it) } },
+            onSave = { checked -> checked.bph?.let { vm.pickBph(it) } },
             onDismiss = { over = null },
         )
         Over.StopTest -> {
@@ -440,7 +440,7 @@ private fun ReadingsCards(
         modifier = m,
         calibreMenu = {
             if (menu == Menu.Calibre) {
-                CalibreMenu(current = given.calibre, onPick = vm::setCalibre, onDismiss = close, offset = under)
+                CalibreMenu(current = given.calibre, onPick = vm::pickCalibre, onDismiss = close, offset = under)
             }
         },
         liftMenu = {
@@ -454,7 +454,7 @@ private fun ReadingsCards(
                 PopupMenu(
                     items = items,
                     current = given.liftDeg,
-                    onPick = { picked -> if (picked != null && picked.isNaN()) onTypeLift() else vm.setLift(picked) },
+                    onPick = { picked -> if (picked != null && picked.isNaN()) onTypeLift() else vm.pickLift(picked) },
                     onDismiss = close,
                     offset = under,
                     minWidth = 220.dp,
@@ -474,7 +474,7 @@ private fun ReadingsCards(
                     items = items,
                     // The rate given to the take: none where it is the calibre's, which ticks that item.
                     current = if (detail?.bph != null) given.bph else set,
-                    onPick = { picked -> if (picked == -1) onTypeRate() else vm.setBph(picked) },
+                    onPick = { picked -> if (picked == -1) onTypeRate() else vm.pickBph(picked) },
                     onDismiss = close,
                     offset = under,
                     minWidth = 240.dp,
