@@ -122,6 +122,49 @@ A watch is heard best through a contact microphone. A USB one is listed
 under Settings > Microphone once it is plugged in; Signal (the microphone
 icon in the top row) shows its level and what Android opened.
 
+## Releases
+
+A release is the copy to hand on, or to keep on a tablet for good: built
+from a pushed commit with nothing changed, shrunk by R8 as the bench copy
+is, and signed with a key of the owner's own. Android updates an app only
+with an APK signed by the same key, so the key and its password are what
+every later release of this ID needs: lose either and no update can be
+installed over it again; a new copy then has to go under a new ID, with its
+takes moved across. Keep the keystore outside this repository, somewhere
+backed up, with its password kept apart from it.
+
+The key is made once, in a terminal of your own, where you type the
+password yourself (`keytool` comes with the JDK):
+
+```
+keytool -genkeypair -v -keystore <outside the repository>/tablet-timegrapher-release.jks -alias tablet-timegrapher -keyalg RSA -keysize 4096 -validity 10000
+```
+
+The build finds it through `keystore.properties` beside
+`settings.gradle.kts`, which `.gitignore` keeps out of git, as it does
+every `*.jks` and `*.keystore`:
+
+```
+storeFile=<the keystore's full path, with / between folders>
+storePassword=<its password>
+keyAlias=tablet-timegrapher
+keyPassword=<the key's password>
+```
+
+Then `./gradlew :app:assembleRelease` gives
+`app/build/outputs/apk/release/app-release.apk`. Without the file the release
+is built unsigned, as `app-release-unsigned.apk`. Settings > About names the
+commit it was built from and says if the tree held changes not committed;
+a copy handed on goes with its source at that commit (GPL-3.0). The first
+release is 1.0.0; each after it needs a higher `versionCode` in
+`app/build.gradle.kts` (DECISIONS 121).
+
+The bench and debug copies are signed with this computer's debug key, so
+they do not install over a release of the same ID, nor it over them. To
+try one on a tablet that has the release, build it under an ID of its
+own, as `-PapplicationId=com.sitrelltech.tablettimegrapher.bench`, which
+installs beside the release with takes of its own.
+
 ## What it has
 
 - **The plain bench**, which the app starts with, for regulating a watch

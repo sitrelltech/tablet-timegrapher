@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -35,6 +36,14 @@ val gitDirty = git("status", "--porcelain")?.isNotBlank() ?: false
 // (README, Putting it on a tablet). The code's own package does not change.
 val appId = providers.gradleProperty("applicationId").getOrElse("com.sitrelltech.tablettimegrapher")
 
+// The owner's release key, where this computer has one: keystore.properties beside settings.gradle.kts
+// names the keystore (storeFile, kept outside the repository), its alias (keyAlias) and their passwords
+// (storePassword, keyPassword). The file and every keystore are kept out of git by .gitignore. Without
+// it the release build is left unsigned, as before (README, Releases; DECISIONS 121).
+val releaseKey: Properties? = rootProject.file("keystore.properties").takeIf { it.isFile }?.let { f ->
+    Properties().apply { f.inputStream().use { load(it) } }
+}
+
 android {
     // The owner's choice (DECISIONS.md, 32). It is the app's identity on a
     // tablet: a copy under another ID is a separate app with its own takes.
@@ -46,8 +55,9 @@ android {
         applicationId = appId
         minSdk = 26
         targetSdk = 36
+        // The first release (DECISIONS 121): each release after it a higher versionCode.
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
         buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
         buildConfigField("boolean", "GIT_DIRTY", "$gitDirty")
         buildConfigField("String", "SOURCE_URL", "\"$sourceUrl\"")
@@ -59,9 +69,24 @@ android {
         }
     }
 
+    signingConfigs {
+        releaseKey?.let { key ->
+            create("release") {
+                storeFile = file(key.getProperty("storeFile"))
+                storePassword = key.getProperty("storePassword")
+                keyAlias = key.getProperty("keyAlias")
+                keyPassword = key.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
+        // The copy to hand on: shrunk by R8 as the bench copy is, and signed with the owner's own key
+        // where this computer has it, so each release installs over the one before (DECISIONS 121).
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
         }
         // The copy for the tablet on the bench: not debuggable and shrunk by R8, as a Compose app's
         // speed is only judged on such a build, and signed with this computer's debug key, so it

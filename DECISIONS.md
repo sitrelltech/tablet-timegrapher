@@ -3277,3 +3277,31 @@ already in Takes, a zip cut short, a take whose hour is missing, what is
 not a zip and a zip of a terabyte are each left out with their words, and
 nothing is added to Takes; with the bridge's check skipped, the take
 missing its hour is taken in, and it fails.
+
+### 121. A release signed with the owner's own key
+
+The owner wants the app on the Fire as a release under its own ID, with
+the takes of the copy under the old ID moved into it (119 and 120;
+relayed by the review session, 2026-12-06). A release is signed with a
+key of the owner's own: Android updates an app only with an APK signed by
+the same key, so this key, and its password, are what every later
+release under `com.sitrelltech.tablettimegrapher` needs, and losing
+either ends updates under that ID. The key is the owner's to make and
+keep: they make it in their own terminal, typing its password
+themselves, and keep it outside the repository, backed up. The build
+reads it through `keystore.properties` beside `settings.gradle.kts` (the
+keystore's path, its alias and their passwords), which `.gitignore` keeps
+out of git as it keeps every `*.jks` and `*.keystore`; without that file
+the release is built unsigned, as before. The release is now shrunk by
+R8 with the bench copy's rules, as a copy to hand on should run as the
+bench copy does, and the version is 1.0.0, versionCode 1, the first
+release. The bench and debug copies keep this computer's debug key: they
+no longer install over a release of the same ID, so on a tablet with the
+release one is built under an ID of its own (`-PapplicationId=...`).
+About names the commit and the source's address, as before (32 and 117).
+
+Checked: with no `keystore.properties`, `assembleRelease` gives
+`app-release-unsigned.apk`, `com.sitrelltech.tablettimegrapher` 1.0.0
+(1), shrunk, which `apksigner` finds unsigned. The signed build is
+checked once the owner's key exists. No secret is in the tree: the
+signing config holds only the names of what the file gives.
