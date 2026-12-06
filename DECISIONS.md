@@ -3204,3 +3204,29 @@ core names the other way round. Read again, its rows at the unlock stand
 3.39 ms apart the Tock's way, as its unlock's beat error and the take
 opened straight have them. With the reset taken out they stand 2.60 ms
 apart the Tick's way, as the read before said.
+
+### 119. Save Every Take
+
+The owner is moving to a signed release of the app under its own ID, and
+the copy on the Fire under the old ID holds about twenty takes, 5 GB of
+them; Save a Copy, one take at a time through the picker, is too slow for
+that (relayed by the review session, 2026-12-06). Save Every Take, at the
+top of the Takes pane, writes every kept take as a zip of its own, in Save
+a Copy's form, into a folder picked through Android's own picker: one
+take after another, the pane saying how far it has got ("Saving 3 of
+19…"), and at the end how many were saved and, by name, any that were not
+and why. A zip that fails part way is taken away again, and the takes
+after it are still saved. It packs as Share and Save a Copy do, one at a
+time and not while one of a take's hours is being kept as FLAC (49 and
+54), and like Save a Copy it writes straight into the place picked, with
+nothing in the cache (93). It is not offered while a take is heard. The
+zip writer the three share moved out of the bench's state into
+`core/TakeZips.kt`, unchanged.
+
+Tests: `TakeTransferTest.everyTakeIsSavedAsAZipOfItsOwn` (device): a take
+of two hours kept as FLAC and one of one hour are each saved as a zip
+holding their folder and nothing else, every file byte for byte.
+`TakeTransferTest.aTakeThatCannotBeSavedIsSaidAndTheOthersAreSaved`: a zip
+that breaks part way ("No space left on device") is said by name and
+taken away, and the next take is saved; with the zip not taken away, it
+fails. `PackingTest` (Share and Save a Copy) passes as before.

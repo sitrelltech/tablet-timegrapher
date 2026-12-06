@@ -85,6 +85,9 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
     // One take is packed at a time, and a long one takes a while: said, and the buttons wait.
     val packing by vm.packing.collectAsStateWithLifecycle()
     val deletingNow by vm.deleting.collectAsStateWithLifecycle()
+    // Save Every Take under way, and what it came to (DECISIONS 119).
+    val transfer by vm.transfer.collectAsStateWithLifecycle()
+    val report by vm.transferReport.collectAsStateWithLifecycle()
     // The list follows the folder: read as the pane opens, and as a take stops.
     LaunchedEffect(phase) { vm.refreshTakes() }
 
@@ -94,11 +97,20 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
         copying = null
         if (to != null && take != null) vm.saveCopy(take, to)
     }
+    // Every take, each as a zip of its own, into a folder picked through Android's own picker.
+    val saveEvery = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null) vm.saveEveryTake(vm.shelfIn(tree))
+    }
 
     Column(Modifier.fillMaxSize()) {
         ToolRow(Modifier.fillMaxWidth().height(Dimens.topRow).padding(horizontal = Dimens.gap12)) {
             Txt(Pane.Takes.title, Type.caption(), color = p.text, modifier = Modifier.padding(end = 8.dp))
-            if (packing) Txt("Packing a take…", Type.small(), color = p.textSecondary, modifier = Modifier.padding(end = 8.dp))
+            val moving = transfer
+            if (moving != null) {
+                Txt("${moving.doing} ${moving.done} of ${moving.of}…", Type.small(), color = p.textSecondary, modifier = Modifier.padding(end = 8.dp))
+            } else if (packing) {
+                Txt("Packing a take…", Type.small(), color = p.textSecondary, modifier = Modifier.padding(end = 8.dp))
+            }
             if (deletingNow > 0) Txt("Deleting a take…", Type.small(), color = p.textSecondary, modifier = Modifier.padding(end = 8.dp))
             ToolSeparator()
             Txt("Keep Each Take", Type.small())
@@ -112,6 +124,8 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
                 } + if (takes.isEmpty()) "" else ", ${Formatter.formatShortFileSize(context, takes.sumOf { it.bytes })}",
                 Type.small(),
             )
+            ToolSeparator()
+            WordButton("Save Every Take", { saveEvery.launch(null) }, enabled = takes.isNotEmpty() && !busy && !packing)
             Spacer(Modifier.weight(1f))
             CardHelp(Pane.Takes.title, Help.takes)
         }
@@ -186,6 +200,15 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
                     )
                     IconButton(Icons.trash, "Delete…", { deleting = take })
                 }
+            }
+        }
+    }
+
+    report?.let { r ->
+        Sheet(title = r.title, onDismiss = vm::dismissTransferReport, maxWidth = 700.dp) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Txt(r.summary, Type.body())
+                for (line in r.lines) Txt(line, Type.small(), color = p.textSecondary)
             }
         }
     }

@@ -333,6 +333,12 @@ build is still hearing is best stopped first, as Stop keeps it; one it
 could not stop has no mark that it is to be kept, and goes at the next
 Listen, so copy its folder out of `files/scratch` before then to keep it.
 
+Share and Save a Copy give one take as one zip file: its folder, every file
+as it is kept. Save Every Take, at the top of the Takes pane, writes every
+take as such a zip, each of its own, into a folder you pick, one after
+another, saying how far it has got and, at the end, any it could not save
+(DECISIONS 119).
+
 A take read without steady tones says so among its notes
 (`notch 9000,10000,13510`, or `notch none`): give the same to
 `timegrapher analyze --notch` to read it as the app did. It notes too its

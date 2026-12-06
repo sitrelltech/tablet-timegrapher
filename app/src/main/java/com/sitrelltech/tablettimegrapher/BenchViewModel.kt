@@ -35,7 +35,12 @@ import com.sitrelltech.tablettimegrapher.core.Phase
 import com.sitrelltech.tablettimegrapher.core.ScratchTakes
 import com.sitrelltech.tablettimegrapher.core.SessionConfig
 import com.sitrelltech.tablettimegrapher.core.Snapshot
+import com.sitrelltech.tablettimegrapher.core.Shelved
 import com.sitrelltech.tablettimegrapher.core.TakeDoc
+import com.sitrelltech.tablettimegrapher.core.TakeTransfer
+import com.sitrelltech.tablettimegrapher.core.TakeZips
+import com.sitrelltech.tablettimegrapher.core.TransferReport
+import com.sitrelltech.tablettimegrapher.core.ZipShelf
 import com.sitrelltech.tablettimegrapher.core.TonesKnown
 import com.sitrelltech.tablettimegrapher.core.takesIn
 import com.sitrelltech.tablettimegrapher.core.tonesKnownIn
@@ -50,10 +55,6 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import java.io.OutputStream
-import java.util.zip.Deflater
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 /** A take is not begun with room for fewer minutes of sound than this (DECISIONS 53). */
 private const val ROOM_TO_START_MIN = 10L
@@ -332,7 +333,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         val out = File(exportsDir, now.toString()).apply { mkdirs() }
         val zip = File(out, "${dir.name}.zip")
         try {
-            zipInto(dir, zip.outputStream())
+            TakeZips.write(dir, zip.outputStream())
             zip
         } catch (e: IOException) {
             // Part written, it goes with its folder: it held room a take needs (DECISIONS 93).
@@ -359,19 +360,6 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         return false
     }
 
-    /** The take's folder [dir] as one zip, written into [out]: its sound and its session.json, as kept. */
-    private fun zipInto(dir: File, out: OutputStream) {
-        ZipOutputStream(out.buffered()).use { z ->
-            // The sound is compressed already: stored as it is.
-            z.setLevel(Deflater.NO_COMPRESSION)
-            dir.listFiles().orEmpty().filter { it.isFile }.sortedBy { it.name }.forEach { f ->
-                z.putNextEntry(ZipEntry("${dir.name}/${f.name}"))
-                f.inputStream().use { it.copyTo(z) }
-                z.closeEntry()
-            }
-        }
-    }
-
     /** The zip made by [zipTake] as something another app may read. */
     fun shareUri(zip: File): Uri =
         FileProvider.getUriForFile(getApplication(), "${BuildConfig.APPLICATION_ID}.files", zip)
@@ -393,7 +381,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
                 FlacKeeper.whileStill(takesDir) {
                     try {
                         val out = resolver.openOutputStream(to)
-                        if (out == null) engine.report("The copy could not be written there.") else zipInto(dir, out)
+                        if (out == null) engine.report("The copy could not be written there.") else TakeZips.write(dir, out)
                     } catch (e: IOException) {
                         // A copy part written is taken away again, where the place allows it.
                         try {
@@ -408,6 +396,108 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 _packing.value = false
             }
+        }
+    }
+
+    private val _transfer = MutableStateFlow<TakeTransfer?>(null)
+
+    /** Save Every Take or Import Takes under way, and how far it has got; null when neither is. */
+    val transfer: StateFlow<TakeTransfer?> = _transfer.asStateFlow()
+
+    private val _transferReport = MutableStateFlow<TransferReport?>(null)
+
+    /** What the last Save Every Take or Import Takes came to, until it is seen. */
+    val transferReport: StateFlow<TransferReport?> = _transferReport.asStateFlow()
+
+    fun dismissTransferReport() {
+        _transferReport.value = null
+    }
+
+    /** The folder [tree] picked through Android's own picker, as a place to write takes' zips into. */
+    fun shelfIn(tree: Uri): ZipShelf {
+        val resolver = getApplication<Application>().contentResolver
+        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        return ZipShelf { name ->
+            val doc = try {
+                DocumentsContract.createDocument(resolver, parent, "application/zip", name)
+            } catch (_: Exception) {
+                null
+            } ?: return@ZipShelf null
+            val gone = {
+                try {
+                    DocumentsContract.deleteDocument(resolver, doc)
+                } catch (_: Exception) {
+                }
+                Unit
+            }
+            val out = try {
+                resolver.openOutputStream(doc)
+            } catch (_: Exception) {
+                null
+            }
+            if (out == null) {
+                gone()
+                null
+            } else {
+                Shelved(out, gone)
+            }
+        }
+    }
+
+    /**
+     * Save Every Take: each kept take as a zip of its own, in Save a Copy's form, onto [shelf], one
+     * after another, how far it has got said as it goes, and what came of it said at the end. One
+     * packing at a time, as Share's and Save a Copy's; no take while one of its hours is being kept
+     * as FLAC. A zip that fails part way is taken away again (DECISIONS 119).
+     */
+    fun saveEveryTake(shelf: ZipShelf) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!_packing.compareAndSet(expect = false, update = true)) {
+                engine.report("A take is being packed: save every take once it is done.")
+                return@launch
+            }
+            val notSaved = mutableListOf<String>()
+            var saved = 0
+            val all = listTakes()
+            try {
+                for ((i, take) in all.withIndex()) {
+                    _transfer.value = TakeTransfer("Saving", i + 1, all.size)
+                    val dir = kept(take)
+                    val name = "${File(take.dir).name}.zip"
+                    if (dir == null) {
+                        notSaved += "$name: the take is no longer in Takes."
+                        continue
+                    }
+                    val made = shelf.create(name)
+                    if (made == null) {
+                        notSaved += "$name: it could not be made in the folder picked."
+                        continue
+                    }
+                    // Not while one of its hours is being kept as FLAC (DECISIONS 49).
+                    val why = FlacKeeper.whileStill(takesDir) {
+                        try {
+                            TakeZips.write(dir, made.out)
+                            null
+                        } catch (e: IOException) {
+                            made.discard()
+                            e.message ?: "no reason given"
+                        }
+                    }
+                    if (why == null) saved++ else notSaved += "$name: it could not be written: $why."
+                }
+            } finally {
+                _transfer.value = null
+                _packing.value = false
+            }
+            _transferReport.value = TransferReport(
+                title = "Save Every Take",
+                summary = when {
+                    notSaved.isEmpty() && saved == 1 -> "The take was saved as a zip in the folder picked."
+                    notSaved.isEmpty() -> "All $saved takes were saved, each as a zip of its own, in the folder picked."
+                    else -> "$saved of ${all.size} takes were saved, each as a zip of its own, in the folder picked. Not saved:"
+                },
+                lines = notSaved,
+            )
         }
     }
 

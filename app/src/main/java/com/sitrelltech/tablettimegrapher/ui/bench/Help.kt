@@ -233,6 +233,8 @@ object Help {
         "- Open plays its sound through the bench again, with its own watch, calibre and positions.",
         "- Share and Save a Copy give the folder as one zip file.",
         "- Delete asks first.",
+        "## Every Take",
+        "- Save Every Take writes each take as a zip of its own, as Save a Copy does, into a folder you pick.",
     )
 
     val scope = listOf(
