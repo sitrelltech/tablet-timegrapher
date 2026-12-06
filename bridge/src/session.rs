@@ -1596,6 +1596,27 @@ impl Session {
         }
     }
 
+    /// A new calibre for the take, read at its own beat rate and lift, as
+    /// a pick of calibre in Settings sets them (DECISIONS 85).
+    pub fn set_calibre(&mut self, calibre: &str) {
+        self.retune(None, None, calibre);
+    }
+
+    /// A beat rate set for the take, None for its calibre's or Auto. Its
+    /// calibre and lift stay its own: an opened take was read again with
+    /// Settings' calibre and lift besides (DECISIONS 85).
+    pub fn set_bph(&mut self, bph: Option<u32>) {
+        let (lift, calibre) = (self.given_lift, self.calibre_name.clone());
+        self.retune(bph, lift, &calibre);
+    }
+
+    /// A lift angle set for the take, None for its calibre's or core's
+    /// default. Its calibre and beat rate stay its own (DECISIONS 85).
+    pub fn set_lift(&mut self, lift_deg: Option<f64>) {
+        let (bph, calibre) = (self.given_bph, self.calibre_name.clone());
+        self.retune(bph, lift_deg, &calibre);
+    }
+
     /// Set the beat rate, the lift angle and the calibre anew, each by the
     /// engine's own setter, as the desktop app retunes a take.
     pub fn retune(&mut self, bph: Option<u32>, lift_deg: Option<f64>, calibre: &str) {
@@ -2278,6 +2299,15 @@ impl Session {
             "position": position_doc(self.position),
             "test": self.test.as_ref().map(|test| test.summary(t, self.test_bph().is_some())),
             "calibre": self.resolved.calibre.as_ref().map(|c| c.name.clone()),
+            // What the take is read with, as it was given: its calibre's
+            // name, and the beat rate and lift set for it, none where they
+            // are its calibre's, found or core's default. The bench shows
+            // an opened take by these, not by Settings (DECISIONS 85).
+            "given": {
+                "calibre": self.calibre_name,
+                "bph": self.given_bph,
+                "lift_deg": self.given_lift,
+            },
             "watch": self.info.watch,
             "reading": reading_doc,
             "cards": self.cards(r, running, settling),

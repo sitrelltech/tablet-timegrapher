@@ -74,6 +74,15 @@ object Native {
 
     /** [bph] 0 is Auto; [liftDeg] not a number takes the calibre's or the default; [calibre] empty is none. */
     @JvmStatic external fun retune(handle: Long, bph: Int, liftDeg: Double, calibre: String)
+    /** A new calibre for the take, read at its own beat rate and lift (DECISIONS 85). */
+    @JvmStatic external fun setCalibre(handle: Long, calibre: String)
+
+    /** A beat rate set for the take, 0 for its calibre's or Auto: its calibre and lift stay its own. */
+    @JvmStatic external fun setBph(handle: Long, bph: Int)
+
+    /** A lift angle set for the take, NaN for its calibre's or the default: its calibre and rate stay its own. */
+    @JvmStatic external fun setLift(handle: Long, liftDeg: Double)
+
     @JvmStatic external fun setAverage(handle: Long, seconds: Double)
     @JvmStatic external fun setSettle(handle: Long, seconds: Double)
 

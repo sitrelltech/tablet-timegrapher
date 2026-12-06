@@ -593,24 +593,21 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Pick a calibre: its beat rate and lift angle replace any set by hand. */
+    // Each re-reads the take on the bench with its one change: what else it is read with stays its
+    // own. An opened take was read again with Settings' calibre, rate and lift (DECISIONS 85).
     fun setCalibre(name: String) {
         update { it.copy(calibre = name, bph = null, liftDeg = null) }
-        retune()
+        engine.setCalibre(name)
     }
 
     fun setBph(bph: Int?) {
         update { it.copy(bph = bph) }
-        retune()
+        engine.setBph(bph)
     }
 
     fun setLift(deg: Double?) {
         update { it.copy(liftDeg = deg) }
-        retune()
-    }
-
-    private fun retune() {
-        val s = settings.value
-        engine.retune(s.bph, s.liftDeg, s.calibre)
+        engine.setLift(deg)
     }
 
     fun setClockPpm(ppm: Double?) {

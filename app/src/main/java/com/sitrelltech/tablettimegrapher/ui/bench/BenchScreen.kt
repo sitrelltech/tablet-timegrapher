@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sitrelltech.tablettimegrapher.BenchViewModel
 import com.sitrelltech.tablettimegrapher.core.Checked
+import com.sitrelltech.tablettimegrapher.core.Given
 import com.sitrelltech.tablettimegrapher.core.Native
 import com.sitrelltech.tablettimegrapher.core.Phase
 import com.sitrelltech.tablettimegrapher.core.Snapshot
@@ -205,7 +206,7 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
             caption = "The angle the balance turns through while the escapement acts on it, in degrees. " +
                 "Every amplitude is worked out from it.",
             unit = "°",
-            initial = settings.liftDeg?.let { degrees(it).removeSuffix("°") }.orEmpty(),
+            initial = benchGiven(snapshot, settings).liftDeg?.let { degrees(it).removeSuffix("°") }.orEmpty(),
             check = { typed -> typed.toDoubleOrNull()?.let(::checkLift) ?: Checked(false, vm.core.liftRangeText) },
             onSave = { checked -> checked.liftDeg?.let { vm.setLift(it) } },
             onDismiss = { over = null },
@@ -214,7 +215,7 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
             title = "Beat Rate",
             caption = "Beats per hour, for a watch whose rate is not in the list.",
             unit = "bph",
-            initial = settings.bph?.toString().orEmpty(),
+            initial = benchGiven(snapshot, settings).bph?.toString().orEmpty(),
             check = ::checkBph,
             onSave = { checked -> checked.bph?.let { vm.setBph(it) } },
             onDismiss = { over = null },
@@ -331,6 +332,13 @@ internal fun listenWords(phase: Phase, snapshot: Snapshot?, openingOf: String? =
 }
 
 /**
+ * What the take on the bench is read with, as given: its own calibre, beat rate and lift, an opened
+ * take's not Settings'. With no take, what Settings would start one with (DECISIONS 85).
+ */
+internal fun benchGiven(snapshot: Snapshot?, settings: AppSettings): Given =
+    snapshot?.given ?: Given(settings.calibre, settings.bph, settings.liftDeg)
+
+/**
  * The six readings cards: Position, Calibre, Listen, Rate, Amplitude, Beat
  * Error. With [plain], the whole plain bench: Listen, Calibre and the three
  * readings enlarged in one row, and under them what [plain] draws.
@@ -356,12 +364,14 @@ private fun ReadingsCards(
     val close = { menu = null }
     val under = below(Dimens.control + 4.dp)
 
-    // With no take on the bench, the lift and rate shown are what a take would start with.
-    val detail = remember(settings.calibre) { calibreDetail(settings.calibre) }
+    // The take on the bench is shown, and its menus start, by what it is read with: an opened take's
+    // own, not Settings' (DECISIONS 85). With no take, what a take would start with.
+    val given = benchGiven(snapshot, settings)
+    val detail = remember(given.calibre) { calibreDetail(given.calibre) }
     val lift = snapshot?.cards?.lift?.deg
-        ?: settings.liftDeg ?: detail?.liftDeg ?: core.defaultLiftDeg
+        ?: given.liftDeg ?: detail?.liftDeg ?: core.defaultLiftDeg
     val rate = snapshot?.cards?.beatRate
-    val set = if (snapshot != null) rate?.set else settings.bph ?: detail?.bph
+    val set = if (snapshot != null) rate?.set else given.bph ?: detail?.bph
     val rateText = when {
         set != null -> "$set bph"
         rate?.autoFigure != null -> "Auto ${rate.autoFigure}"
@@ -389,7 +399,7 @@ private fun ReadingsCards(
 
     @Composable
     fun calibre(m: Modifier) = CalibreCard(
-        calibre = snapshot?.calibre ?: detail?.name ?: settings.calibre,
+        calibre = snapshot?.calibre ?: detail?.name ?: given.calibre,
         liftText = degrees(lift),
         rateText = rateText,
         onCalibre = { menu = Menu.Calibre },
@@ -398,7 +408,7 @@ private fun ReadingsCards(
         modifier = m,
         calibreMenu = {
             if (menu == Menu.Calibre) {
-                CalibreMenu(current = settings.calibre, onPick = vm::setCalibre, onDismiss = close, offset = under)
+                CalibreMenu(current = given.calibre, onPick = vm::setCalibre, onDismiss = close, offset = under)
             }
         },
         liftMenu = {
@@ -411,7 +421,7 @@ private fun ReadingsCards(
                     MenuItem<Double?>(Double.NaN, "Other…", separated = true)
                 PopupMenu(
                     items = items,
-                    current = settings.liftDeg,
+                    current = given.liftDeg,
                     onPick = { picked -> if (picked != null && picked.isNaN()) onTypeLift() else vm.setLift(picked) },
                     onDismiss = close,
                     offset = under,

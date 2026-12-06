@@ -2312,3 +2312,38 @@ Test: `SessionCloseTest.closingDoesNotWaitForATableBeingBuilt` (device): a
 fetch of the table held open, and the take closed meanwhile. Before the
 change the close waited for the fetch; it now closes at once, and the
 fetch, ending after it, is told the take was closed.
+
+### 85. A take opened from Takes is shown and read again with its own calibre
+
+The outside review of 2026-12-06 (T08-04, and a checker's own find) found
+that the bench mixed Settings with a take opened from Takes. The Calibre
+card and the status line fell back to Settings' calibre where the take had
+none, so a take heard with no calibre was named as the calibre in Settings
+while Takes listed it as "No Calibre"; the calibre menu's check, the lift
+menu's "The Calibre's" item and the typed Lift Angle and Beat Rate sheets
+started from Settings too. Worse, any pick on the card read the opened take
+again with Settings' calibre, beat rate and lift: a lift picked alone read
+it as the calibre in Settings, at that calibre's rate. Nothing kept changed
+(an opened take has no recorder), but the bench named, and read, another
+watch.
+
+The snapshot now says what the take is read with, as it was given
+(`given`: its calibre's name, and the rate and lift set for it). The card,
+its menus, the typed sheets and the status line go by it while a take is on
+the bench, and by Settings only when none is. A change of calibre, beat rate
+or lift goes to the take on its own (`Native.setCalibre`, `setBph` and
+`setLift`), and what else the take is read with stays its own; a new
+calibre brings its own rate and lift, as it does in Settings. A take begun
+from Settings is read with the same as before. Settings still take the
+change, as before, so the next take starts with it; the desktop app instead
+sets the microphone's watch aside while a recording is open, which is left
+for the owner to choose.
+
+Tests: `OpenedTakeTest.aLiftPickedReReadsAnOpenedTakeWithItsOwnCalibreAndRate`
+(device): a take heard with no calibre at 21,600 bph set, opened with Omega
+2500 (28,800 bph) in Settings, and 50° picked. Before the change it was read
+as an Omega 2500; it now keeps no calibre and its own rate.
+`StatusBarTest.anOpenedTakeIsNamedByItsOwnCalibre`: the line named such a
+take "Omega 2500"; it now says "No Calibre". `BridgeTest`'s check that a
+take is kept as FLAC now allows keeping first, as `OpenWhileKeepingTest`
+does (82): the new test, which opens a take, can run before it.

@@ -62,7 +62,9 @@ fun StatusBar(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         val watch = (snapshot?.watch ?: settings.watchName).ifBlank { "Quick Listen" }
-        val calibre = (snapshot?.calibre ?: settings.calibre).ifBlank { "No Calibre" }
+        // The take on the bench is named by its own calibre: an opened take's, not Settings' (DECISIONS 85).
+        val calibre = (if (snapshot != null) snapshot.calibre ?: snapshot.given?.calibre else settings.calibre)
+            .orEmpty().ifBlank { "No Calibre" }
         // A test on the bench is named first, with the step it is on, as the desktop's status line.
         val test = snapshot?.test
         val lead = when {

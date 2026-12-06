@@ -416,6 +416,56 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_retune
     })
 }
 
+/// A new calibre for the take, read at its own beat rate and lift.
+#[no_mangle]
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setCalibre<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    calibre: JString<'l>,
+) {
+    guard(&mut env, (), |env| {
+        let s = unsafe { session(handle) }?;
+        let calibre = text(env, &calibre);
+        s.change(|session| session.set_calibre(&calibre));
+        Ok(())
+    })
+}
+
+/// A beat rate set for the take (0 for its calibre's or Auto); its
+/// calibre and lift stay its own.
+#[no_mangle]
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setBph<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    bph: jint,
+) {
+    guard(&mut env, (), |_| {
+        let s = unsafe { session(handle) }?;
+        let bph = (bph > 0).then_some(bph as u32);
+        s.change(|session| session.set_bph(bph));
+        Ok(())
+    })
+}
+
+/// A lift angle set for the take (NaN for its calibre's or the default);
+/// its calibre and beat rate stay its own.
+#[no_mangle]
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setLift<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    lift_deg: jdouble,
+) {
+    guard(&mut env, (), |_| {
+        let s = unsafe { session(handle) }?;
+        let lift = lift_deg.is_finite().then_some(lift_deg);
+        s.change(|session| session.set_lift(lift));
+        Ok(())
+    })
+}
+
 #[no_mangle]
 pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setAverage<'l>(
     mut env: JNIEnv<'l>,

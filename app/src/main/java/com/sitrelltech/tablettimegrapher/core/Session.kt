@@ -78,6 +78,21 @@ class Session private constructor(handle: Long) : AutoCloseable {
         use { Native.retune(it, bph ?: 0, liftDeg ?: Double.NaN, calibre) }
     }
 
+    /** A new calibre for the take, read at its own beat rate and lift (DECISIONS 85). */
+    fun setCalibre(calibre: String) {
+        use { Native.setCalibre(it, calibre) }
+    }
+
+    /** A beat rate set for the take, null for its calibre's or Auto: its calibre and lift stay its own. */
+    fun setBph(bph: Int?) {
+        use { Native.setBph(it, bph ?: 0) }
+    }
+
+    /** A lift angle set for the take, null for its calibre's or the default: its calibre and rate stay its own. */
+    fun setLift(liftDeg: Double?) {
+        use { Native.setLift(it, liftDeg ?: Double.NaN) }
+    }
+
     fun setAverage(seconds: Double) {
         use { Native.setAverage(it, seconds) }
     }

@@ -304,7 +304,9 @@ the app opens it again with every hour, played one after the other as one
 sound. Opening hears the take again through the analysis: on the tablet that
 is a few times as fast as it was heard, so a long take takes a while. The
 bench says how long it is while it opens, and shows the readings kept at its
-Stop at once (DECISIONS 46).
+Stop at once (DECISIONS 46). It is shown and read with its own calibre, beat
+rate and lift, not those in Settings; a change of one, on the Calibre card or
+in Settings, reads it again with that one changed (DECISIONS 85).
 A take the app could not stop (the app closed or killed while it listened,
 or the tablet run flat) is kept at the next start, up to where its sound
 ends, when it was to be kept; Back asks first while a take is heard

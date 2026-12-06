@@ -149,6 +149,25 @@ class StatusBarTest {
         assertFalse(cutShort("At its Stop"))
     }
 
+    /**
+     * A take opened from Takes is named by its own calibre, none here, not by Settings': the line
+     * named a take heard with no calibre as the calibre in Settings (DECISIONS 85).
+     */
+    @Test
+    fun anOpenedTakeIsNamedByItsOwnCalibre() {
+        val real = listening(Tones(), emptyList())
+        val opened = real.copy(calibre = null, source = SourceDoc("take", "2026-12-05T19-09-08_DU", 48_000))
+        compose.setContent {
+            TimegrapherTheme(dark = false, textScale = 1f) {
+                Box(Modifier.requiredWidth(1280.dp)) {
+                    StatusBar(AppSettings(calibre = "Omega 2500"), opened, Phase.Stopped, problem = null, opened = null, kept = false, onDismissProblem = {})
+                }
+            }
+        }
+        compose.onNodeWithText("No Calibre", substring = true).assertExists()
+        compose.onNodeWithText("Omega 2500", substring = true).assertDoesNotExist()
+    }
+
     @Test
     fun withNothingComeUpBothAreSaidInFull() {
         show(listening(Tones(text = "Notched out 2.28, 9.01 and 10 kHz"), emptyList()))

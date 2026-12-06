@@ -290,6 +290,9 @@ class BridgeTest {
             val dir = File(assertNotNullValue(snap.status.takeDir))
             // Stop closes its hour as a WAV at once; kept, it is kept as FLAC after.
             assertTrue("its sound as a WAV at Stop: ${dir.list()!!.toList()}", dir.list()!!.any { it.endsWith(".wav") })
+            // Allowed first, as the keeper allows it before each: a take heard or opened by an earlier
+            // test leaves keeping stopped until the keeper next runs.
+            Native.stopKeepingAsFlac(false)
             Native.keepAsFlac(dir.absolutePath)
             val files = dir.list()!!.toList()
             assertTrue("its sound as FLAC: $files", files.any { it.endsWith(".flac") })

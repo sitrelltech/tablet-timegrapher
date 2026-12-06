@@ -266,6 +266,18 @@ data class PositionDoc(
 @Serializable
 data class SourceDoc(val kind: String = "", val label: String = "", @SerialName("sample_rate") val sampleRate: Int = 0)
 
+/**
+ * What a take is read with, as it was given: its calibre's name, and the beat rate and lift set for
+ * it, null where they are its calibre's, found or core's default. A take opened from Takes has its
+ * own, not Settings' (DECISIONS 85).
+ */
+@Serializable
+data class Given(
+    val calibre: String = "",
+    val bph: Int? = null,
+    @SerialName("lift_deg") val liftDeg: Double? = null,
+)
+
 /** Everything the bench draws, as core gave it at one moment. */
 @Serializable
 data class Snapshot(
@@ -284,6 +296,7 @@ data class Snapshot(
     val position: PositionDoc,
     val test: TestSummary? = null,
     val calibre: String? = null,
+    val given: Given? = null,
     val watch: String = "",
     val reading: JsonObject? = null,
     val cards: Cards,

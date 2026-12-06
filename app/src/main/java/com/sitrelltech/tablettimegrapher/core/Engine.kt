@@ -526,7 +526,13 @@ class Engine {
         }
     }
 
-    fun retune(bph: Int?, liftDeg: Double?, calibre: String) = change { it.retune(bph, liftDeg, calibre) }
+    /**
+     * The take on the bench read with a new calibre, beat rate or lift, each changed alone: what else
+     * it is read with stays its own, an opened take's not Settings' (DECISIONS 85).
+     */
+    fun setCalibre(calibre: String) = change { it.setCalibre(calibre) }
+    fun setBph(bph: Int?) = change { it.setBph(bph) }
+    fun setLift(liftDeg: Double?) = change { it.setLift(liftDeg) }
     fun setAverage(seconds: Double) = change { it.setAverage(seconds) }
     fun setSettle(seconds: Double) = change { it.setSettle(seconds) }
     fun setClockPpm(ppm: Double?) = change { it.setClockPpm(ppm) }
