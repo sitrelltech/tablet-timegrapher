@@ -323,6 +323,51 @@ fn a_set_beat_rate_is_read_at() {
     );
 }
 
+/// Where a beat rate is set, the Rate card gives the beat rate heard
+/// under its figure, in core's words (#2223): the whole line, its short
+/// form and its sentence. On Auto the beat rate card gives the rate found,
+/// and there is none.
+#[test]
+fn the_rate_card_gives_the_beat_rate_heard_where_a_rate_is_set() {
+    // +5 s/d at 21,600: 21,601.25 bph heard.
+    let audio = watch(60.0, 21_600, 260.0, 5.0, 0.3);
+    let set = Config {
+        bph: Some(21_600),
+        ..Default::default()
+    };
+    let (_, snap) = heard(&set, &audio);
+    let line = &snap["cards"]["rate"]["heard"];
+    assert_eq!(line["line"], "Heard 21601 bph · +1 bph", "{line}");
+    assert_eq!(line["short"], "Heard 21601 bph");
+    let hover = line["hover"].as_str().expect("its sentence");
+    assert!(hover.starts_with("Beat rate heard: 21601"), "{hover}");
+    assert!(hover.ends_with("1 bph above the 21600 bph set."), "{hover}");
+    let (_, auto) = heard(&Config::default(), &audio);
+    assert!(auto["cards"]["rate"]["heard"].is_null(), "{}", auto["cards"]["rate"]);
+}
+
+/// A watch read at a beat rate it doesn't beat at gives no rate, and the
+/// rate heard is named in core's words (#2338, #2656): on the status line,
+/// as the desktop app names it, already so on the core pinned before 1.2.
+#[test]
+fn a_watch_read_at_another_rate_gives_no_rate_and_names_the_rate_heard() {
+    let audio = watch(60.0, 21_600, 260.0, 3.0, 0.3);
+    let wrong = Config {
+        bph: Some(28_800),
+        ..Default::default()
+    };
+    let (_, snap) = heard(&wrong, &audio);
+    let rate = &snap["cards"]["rate"];
+    assert!(rate["figure"].is_null(), "no rate: {rate}");
+    let said = format!("{}{}", snap["cards"], snap["status"]["limits"]);
+    println!("a 21600 watch at a set 28800: {said}");
+    assert!(said.contains("21600 bph heard"), "the rate heard is named");
+    assert!(
+        said.contains("The beat rate set differs from the 21600 bph heard."),
+        "in core's sentence"
+    );
+}
+
 /// A calibre picked from core's table gives the reading its beat rate and
 /// lift angle, and the lift is then known.
 #[test]

@@ -3005,3 +3005,34 @@ takes the later of the two.
 Test: `no_beat::a_break_is_not_counted_as_silence`, the experiment's shape.
 It keeps listening, where with no `listened_from_s` it said "Stopped
 listening. No beat heard since …" as the watch came back.
+
+### 111. The beat rate heard, under the Rate figure
+
+Open Timegrapher 1.2 gives the beat rate heard where a rate is set
+(#2223): "Heard 21601 bph · +1 bph" under the Rate figure, its short form
+"Heard 21601 bph" where that does not fit, and core's sentence, "Beat rate
+heard: 21601 ± 1 bph, from the same beats as the rate. 1 bph above the
+21600 bph set.", in the figure's hover. All three are core's
+(`figure_text::heard_line_text`, `heard_line_short`, `heard_hover_text`),
+given only where the reading has a rate set (`bph_set`) and a beat rate
+heard (`measured`), as the desktop's `heard_texts` gives them; on Auto the
+Calibre card already gives the rate found. The bridge sends them with the
+Rate card. The app draws the first that fits in the card's lower row, the
+sparkline beside it, never at a smaller size, as the desktop places it
+(`heard_line`), and the sentence is among the figure's own words, which
+pressing the figure shows. In a narrow card the short form may not fit
+either, and the sentence alone is there.
+
+Also pinned: a watch read at a beat rate it does not beat at gives no rate
+and names the rate heard (#2338, #2656), as the core pinned before already
+did: the status line's "21600 bph heard", "The beat rate set differs from
+the 21600 bph heard." The desktop's cards say the same in 1.2, so nothing
+changes there.
+
+Tests: `synthetic::the_rate_card_gives_the_beat_rate_heard_where_a_rate_is_set`
+(a 21,600 watch at +5 s/d read with 21,600 set gives "Heard 21601 bph · +1
+bph", its short form and its sentence, and nothing on Auto; it fails
+without the bridge's texts),
+`synthetic::a_watch_read_at_another_rate_gives_no_rate_and_names_the_rate_heard`,
+`CardsFitTest.theBeatRateHeardIsUnderTheFigureAndInItsWords` and
+`CardsFitTest.theHeardLineIsTheFirstFormThatFits` (device).

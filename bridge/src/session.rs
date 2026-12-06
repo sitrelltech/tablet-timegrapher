@@ -2390,6 +2390,19 @@ impl Session {
             .or_else(|| {
                 self.clock_ppm.map(|ppm| json!({ "short": "input clock corrected", "long": self.correction_words(ppm) }))
             });
+        // The beat rate heard, under the figure, where a rate is set and the
+        // reading has one (#2223): core's whole line, its short form and its
+        // hover, as the desktop app's `heard_texts`. On Auto the beat rate
+        // card already gives the rate found.
+        let heard = shown.and_then(|r| {
+            let set = r.bph_set?;
+            let m = r.measured()?;
+            Some(json!({
+                "line": screen(figure_text::heard_line_text(&m, set)),
+                "short": figure_text::heard_line_short(&m),
+                "hover": figure_text::heard_hover_text(&m, set),
+            }))
+        });
 
         // Amplitude.
         let amp = shown.and_then(|r| r.amplitude_deg);
@@ -2471,6 +2484,7 @@ impl Session {
                 "wait": rate_wait.as_ref().map(pair),
                 "chips": own(Scope::Rate, rate.is_none()),
                 "clock": clock,
+                "heard": heard,
             },
             "amplitude": {
                 "figure": amp.map(deg),

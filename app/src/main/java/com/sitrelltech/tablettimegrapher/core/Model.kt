@@ -51,7 +51,13 @@ data class RateCard(
     val wait: Words? = null,
     val chips: List<Fact> = emptyList(),
     val clock: ShortLong? = null,
+    /** The beat rate heard, where a rate is set (#2223): core's line, its short form and its sentence. */
+    val heard: Heard? = null,
 )
+
+/** The beat rate heard beside the rate set, in core's words: "Heard 17570 bph · −430 bph". */
+@Serializable
+data class Heard(val line: String = "", val short: String = "", val hover: String = "")
 
 @Serializable
 data class AmplitudeCard(

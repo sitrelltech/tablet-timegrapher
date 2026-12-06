@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -42,6 +43,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalDensity
@@ -304,20 +306,49 @@ fun RateCard(snapshot: Snapshot?, modifier: Modifier = Modifier, trend: Boolean 
         help = Help.rate,
         trailing = { LimitsChip("Rate", card?.chips.orEmpty()) },
         figure = {
-            // What the figure rests on: the clock it is read on, as core says it.
-            val about = listOfNotNull(card?.clock?.long) + card?.chips.orEmpty().map { it.long }
+            // What the figure rests on: the clock it is read on, as core says it; and the beat rate
+            // heard, in core's sentence, where a rate is set.
+            val about = listOfNotNull(card?.clock?.long, card?.heard?.hover) + card?.chips.orEmpty().map { it.long }
             FigureOrWait(
                 card?.figure, card?.pm, card?.unit ?: "s/d", card?.wait ?: notListening(snapshot),
                 title = "Rate", about = about,
             )
         },
         controls = {
-            // The last minute of the figure, across the card.
-            snapshot?.spark?.takeIf { trend }?.let { s ->
-                Sparkline(s.t, s.rate, s.spanS, p.rate, 2.0, Modifier.fillMaxSize())
+            val heard = card?.heard
+            if (heard == null) {
+                // The last minute of the figure, across the card.
+                snapshot?.spark?.takeIf { trend }?.let { s ->
+                    Sparkline(s.t, s.rate, s.spanS, p.rate, 2.0, Modifier.fillMaxSize())
+                }
+            } else {
+                // Where a rate is set, the beat rate heard under the figure, as the desktop app
+                // places it (#2223): its whole line where it fits, else its short form, else only in
+                // the figure's words; the last minute beside it.
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    FirstThatFits(listOf(heard.line, heard.short), Type.small(), p.textSecondary, Modifier.weight(1f))
+                    snapshot?.spark?.takeIf { trend }?.let { s ->
+                        Spacer(Modifier.width(8.dp))
+                        Sparkline(s.t, s.rate, s.spanS, p.rate, 2.0, Modifier.width(SparkWidth).fillMaxHeight())
+                    }
+                }
             }
         },
     )
+}
+
+/**
+ * The first of [texts] that fits its room on one line in [style], never a smaller size to fit; none
+ * where none does. The desktop app's heard line is placed so (`heard_line`).
+ */
+@Composable
+internal fun FirstThatFits(texts: List<String>, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val room = constraints.maxWidth
+        texts.firstOrNull { t -> measurer.measure(t, style, maxLines = 1, softWrap = false).size.width <= room }
+            ?.let { Txt(it, style, color = color, maxLines = 1, softWrap = false) }
+    }
 }
 
 @Composable

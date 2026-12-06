@@ -4,12 +4,19 @@ package com.sitrelltech.tablettimegrapher
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sitrelltech.tablettimegrapher.core.Phase
@@ -18,13 +25,16 @@ import com.sitrelltech.tablettimegrapher.core.RateCard
 import com.sitrelltech.tablettimegrapher.core.Snapshot
 import com.sitrelltech.tablettimegrapher.core.Cards
 import com.sitrelltech.tablettimegrapher.core.CoreInfo
+import com.sitrelltech.tablettimegrapher.core.Heard
 import com.sitrelltech.tablettimegrapher.core.Lift
 import com.sitrelltech.tablettimegrapher.settings.Lower
+import com.sitrelltech.tablettimegrapher.ui.bench.FirstThatFits
 import com.sitrelltech.tablettimegrapher.ui.bench.ListenCard
 import com.sitrelltech.tablettimegrapher.ui.bench.RateCard
 import com.sitrelltech.tablettimegrapher.ui.bench.ReadingsCard
 import com.sitrelltech.tablettimegrapher.ui.bench.SoundPane
 import com.sitrelltech.tablettimegrapher.ui.theme.TimegrapherTheme
+import com.sitrelltech.tablettimegrapher.ui.theme.Type
 import com.sitrelltech.tablettimegrapher.ui.widgets.Chip
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -39,6 +49,12 @@ import org.junit.runner.RunWith
 class CardsFitTest {
     @get:Rule
     val compose = createComposeRule()
+
+    private val heard = Heard(
+        line = "Heard 17570 bph · −430 bph",
+        short = "Heard 17570 bph",
+        hover = "Beat rate heard: 17570 ± 1 bph, from the same beats as the rate. 430 bph below the 18000 bph set (2.4%).",
+    )
 
     /** Whether the text that holds [words] is drawn whole: neither ellipsized nor clipped at its edge. */
     private fun whole(words: String): Boolean {
@@ -103,6 +119,57 @@ class CardsFitTest {
             }
         }
         assertTrue("the figure", whole("+123.4"))
+    }
+
+    /**
+     * Where a rate is set, the beat rate heard under the Rate figure (#2223): its whole line in a wide
+     * card, and its sentence among the figure's own words, which pressing the figure shows.
+     */
+    @Test
+    fun theBeatRateHeardIsUnderTheFigureAndInItsWords() {
+        val snapshot = Snapshot(
+            state = "stopped",
+            position = PositionDoc(code = "DU"),
+            cards = Cards(rate = RateCard(figure = "−281.0", pm = "1.2", unit = "s/d", heard = heard), lift = Lift(deg = 52.0)),
+        )
+        compose.setContent {
+            TimegrapherTheme(dark = false, textScale = 1f) {
+                Box(Modifier.requiredWidth(400.dp)) { RateCard(snapshot) }
+            }
+        }
+        assertTrue("the whole line", whole(heard.line))
+        compose.onNodeWithText("−281.0").performClick()
+        compose.onNodeWithText(heard.hover).assertExists()
+    }
+
+    /**
+     * The heard line is the first of its forms that fits, never a smaller size to fit: its whole line,
+     * else its short form, else neither, as the desktop app places it (`heard_line`).
+     */
+    @Test
+    fun theHeardLineIsTheFirstFormThatFits() {
+        var room by mutableStateOf(1000.dp)
+        var lineDp = 0.dp
+        var shortDp = 0.dp
+        compose.setContent {
+            TimegrapherTheme(dark = false, textScale = 1f) {
+                val measurer = rememberTextMeasurer()
+                val style = Type.small()
+                with(LocalDensity.current) {
+                    lineDp = measurer.measure(heard.line, style).size.width.toDp()
+                    shortDp = measurer.measure(heard.short, style).size.width.toDp()
+                }
+                Box(Modifier.requiredWidth(room)) { FirstThatFits(listOf(heard.line, heard.short), style, Color.Black) }
+            }
+        }
+        assertTrue("the whole line", whole(heard.line))
+        room = (lineDp + shortDp) / 2
+        compose.waitForIdle()
+        compose.onNodeWithText(heard.line).assertDoesNotExist()
+        assertTrue("its short form", whole(heard.short))
+        room = shortDp - 1.dp
+        compose.waitForIdle()
+        compose.onNodeWithText(heard.short, substring = true).assertDoesNotExist()
     }
 
     /** A long chip in a reading's title took the room first, and its "?" shrank to nothing. */
