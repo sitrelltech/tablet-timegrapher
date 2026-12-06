@@ -1261,6 +1261,22 @@ impl Session {
                 // No sound there: the trend reads nothing in it ([`Session::after_pass`]).
                 if gap > 0.0 {
                     self.skipped.push((from, from + gap));
+                    // A Positions Test measuring as the sound stopped measures
+                    // the position again, from a settle, as Restart does: each
+                    // position gets its measure of sound. Lost inside the
+                    // window, the time used it up (DECISIONS 81).
+                    let now = self.live.duration_s();
+                    let measuring = self
+                        .test
+                        .as_ref()
+                        .filter(|t| t.running())
+                        .is_some_and(|t| matches!(t.phase_at(from), TestPhase::Measuring(_)));
+                    if measuring {
+                        if let Some(test) = self.test.as_mut() {
+                            test.redo(now);
+                        }
+                        self.settle_again(now);
+                    }
                 }
                 if matches!(lost, Live::Break(_)) {
                     // The sound stopped and has come back.
@@ -2260,7 +2276,7 @@ impl Session {
             "beats_heard": beats.len(),
             "passes": self.passes,
             "position": position_doc(self.position),
-            "test": self.test.as_ref().map(|test| test.summary(t)),
+            "test": self.test.as_ref().map(|test| test.summary(t, self.test_bph().is_some())),
             "calibre": self.resolved.calibre.as_ref().map(|c| c.name.clone()),
             "watch": self.info.watch,
             "reading": reading_doc,
@@ -2459,13 +2475,20 @@ impl Session {
                 self.test_live_next = 0.0;
             }
         }
+        // With no beat to read the positions by (on Auto, nothing locked),
+        // the sixth is done once its stretch is heard: the test ends as at
+        // Stop, keeping what was read. It waited to read them for ever
+        // (DECISIONS 81).
+        let unreadable = self.test_bph().is_none();
         let Some(test) = self.test.as_mut() else {
             return;
         };
+        let last_heard = test.stretches().len() == test.order().len()
+            && test.stretches().last().is_some_and(|s| s.2 <= settled);
         // The sixth position measured and read: the test ends by itself.
         let done = phase == TestPhase::Turn
             && test.next_position().is_none()
-            && !test.needs_reading();
+            && (!test.needs_reading() || (unreadable && last_heard));
         if done {
             test.advance(now);
             test.whole = true;

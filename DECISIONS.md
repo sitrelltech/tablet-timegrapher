@@ -2211,3 +2211,31 @@ Test: `synthetic::a_take_stopped_while_settling_reads_nothing_of_the_settle`.
 30 s dial up, then crown up, stopped 15 s into a 20 s settle: no reading,
 no result, no trend point after the move, and none after a change of
 Average Over. Before the change the cards read +5.01 s/d from the settle.
+
+### 81. A Positions Test with nothing to read by ends, and sound lost while measuring measures again
+
+The outside review of 2026-12-06 found three faults in a Positions Test
+that hears badly:
+- On Auto with no watch heard, nothing locks, so there is no beat to read
+  the positions by (POS-02). The test still steps through all six, then
+  waited to read them for ever, the take recording on with no buttons but
+  Stop. It now ends by itself once the sixth position's stretch is heard,
+  as at Stop, keeping what was read. Its table says "No regular beat was
+  heard to read the positions by", and Stop's question counts the positions
+  read, none here, not those measured.
+- A test none of whose rows has a figure was kept as a test, and offered
+  as a full-wind test to set a later one against (POS-03). It is no longer
+  kept.
+- Sound lost while a position was measured (the microphone dropping out)
+  used up its window: the window runs by the take's clock, which the gap
+  moves on, so the position was read from what was left, possibly nothing,
+  and the test turned (POS-03). A position being measured when sound is
+  lost is now measured again from a settle, as Restart does, so each gets
+  its measure of sound. Sound lost while settling still counts as settling:
+  the watch went on settling.
+
+Tests: `positions::a_test_with_no_watch_heard_ends_after_the_sixth` (noise
+on Auto: the test ends with the note and keeps no test; before, it never
+ended, after 255 presses of the button) and
+`positions::sound_lost_while_measuring_measures_the_position_again` (3 s
+lost 8 s into a measuring window: settling again; before, still measuring).

@@ -386,7 +386,14 @@ impl Test {
     /// The finished test's results, to keep beside its take. None for a
     /// test still running, or one that measured nothing.
     pub fn kept(&self, about: &About) -> Option<Kept> {
-        let readings = self.readings.as_ref().filter(|r| !r.is_empty())?;
+        // A test with no figure in any row is no test to keep, nor to set
+        // a later one against (DECISIONS 81).
+        let readings = self.readings.as_ref().filter(|r| {
+            r.iter().any(|r| {
+                let m = &r.measurement;
+                m.rate_s_per_day.is_some() || m.amplitude_deg.is_some() || m.beat_error().is_some()
+            })
+        })?;
         Some(Kept {
             format: RESULTS_FORMAT.into(),
             began_utc: tg::recorder::utc(
@@ -851,10 +858,12 @@ impl Test {
         }
     }
 
-    /// What Stop Test keeps, for its question.
-    pub fn kept_so_far(&self) -> String {
-        match self.spans.len() {
-            0 => "The take so far is kept, with no position measured yet.".to_string(),
+    /// What Stop Test keeps, for its question: the positions measured, or
+    /// where no beat can read them (`readable` false, on Auto with nothing
+    /// locked), none (DECISIONS 81).
+    pub fn kept_so_far(&self, readable: bool) -> String {
+        match if readable { self.spans.len() } else { self.readings_so_far().len() } {
+            0 => "The take so far is kept, with no position read yet.".to_string(),
             1 => "The 1 position measured so far is kept.".to_string(),
             n => format!("The {n} positions measured so far are kept."),
         }
@@ -862,7 +871,7 @@ impl Test {
 
     /// What the status line and the Listen card say of the test, and what
     /// the strip marks: the part of the test every screen shows.
-    pub fn summary(&self, now: f64) -> Value {
+    pub fn summary(&self, now: f64, readable: bool) -> Value {
         let phase = self.phase_at(now);
         let p = self.position();
         let n = self.order.len();
@@ -878,7 +887,7 @@ impl Test {
             "whole": self.whole,
             "measured_count": self.spans.len(),
             "stop_question": format!("Stop the {NAME}?"),
-            "stop_text": self.kept_so_far(),
+            "stop_text": self.kept_so_far(readable),
             "unused": self.unused(now).iter().map(|&(a, b, why)| json!({
                 "from_s": a, "to_s": b, "label": why, "settling": why == SETTLING,
             })).collect::<Vec<_>>(),
@@ -968,8 +977,12 @@ impl Test {
         );
         doc["banner"] = json!(banner);
         doc["running"] = json!(self.running());
-        doc["note"] = json!(stopped_unmeasured
-            .then_some("The test was stopped before any position was measured."));
+        let unread = self.readings.as_ref().is_some_and(Vec::is_empty) && !self.spans.is_empty();
+        doc["note"] = json!(match (stopped_unmeasured, unread) {
+            (true, _) => Some("The test was stopped before any position was measured."),
+            (false, true) => Some("No regular beat was heard to read the positions by."),
+            _ => None,
+        });
         doc["footer"] = json!(format!(
             "Each position settles {} and is measured for {}. Beat error is a size: \
              which beat is longer depends on the beat the analysis locked on first. \

@@ -338,6 +338,65 @@ fn a_test_stopped_part_way_keeps_what_it_measured() {
     assert!(labels.iter().filter(|l| **l == positions::SETTLING).count() >= 4, "{labels:?}");
 }
 
+/// Sound lost while a position is measured (a dropout of the microphone)
+/// measures it again, from a settle, as Restart does, so each position gets
+/// its measure of sound. The time lost used the window up, and the
+/// position was read from what was left (DECISIONS 81).
+#[test]
+fn sound_lost_while_measuring_measures_the_position_again() {
+    let cfg = Config {
+        sample_rate: RATE,
+        settle_s: SETTLE_S,
+        test_measure_s: Some(MEASURE_S),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    let mut fed = Vec::new();
+    let sound = watch(SETTLE_S + MEASURE_S + 30.0, WATCH[0]);
+    let second = RATE as usize;
+    // Settled, and 8 s into the measuring.
+    feed(&mut s, &sound[..(SETTLE_S as usize + 8) * second], &mut fed);
+    assert_eq!(phase(&s), "measuring");
+    s.replay_break(3.0, None);
+    feed(&mut s, &sound[(SETTLE_S as usize + 8) * second..(SETTLE_S as usize + 9) * second], &mut fed);
+    assert_eq!(phase(&s), "settling", "measured again, from a settle");
+}
+
+/// A Positions Test that hears no watch on Auto has no beat to read its
+/// positions by. After the sixth it ends by itself and says why, its Stop
+/// question counts nothing read, and it is not kept as a test to set a
+/// later one against. It waited to read them for ever (DECISIONS 81).
+#[test]
+fn a_test_with_no_watch_heard_ends_after_the_sixth() {
+    let cfg = Config {
+        sample_rate: RATE,
+        settle_s: SETTLE_S,
+        test_measure_s: Some(MEASURE_S),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    let mut rng = tg::synth::Rng::new(7);
+    let mut fed = Vec::new();
+    let mut steps = 0;
+    for _ in 0..400 {
+        if s.ended() {
+            break;
+        }
+        if phase(&s) == "turn" {
+            steps += 1;
+            s.test_action("next");
+        }
+        let noise: Vec<f32> = (0..RATE).map(|_| (rng.normal() * 0.01) as f32).collect();
+        feed(&mut s, &noise, &mut fed);
+    }
+    assert!(s.ended(), "the test ended by itself after {steps} turns");
+    let snap = s.snapshot(30.0);
+    assert_eq!(snap["test"]["running"], false);
+    let doc = s.positions_doc();
+    assert_eq!(doc["note"], "No regular beat was heard to read the positions by.");
+    assert!(s.kept_test_json().is_none(), "no test with no figure is kept");
+}
+
 /// A Positions Test that has ended is read again for a new lift angle,
 /// as a take's own table is (61). A new beat rate, which can start core's
 /// beats again, leaves it as read, and its report says the rate it was read
