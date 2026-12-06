@@ -1649,3 +1649,25 @@ synthetic watch at 20,150 bph on Auto, about 1,530 s/d past 19,800: 40 s
 dial up, 40 s crown up. Both rows are read with no rate, and the table has
 no Average or Largest Difference. Before the change it had an Average of
 "—" s/d and 265°.
+
+### 61. A take's table is read again for any change its readings rest on
+
+A take's own positions table is kept as read until something it was read
+of changes (50): the second, the moves, the beats once stopped, Settle,
+the beat rate, the lift angle and the clock correction. The review of
+2026-12-05 (B13) found that a calibre changed after Stop that differs only
+in its escapement, or in whether its lift angle is known, changed none of
+those, so the table stayed as read for the calibre before. The key now
+also holds the count the session keeps of changes to what its readings
+rest on (`trend_rev`, raised by a new calibre, beat rate or lift angle,
+Average Over or clock correction), so any of them reads the table again.
+Average Over does not change the table, but a new read of it once in a
+while costs nothing that matters.
+
+Test: `positions::a_takes_table_is_read_again_for_a_new_escapement`. Core's
+synthetic watch with its unlock silent, at 28,800 bph and 52° set by hand,
+40 s dial up and 40 s crown up, then stopped. With no calibre (a Swiss
+lever) the table's beat errors are the drop's; with the Omega 2500 (a
+co-axial) they are the unlock's, 0.599 ms where the lever's were 0.600.
+The lever's take retuned to the Omega 2500 now gives the co-axial's table;
+before the change it kept the lever's.

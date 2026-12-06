@@ -380,6 +380,59 @@ fn a_takes_table_has_an_average_by_cores_rule() {
     assert!(doc["largest"].is_null());
 }
 
+/// A stopped take's table is read again when a calibre changes nothing but
+/// the escapement: the beat rate and the lift angle set by hand, a Swiss
+/// lever's calibre (none) then a co-axial's. The watch's unlock is silent,
+/// so no amplitude is read: a lever's beat error is then the drop's, and a
+/// co-axial's the unlock's, whose gate plays no part there (core's
+/// `screen_unlock_beat_error`). The table was kept as read for the lever:
+/// its key left the escapement out (DECISIONS 61).
+#[test]
+fn a_takes_table_is_read_again_for_a_new_escapement() {
+    let silent_unlock = |seconds: f64| {
+        let mut synth = SynthConfig {
+            duration_s: seconds,
+            bph: 28_800,
+            beat_error_ms: 0.6,
+            sample_rate: RATE,
+            ..Default::default()
+        };
+        synth.sounds[0].gain = 0.0;
+        tg::synth::generate(&synth, |_| 270.0, |_| 0.0).samples
+    };
+    let take = |calibre: &str| {
+        let cfg = Config {
+            sample_rate: RATE,
+            settle_s: SETTLE_S,
+            position: "DU".into(),
+            bph: Some(28_800),
+            lift_deg: Some(52.0),
+            calibre: calibre.into(),
+            ..Default::default()
+        };
+        let mut s = Session::new(&cfg, false).expect("a session starts");
+        let mut fed = Vec::new();
+        feed(&mut s, &silent_unlock(40.0), &mut fed);
+        s.set_position("CU");
+        feed(&mut s, &silent_unlock(40.0), &mut fed);
+        let _ = s.stop();
+        s
+    };
+    let beat_errors = |doc: &Value| -> Vec<Value> {
+        doc["rows"].as_array().expect("rows").iter().map(|r| r["values"]["beat_error"].clone()).collect()
+    };
+    let mut s = take("");
+    let lever = s.positions_doc();
+    let co_axial = take("Omega 2500").positions_doc();
+    assert_eq!(lever["rows"][0]["beat_error_hover"], "Beat Error from the Drop");
+    assert_eq!(co_axial["rows"][0]["beat_error_hover"], "Beat Error from the Unlock");
+    assert_ne!(beat_errors(&lever), beat_errors(&co_axial), "the escapement shows in the table");
+    s.retune(Some(28_800), Some(52.0), "Omega 2500");
+    let retuned = s.positions_doc();
+    assert_eq!(retuned["rows"][0]["beat_error_hover"], "Beat Error from the Unlock");
+    assert_eq!(beat_errors(&retuned), beat_errors(&co_axial));
+}
+
 /// A take with no test, its positions marked on the card: the table is
 /// core's `positions_table` of the settled stretches, in the card's order.
 #[test]

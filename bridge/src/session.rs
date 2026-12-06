@@ -648,6 +648,10 @@ struct TakeTableOf {
     bph: Option<u32>,
     lift_deg: u64,
     clock_ppm: Option<u64>,
+    /// The count of changes to what the readings rest on (`trend_rev`):
+    /// one the fields above do not name, as a calibre's escapement, still
+    /// reads the table again (DECISIONS 61).
+    rev: u64,
 }
 
 fn words(w: Wait) -> (String, String) {
@@ -2489,6 +2493,7 @@ impl Session {
             bph: self.live.config().analysis.bph,
             lift_deg: self.resolved.lift_deg().to_bits(),
             clock_ppm: self.clock_ppm.map(f64::to_bits),
+            rev: self.trend_rev.load(Ordering::Acquire),
         }
     }
 
