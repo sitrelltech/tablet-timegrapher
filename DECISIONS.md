@@ -3162,3 +3162,37 @@ and the checkout's `origin` points there. GitHub sends the old address on
 only until another account takes the old name, so a copy built before this
 may name an address that no longer leads here. 32 names the new address
 too: what it says, where the source is published, still holds.
+
+### 118. A take read again says afresh which side's unlock is the earlier
+
+On the Fire, a 4 h 23 m take was opened on Auto, which found 25,200, and
+then given 25,200, which read it whole again (106). The cards gave the
+same figures after as before, but on the strip's faded earlier page the
+Tick and Tock rows, together before, stood apart up to a jump in the
+trace. They looked about 12 ms apart, because the trace lay at the edge of the
+±10 ms paper and one row had crossed it before the other. The review
+pointed at what the read again began afresh: the anchor, the strip, the
+last reading and the notices, but not what the read before had said of
+which side's unlock comes the earlier (`sides`, and the `tick_ahead` it
+sets), by which the rows at the unlock are moved (102).
+
+Core names the sides of each read afresh, Tick the side that starts the
+take's beat error positive, and across a break where it cannot tell them
+apart it names them by the beat count alone, as on that take ("sides named
+by count"). So a read again can name them the other way round, and the
+read before's word is then of the other side. It was kept and said again
+at the rate picked, and the read again's one closing reading could not
+turn it round: the rows at the unlock stood the wrong way round, the
+unlock's lead added to the drop's beat error where it should be taken from
+it, while the card gave the unlock's. A read again now begins this afresh
+too, and its own readings say it, as for a take first opened. The
+screenshots do not settle that this was what the Fire showed; that take
+read again at 25,200 on the Fire, once this is on it, would.
+
+Test: `synthetic::a_take_read_again_says_afresh_which_sides_unlock_is_the_earlier`:
+a watch with one side's unlock 3 ms early is opened, given a rate, and read
+again as the same watch with the other side's drop the late one, which
+core names the other way round. Read again, its rows at the unlock stand
+3.39 ms apart the Tock's way, as its unlock's beat error and the take
+opened straight have them. With the reset taken out they stand 2.60 ms
+apart the Tick's way, as the read before said.

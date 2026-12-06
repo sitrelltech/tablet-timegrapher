@@ -1542,6 +1542,12 @@ impl Session {
         self.strip_generation += 1;
         self.last = None;
         self.notices.clear();
+        // Which side's unlock is the earlier too, for this read's readings
+        // to say, as for a take first opened: core names each read's
+        // sides afresh, and the read before's may be the other way round
+        // (DECISIONS 118).
+        self.sides = 0.0;
+        self.tick_ahead = 0.0;
         self.state = State::Listening;
         let end = self.live.duration_s();
         self.follow_clock(end);

@@ -1592,6 +1592,88 @@ fn a_take_read_again_keeps_the_take_on_show_on_the_strip() {
     assert_eq!(beats(&snap), beats(&shown), "its strip still drawn");
 }
 
+/// A take read whole again says which side's unlock is the earlier by its
+/// own readings, as a take first opened does. What the read before had
+/// said of it was kept, said again at the beat rate picked, so the read
+/// again's one closing reading could not turn it round: where the read
+/// again named the sides the other way, its rows at the unlock stood the
+/// wrong way round while the card gave the unlock's beat error
+/// (DECISIONS 118). Core names each read's Tick so that its beat error
+/// starts positive; the read again is given a take of the same watch with
+/// the other side's drop the late one, so it names that side Tick, and
+/// the unlock that leads is the Tock's.
+#[test]
+fn a_take_read_again_says_afresh_which_sides_unlock_is_the_earlier() {
+    let dir = common::Scratch::new("sides-afresh");
+    // One side's unlock 3 ms early, the late drop on it or on the other.
+    let take = |name: &str, beat_error: f64| {
+        let synth = SynthConfig {
+            duration_s: 60.0,
+            bph: 21_600,
+            rate_s_per_day: 5.0,
+            beat_error_ms: beat_error,
+            even_unlock_lead_s: 0.003,
+            ..Default::default()
+        };
+        let audio = tg::synth::generate(&synth, |_| 270.0, |_| 0.0);
+        let cfg = Config {
+            sample_rate: audio.sample_rate,
+            save_dir: Some(dir.join(name).to_string_lossy().into_owned()),
+            software: "tgbridge test".into(),
+            ..Default::default()
+        };
+        let mut s = Session::new(&cfg, false).expect("a session starts");
+        feed(&mut s, &audio.samples, audio.sample_rate);
+        let rec = s.stop().expect("the take's recorder");
+        let kept = rec.finish_as_flac(s.result_doc()).expect("the take is finished");
+        catalog::read_take(&kept).expect("the take reads")
+    };
+    let first = take("first", 0.4);
+    let other = take("other", -0.4);
+    let read = |s: &mut Session, kept: &catalog::Kept| {
+        s.begin_reading();
+        let settings = s.whole_settings();
+        let read = tg::take::open_files(&kept.sound, None, &settings, |_| Ok(None), |_| Ok(None), |_, _| {})
+            .expect("read whole");
+        s.read_whole(read, kept, &settings.stream, None);
+        s.read_trend_now();
+        s.opened();
+    };
+    // The rows at the unlock: how much earlier the Tick's stands, ms.
+    let apart = |snap: &Value| {
+        let beats = snap["strip"]["beats"].as_array().expect("beats");
+        let mean = |side: f64| {
+            let leads: Vec<f64> = beats.iter().filter(|b| num(&b[2]) == side).map(|b| num(&b[1])).collect();
+            leads.iter().sum::<f64>() / leads.len() as f64
+        };
+        mean(0.0) - mean(1.0)
+    };
+    let mut opened = Session::new(&Config { sample_rate: 48_000, ..Default::default() }, false).expect("a session");
+    read(&mut opened, &first);
+    let before = opened.snapshot_rows(30.0, tgbridge::session::Rows::AtTheUnlock);
+    // A rate picked: read again, naming the sides the other way.
+    opened.set_bph(Some(21_600));
+    assert!(opened.take_read_again(), "read again at the rate picked");
+    read(&mut opened, &other);
+    let again = opened.snapshot_rows(30.0, tgbridge::session::Rows::AtTheUnlock);
+    let mut straight = Session::new(&Config { sample_rate: 48_000, bph: Some(21_600), ..Default::default() }, false)
+        .expect("a session");
+    read(&mut straight, &other);
+    let straight = straight.snapshot_rows(30.0, tgbridge::session::Rows::AtTheUnlock);
+    let unlock = num(&again["reading"]["beat_error_unlock_ms"]);
+    let drop = num(&again["reading"]["beat_error_ms"]);
+    println!(
+        "rows at the unlock {:+.3} ms before, {:+.3} read again, {:+.3} opened straight; the unlock's beat error {unlock:+.3}, the drop's {drop:+.3}",
+        apart(&before),
+        apart(&again),
+        apart(&straight)
+    );
+    assert!(apart(&before) > 2.0, "the Tick's unlock the earlier, read first: {:+.3}", apart(&before));
+    assert!(unlock - drop > 2.0, "read again, the Tock's unlock the earlier: {drop:+.3}, {unlock:+.3}");
+    assert!((apart(&again) + unlock).abs() < 0.05, "the rows stand the unlock's beat error apart: {:+.3}", apart(&again));
+    assert!((apart(&again) - apart(&straight)).abs() < 0.01, "as the take opened straight draws them");
+}
+
 /// A beat rate picked while a take is read whole: the take is read again
 /// at it once the read under way is made, its readings never left at the
 /// rate it was read at, said to be the one picked (DECISIONS 106).
