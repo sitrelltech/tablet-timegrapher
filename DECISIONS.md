@@ -1964,3 +1964,18 @@ Test: `EngineTest.aPositionPickedJustBeforeStopIsKept` (device): the demo
 watch heard, 300 changes of Average Over made, crown up picked and Stop
 pressed at once. The stopped take is in crown up; before the change it
 stayed dial up.
+
+### 72. The library is built from the lock file as it is
+
+The third-party notices in the app are written from `Cargo.lock` and
+checked against it at every build (the notices' own entry). The review of
+2026-12-05 noted that the build of the library itself passed no
+`--locked`. Had `Cargo.toml` and the lock file ever disagreed, cargo would
+have rewritten the lock quietly, and the notices would no longer describe
+what ships. The build now passes `--locked`, so it stops instead, as the
+notices' own `cargo metadata` already did.
+
+Checked by hand in a copy of the bridge with its version raised in
+`Cargo.toml` alone: with `--locked` the build stops with "cannot update the
+lock file … because --locked was passed" and leaves the lock as it was;
+without it, cargo rewrote the lock. The app's build goes through as before.

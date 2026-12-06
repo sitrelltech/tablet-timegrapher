@@ -121,11 +121,13 @@ val cargoNdk by tasks.registering(Exec::class) {
     workingDir = bridge.asFile
     // The shared library alone (`rustc --crate-type cdylib`): built with the tests' library
     // beside it, as `build` does, link-time optimisation never reached it (DECISIONS 56).
+    // `--locked`: built from Cargo.lock as it is, which the third-party notices are checked
+    // against, or not at all; cargo would otherwise rewrite it quietly (DECISIONS 72).
     commandLine(
         cargo, "ndk", "-P", "26",
         "-t", "arm64-v8a", "-t", "x86_64",
         "-o", out.asFile.absolutePath,
-        "rustc", "--release", "--lib", "--crate-type", "cdylib",
+        "rustc", "--release", "--locked", "--lib", "--crate-type", "cdylib",
     )
     inputs.dir(bridge.dir("src"))
     inputs.files(bridge.file("Cargo.toml"), bridge.file("Cargo.lock"), bridge.file("build.rs"))
