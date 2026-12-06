@@ -213,6 +213,13 @@ fun ChartsPane(vm: BenchViewModel, settings: AppSettings, snapshot: Snapshot?) {
 }
 
 /** One quantity over the take: its title in its colour, its key at the right, and its values against time. */
+/**
+ * The left gutter of a chart whose widest value mark is [widest] wide, with [gap] between a mark and
+ * the axis: [least] at the least, so the charts' axes line up wherever their marks fit. A fixed
+ * gutter cut a wide mark's first characters, its sign first (DECISIONS 95).
+ */
+internal fun chartGutter(widest: Float, gap: Float, least: Float): Float = maxOf(least, widest + gap)
+
 @Composable
 private fun TimeChart(
     title: String,
@@ -230,26 +237,34 @@ private fun TimeChart(
     val small = Type.small()
     Canvas(modifier) {
         val titleH = 20.dp.toPx()
-        val plot = Rect(64.dp.toPx(), titleH, size.width, size.height - 20.dp.toPx())
-        if (plot.height < 24.dp.toPx()) return@Canvas
+        val bottom = size.height - 20.dp.toPx()
+        if (bottom - titleH < 24.dp.toPx()) return@Canvas
+        val seen = series.flatMap { it.values.filterNotNull() }
+        val (lo, hi, step) = scale(seen, leastSpan, (bottom - titleH) / 30.dp.toPx())
+        // The value's marks, each with its unit, measured first: the gutter is as wide as the widest
+        // needs (DECISIONS 95).
+        val marks = buildList {
+            var v = lo
+            while (v <= hi + step / 1000) {
+                add(v to measurer.measure(mark(v, step, signed) + unit, small.copy(color = p.textSecondary)))
+                v += step
+            }
+        }
+        val widest = marks.maxOfOrNull { it.second.size.width }?.toFloat() ?: 0f
+        val plot = Rect(chartGutter(widest, 12.dp.toPx(), 64.dp.toPx()), titleH, size.width, bottom)
         // The title, in the quantity's colour (or the text colour where that is too faint for small text).
         drawText(measurer.measure(title, small.copy(color = p.ink(titleColor))), topLeft = Offset(plot.left, 0f))
         drawKey(series, plot, p, measurer, small)
 
-        val seen = series.flatMap { it.values.filterNotNull() }
-        val (lo, hi, step) = scale(seen, leastSpan, plot.height / 30.dp.toPx())
         fun x(t: Double) = plot.left + (t / endS).toFloat() * plot.width
         fun y(v: Double) = plot.bottom - ((v - lo) / (hi - lo)).toFloat() * plot.height
 
-        // Across: the value's marks, each with its unit.
-        var v = lo
-        while (v <= hi + step / 1000) {
+        // Across: the value's marks.
+        for ((v, text) in marks) {
             val at = y(v)
             drawLine(p.grid, Offset(plot.left, at), Offset(plot.right, at), 1.dp.toPx())
-            val text = measurer.measure(mark(v, step, signed) + unit, small.copy(color = p.textSecondary))
             val top = (at - text.size.height / 2).keptIn(plot.top - 2.dp.toPx(), plot.bottom - text.size.height + 2.dp.toPx())
             drawText(text, topLeft = Offset(plot.left - text.size.width - 8.dp.toPx(), top))
-            v += step
         }
         drawTimeAxis(plot, endS, p, measurer, small)
         drawLine(p.axis, plot.bottomLeft, plot.topLeft, 1.dp.toPx())

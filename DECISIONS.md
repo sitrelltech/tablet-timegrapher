@@ -2543,3 +2543,26 @@ Test: `snapshot_parts::a_strips_lines_have_a_reading_a_second_past_ten_minutes`:
 a twelve minute take, its rate line on a five minute strip. Before the
 change it had 109 readings from 290 s to 70 s before the end; it now has
 219.
+
+### 95. A chart's marks and the Scope's "?" fit at a larger text size
+
+The outside review of 2026-12-06 (D09) found two places that a larger text
+size, or a large figure, cut:
+- The Charts' value marks sat in a fixed 64 dp gutter, so a mark wider
+  than about 60 dp lost its first characters, its sign first: "+12.5 s/d"
+  at the Large text size lost half its sign, and at Larger all of it, so a
+  rate of −12.5 read 12.5; "−120.5 s/d" was cut at any size. The gutter is
+  now as wide as the widest mark needs, 64 dp at the least, so the charts'
+  axes still line up wherever their marks fit.
+- The Scope's toolbar needs about 1,281 dp at Large and 1,385 at Larger,
+  against the 1,256 dp of its card on the Fire. Its note ("Each row is
+  scaled to its own loudest beat.") was measured before the "?", wrapped,
+  and left the "?" no room. The note now has the room left once the "?"
+  has its own, and ends in an ellipsis where it needs more.
+The review's third part, the Tick Tock Profile at Larger, does not show:
+nothing there touches or is cut.
+
+Tests: `ChartGutterTest` (unit) holds the gutter's rule: 85 dp for a mark
+of 73 dp, where it stayed 64. `CardsFitTest.theScopesToolbarLeavesTheHelpItsRoomAtTheLargerText`
+(device): the Scope's toolbar at Larger in 1,256 dp, where the "?" was
+0 px wide.

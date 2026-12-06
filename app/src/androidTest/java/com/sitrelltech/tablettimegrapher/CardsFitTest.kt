@@ -13,8 +13,11 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sitrelltech.tablettimegrapher.core.Phase
+import com.sitrelltech.tablettimegrapher.core.CoreInfo
+import com.sitrelltech.tablettimegrapher.settings.Lower
 import com.sitrelltech.tablettimegrapher.ui.bench.ListenCard
 import com.sitrelltech.tablettimegrapher.ui.bench.ReadingsCard
+import com.sitrelltech.tablettimegrapher.ui.bench.SoundPane
 import com.sitrelltech.tablettimegrapher.ui.theme.TimegrapherTheme
 import com.sitrelltech.tablettimegrapher.ui.widgets.Chip
 import org.junit.Assert.assertTrue
@@ -55,6 +58,25 @@ class CardsFitTest {
         }
         assertTrue("the time", whole("1:02:03"))
         assertTrue("the state", whole("Opening, of 2:26:16"))
+    }
+
+    /**
+     * The Scope's toolbar at the Larger text size, in the 1,256 dp card of the Fire's 1,280 dp: its
+     * note was measured before the "?", wrapped, and left the "?" no room (DECISIONS 95).
+     */
+    @Test
+    fun theScopesToolbarLeavesTheHelpItsRoomAtTheLargerText() {
+        val choices = CoreInfo.instance.scope
+        compose.setContent {
+            TimegrapherTheme(dark = false, textScale = 1.3f) {
+                Box(Modifier.requiredWidth(1256.dp)) {
+                    SoundPane(Lower.Scope, {}, profiles = null, scope = null, snapshot = null, choices = choices)
+                }
+            }
+        }
+        val dot = compose.onNodeWithText("?").fetchSemanticsNode().size.width
+        val least = with(compose.density) { 27.dp.toPx() }
+        assertTrue("the \"?\" is $dot px wide", dot >= least)
     }
 
     /** A long chip in a reading's title took the room first, and its "?" shrank to nothing. */

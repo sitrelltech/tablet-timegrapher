@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -138,10 +137,13 @@ fun SoundPane(
                     height = 36.dp,
                 )
             }
-            Spacer(Modifier.weight(1f))
-            if (lower == Lower.Scope) {
-                // The scale is not shared: say so.
-                Txt("Each row is scaled to its own loudest beat.", Type.small(), modifier = Modifier.padding(end = 8.dp))
+            // The room left, after the "?" has its own: the note is cut short where it must be. It
+            // was measured first, wrapped at a larger text size, and left the "?" none (DECISIONS 95).
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                if (lower == Lower.Scope) {
+                    // The scale is not shared: say so.
+                    Txt("Each row is scaled to its own loudest beat.", Type.small(), maxLines = 1, modifier = Modifier.padding(end = 8.dp))
+                }
             }
             CardHelp(lower.title, if (lower == Lower.Profile) Help.profile else Help.scope)
         }
