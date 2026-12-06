@@ -2,6 +2,7 @@
 
 package com.sitrelltech.tablettimegrapher.core
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -243,13 +244,13 @@ class Engine {
         // the last take's, if it ran 55 minutes or more, stopped it at once (DECISIONS 77).
         _meter.value = Meter()
         closeSession()
-        beforeStart()
         _profiles.value = null
         _scope.value = null
         _positions.value = null
         lengthS = lengthSeconds
         takeFolder = null
         try {
+            beforeStart()
             when (input) {
                 is Input.Microphone -> {
                     val capture = MicCapture(input.device, input.source, input.sampleRate)
@@ -259,7 +260,7 @@ class Engine {
                         Session.microphone(
                             config.copy(sampleRate = got.sampleRate, bits = got.bits, device = got.label),
                         )
-                    } catch (e: IllegalStateException) {
+                    } catch (e: Exception) {
                         capture.stop()
                         throw e
                     }
@@ -310,7 +311,10 @@ class Engine {
                     session = Session.take(config, input.dir, input.speed)
                 }
             }
-        } catch (e: IllegalStateException) {
+        } catch (e: Exception) {
+            // Any error, not only the kind looked for: one of another kind left the engine in
+            // Starting, its microphone and take open and keeping as FLAC held (DECISIONS 83).
+            if (e is CancellationException) throw e
             _problem.value = e.message ?: "The take could not be started."
             if (recording) {
                 // A take begun and not started: its files are finished, and it is no longer open.
@@ -318,7 +322,7 @@ class Engine {
                 mic = null
                 try {
                     session?.stop()
-                } catch (_: IllegalStateException) {
+                } catch (_: Exception) {
                 }
                 recording = false
                 open.decrementAndGet()

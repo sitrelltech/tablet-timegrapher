@@ -134,6 +134,28 @@ class EngineTest {
         engine.close()
     }
 
+    /**
+     * A start that fails with any error, not only the kind it looked for, ends as a failed start does:
+     * said, the engine back where it was, and Listen pressable again. It stayed in Starting, its
+     * microphone and take open, keeping as FLAC held (DECISIONS 83).
+     */
+    @Test
+    fun aStartThatFailsAnyWayEndsAsAFailedStartDoes() {
+        val engine = Engine()
+        var after = false
+        engine.afterStop = { after = true }
+        engine.start(Input.Demo(DemoWatch(seconds = 5.0)), SessionConfig(averageS = 20.0), 0) {
+            throw IllegalArgumentException("the take's folder could not be marked")
+        }
+        await("the start given up", 10_000) { engine.phase.value != Phase.Starting && after }
+        assertEquals(Phase.Idle, engine.phase.value)
+        assertTrue("said: ${engine.problem.value}", engine.problem.value?.contains("could not be marked") == true)
+        // Listen works again.
+        engine.start(Input.Demo(DemoWatch(seconds = 5.0)), SessionConfig(averageS = 20.0), 0)
+        await("listening", 10_000) { engine.phase.value == Phase.Listening }
+        engine.close()
+    }
+
     /** A take whose storage is nearly full is stopped, and kept as asked, while it can be finished. */
     @Test
     fun aTakeIsStoppedWhenTheTabletIsNearlyFull() {

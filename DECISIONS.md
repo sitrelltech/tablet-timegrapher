@@ -2272,3 +2272,20 @@ and allows it again before converting. An earlier test had always run the
 keeper before it; the new one, which hears a take, now ran between them.
 The test now allows keeping first, as the keeper does. The app keeps only
 through the keeper, so nothing in it changes.
+
+### 83. A start that fails any way ends as a failed start does
+
+The outside review of 2026-12-06 (L02-04) found that a take's start caught
+only the kind of error it looked for. Any other (from the tidying run
+before a take, from the bridge or from the microphone) left the engine in
+Starting: no Listen, since a start under way refuses another, a
+microphone's take still open, and keeping as FLAC held until the app was
+closed. The tidying now runs inside the start's guard, which catches every
+error but a cancelled coroutine, and lets the microphone and the take go,
+says what went wrong, puts the bench back where it was and lets keeping as
+FLAC go on, as a failed start already did.
+
+Test: `EngineTest.aStartThatFailsAnyWayEndsAsAFailedStartDoes` (device): a
+start whose tidying throws an error of another kind. Before the change the
+engine stayed in Starting; it now says the error, is idle again, and the
+next Listen listens.
