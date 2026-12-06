@@ -165,7 +165,7 @@ icon in the top row) shows its level and what Android opened.
   microphone carries in from its own connection, and core's notches are
   given what is found, before core has read anything. What a microphone
   is found to carry is remembered for it and taken out of its later takes
-  from their start. The status line says what is notched out, and when a
+  from their start; two USB microphones of one model share it (67). The status line says what is notched out, and when a
   tone has come up that the take on the bench is not read without.
   Settings > Microphone has the switch (Find Steady Tones), the tones
   remembered, and Notch Out for typing frequencies in.
@@ -255,7 +255,7 @@ of the bridge's tests check nothing unless recordings are placed first
 | A whole take | core's `analyze` of the same sound | 0.001 s/d, 0.01°, 0.001 ms |
 | Six synthetic WAVs | `timegrapher analyze` 1.1.0 itself | 0.001 s/d, 0.13°, 0.001 ms |
 | Each position of a Positions Test | core's file-side read of the same stretch | 0.02 s/d, 0.15°, 0.01 ms |
-| A take opened again | the take as it was heard | the same to 0.001 s/d |
+| A take opened again | the take as it was heard, with its breaks and its own correction | 0.005 s/d |
 | A 24 hour half beside its full-wind test | core's `session::comparison` of the same figures | the same |
 | The strip's overlays | the trend's own readings, on core's round scales | the same |
 | The profile's sounds and dB scale | core's `tick_profiles` of the same sound | 0.05 ms; the dB as computed |
@@ -311,15 +311,25 @@ ends, when it was to be kept; Back asks first while a take is heard
 (DECISIONS 45).
 
 A take read without steady tones says so among its notes
-(`notch 9000,10000,13510`): give the same to `timegrapher analyze --notch`
-to read it as the app did. Opened again in the app, it is read without
-those, whatever the settings hold by then.
+(`notch 9000,10000,13510`, or `notch none`): give the same to
+`timegrapher analyze --notch` to read it as the app did. It notes too its
+Settle (`settle 20`), the input clock's correction it is read with
+(`card_ppm_fast 12`) and the microphone Android routed it to (`input …`),
+each as it starts and as it changes. Opened again in the app, it is read
+with those, whatever the settings hold by then, and with each break core
+listed where its sound stopped, at its second (DECISIONS 64, 65 and 68).
 
 The tablet's clock is not steady enough to correct a sound card's clock by
 (Android steps it when it syncs), so a take carries no clock log, and its
 rates are on the input's own clock, with core's "input clock not corrected"
 caveat. A correction in ppm can be typed for each input under Settings >
-Microphone.
+Microphone: each microphone keeps its own, and with Whichever Android
+Picks it is the one Android routed the last take to, which Settings names
+(68). Should Android move a take to another microphone as it listens (a
+USB one pulled, or come back), that is a break, noted and said, and where
+the two have different corrections the take is read with none (69). A
+microphone that sends no sound for five seconds is said to on the status
+line (70).
 
 ## What has not been tried, and what is not built
 

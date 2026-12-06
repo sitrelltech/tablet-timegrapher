@@ -15,7 +15,9 @@ forked, and no file of it is in this repository. Parts of the bridge, and
 the help texts, were taken from its source and the command-line tool's
 where the same logic or words were needed outside core: 15, 22, 24 and 31
 below, and NOTICE.md, say which. *(The brief; the last sentence corrects an
-earlier one that said nothing of it was copied.)*
+earlier one that said nothing of it was copied.)* *(The review of
+2026-12-05: the typeface's three files are the desktop app's own copies of
+Inter, cut down; NOTICE.md says so under Fonts.)*
 
 ### 2. Core decides; the app draws
 
@@ -40,7 +42,10 @@ Open Timegrapher's brand policy asks that a modified build or fork not be
 called "Open Timegrapher" or carry its logo. The app is "Tablet
 Timegrapher" for now, with its own launcher icon, and says "Based on Open
 Timegrapher" in About, with the credit to Peter Hudson and its
-contributors. The name is one string to change.
+contributors. The name is one string to change. *(The review of
+2026-12-05: it is typed in four: the launcher's `app_name`, the About row,
+the software line each take is written with, and the line under a
+positions report.)*
 *(Agreed with the review session; the owner can rename it.)*
 
 ### 5. Application ID `org.example.timegrapher`
@@ -228,7 +233,8 @@ there.
 
 Draw Over the Strip follows the desktop's strip overlays: Rate, Amplitude
 and Beat Error as lines over the beats, each with an axis in its own
-colour, Amplitude on to begin with. Which readings, their least spans, the
+colour, Amplitude on to begin with (all three off since 29). Which
+readings, their least spans, the
 room around them and where a line breaks are the desktop's
 (`bridge/src/overlay.rs`); the round scale that holds still and its numbers
 are core's `chart_scale`.
@@ -523,7 +529,10 @@ measured:
   0.9 s behind what has been heard (`Pen`), and a beat is drawn when that
   moment reaches it. On the emulator the paper then moved in every frame
   of a recording of the screen, 5 px at a time, where it had moved once in
-  half a second or more. The cards are not delayed.
+  half a second or more. The cards are not delayed. *(The review of
+  2026-12-05: on a moving paper the oldest second or so then has no beats,
+  as the bridge sends the strip's span back from what was heard and the pen
+  draws a second behind it. Left as it is: nothing is read from there.)*
 - **Finer dots where beats are close** along the paper, down to under a
   third of the size, so a strip of a minute or more reads as two thin lines.
 - **Rows the Beat Error Apart** (Settings > Paper Strip, on): the Tick's
