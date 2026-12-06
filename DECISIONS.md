@@ -1318,11 +1318,15 @@ sample for sample before its WAV goes, and named in `session.json`.
   before each hour, so an hour already being converted is finished first:
   a Listen just after stopping a take late in an hour shares the tablet
   with the rest of that hour's encoding, minutes there. Keeping begun
-  before a pause never goes on after it, and none starts from the moment
-  Listen or Open is pressed until that take's Stop.
+  before a pause never goes on after it, and none starts from the moment a
+  take begins until its Stop, or until a start that fails: a Listen refused
+  for room, or a microphone or take that would not open, once left keeping
+  held for good (the review's point; `WhileStillTest`).
 - Share, Save a Copy and Delete wait for an hour being converted to
   finish, and keeping waits for them: none reads or deletes a take while
-  one of its hours is being kept (the review's point).
+  one of its hours is being kept (the review's point). `WhileStillTest`
+  catches an hour mid-conversion: Share then packs its FLAC whole, and
+  Delete leaves nothing behind.
 - A take opened while its last hour is being kept opens whole, though its
   replay reaches that hour after its WAV has gone: core reads an hour kept
   as FLAC in place of its WAV (`audio::kept`), and writes and checks the
@@ -1370,7 +1374,8 @@ built to the moment off the lock first, and the report takes it as built
 a report built under the lock, and on a report's table held as the pane's
 is). A fetch asked for while one runs goes once more when that one ends, so
 the table read after Stop is the stopped take's. Of two builds at once, the
-table read to the later second is kept. And a fetch begun for one take
+table from the job made later is kept, whichever ends last
+(`positions::a_table_read_earlier_never_replaces_one_read_later`). And a fetch begun for one take
 never shows in the pane of the next.
 
 Left: each build still reads the whole take, the positions finished
@@ -1443,7 +1448,10 @@ Listen's look and the looks while a take is heard keep to one rule
 (`Engine.roomNeeded`, and `Engine.stopsAt` for where a take begun with so
 much room stops); they were two, and disagreed. A take that would stop
 within two hours (`ROOM_TO_WARN_MIN`) is told so as it begins: "The tablet
-has room for this take to run about 55 minutes: it stops itself then". Test:
+has room for this take to run at least about 55 minutes: it stops itself
+before the tablet fills". At least: the rule keeps room for each hour's
+FLAC as large as its WAV, and most are smaller, so a take may run on
+further. Test:
 `RoomTest`, which also holds the looks every 30 s to where Listen said.
 
 These figures are the app's own: room enough to finish a take cleanly,

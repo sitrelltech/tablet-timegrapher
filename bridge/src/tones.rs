@@ -902,7 +902,7 @@ mod tests {
             looks.extend(pieces.hear(block));
         }
         assert_eq!(looks.len(), 3);
-        for (at, found) in &looks {
+        for (at, found, _) in &looks {
             assert_eq!(found.iter().map(|t| t.hz).collect::<Vec<_>>(), vec![9000.0], "at {at} s");
         }
     }

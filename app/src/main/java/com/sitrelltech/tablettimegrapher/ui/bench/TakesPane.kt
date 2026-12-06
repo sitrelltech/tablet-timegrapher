@@ -97,7 +97,7 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
         ToolRow(Modifier.fillMaxWidth().height(Dimens.topRow).padding(horizontal = Dimens.gap12)) {
             Txt(Pane.Takes.title, Type.caption(), color = p.text, modifier = Modifier.padding(end = 8.dp))
             if (packing) Txt("Packing a take…", Type.small(), color = p.textSecondary, modifier = Modifier.padding(end = 8.dp))
-            if (deletingNow) Txt("Deleting a take…", Type.small(), color = p.textSecondary, modifier = Modifier.padding(end = 8.dp))
+            if (deletingNow > 0) Txt("Deleting a take…", Type.small(), color = p.textSecondary, modifier = Modifier.padding(end = 8.dp))
             ToolSeparator()
             Txt("Keep Each Take", Type.small())
             Switch(settings.saveTakes, { on -> vm.update { it.copy(saveTakes = on) } })

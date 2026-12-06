@@ -290,6 +290,12 @@ class Engine {
                 open.decrementAndGet()
             }
             _phase.value = if (_snapshot.value == null) Phase.Idle else Phase.Stopped
+            // Nothing was heard: what a Stop lets go on, a start that failed lets go on too.
+            try {
+                afterStop?.invoke(null)
+            } catch (e: Exception) {
+                _problem.value = e.message ?: _problem.value
+            }
             return
         }
         _phase.value = Phase.Listening

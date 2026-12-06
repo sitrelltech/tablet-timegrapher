@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import com.sitrelltech.tablettimegrapher.audio.InputDevice
 import com.sitrelltech.tablettimegrapher.audio.Inputs
 import com.sitrelltech.tablettimegrapher.core.CoreInfo
@@ -112,10 +113,13 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         // No keeping as FLAC while a take is heard or opened on the bench.
         FlacKeeper.busy = { engine.phase.value == Phase.Listening || engine.phase.value == Phase.Starting }
         engine.afterStop = { snap ->
-            keepIfAsked(snap)
-            // A kept take's last hour, and any left from before, become FLAC now the take is over.
-            FlacKeeper.release()
-            FlacKeeper.keepPending(takesDir)
+            try {
+                keepIfAsked(snap)
+            } finally {
+                // A kept take's last hour, and any left from before, become FLAC now the take is over.
+                FlacKeeper.release()
+                FlacKeeper.keepPending(takesDir)
+            }
         }
         // Whether a take is to be kept is written beside its folder as soon as it is made.
         engine.onRecording = { dir -> if (_kept.value) scratch.markKeep(File(dir)) }
@@ -223,21 +227,21 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     private fun kept(take: TakeDoc): File? =
         File(take.dir).takeIf { it.isDirectory && it.parentFile?.canonicalPath == takesDir.canonicalPath }
 
-    private val _deleting = MutableStateFlow(false)
+    private val _deleting = MutableStateFlow(0)
 
-    /** Whether a take is being deleted: it can wait on an hour being kept as FLAC, minutes on the tablet. */
-    val deleting: StateFlow<Boolean> = _deleting.asStateFlow()
+    /** How many takes are being deleted: each can wait on an hour being kept as FLAC, minutes on the tablet. */
+    val deleting: StateFlow<Int> = _deleting.asStateFlow()
 
     fun deleteTake(take: TakeDoc) {
         viewModelScope.launch(Dispatchers.IO) {
             val dir = kept(take)
             val path = dir?.canonicalPath
             // Not while one of its hours is being kept as FLAC (DECISIONS 49).
-            _deleting.value = true
+            _deleting.update { it + 1 }
             val deleted = try {
                 dir != null && FlacKeeper.whileStill(takesDir) { dir.deleteRecursively() }
             } finally {
-                _deleting.value = false
+                _deleting.update { it - 1 }
             }
             if (!deleted) {
                 engine.report("The take could not be deleted.")
@@ -464,7 +468,6 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         val recording = s.input == InputKind.Microphone
         val keep = recording && s.saveTakes
         _kept.value = keep
-        FlacKeeper.hold()
         _openedTake.value = null
         benchTake = null
         benchTakeDeleted = false
@@ -514,10 +517,13 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val roomWarning = if (stopsAtMin < ROOM_TO_WARN_MIN) {
-            "The tablet has room for this take to run about $stopsAtMin minutes: it stops itself then, and is kept as asked."
+            "The tablet has room for this take to run at least about $stopsAtMin minutes: " +
+                "it stops itself before the tablet fills, and is kept as asked."
         } else {
             null
         }
+        // No keeping as FLAC from here to the take's Stop, or to a start that fails (afterStop).
+        FlacKeeper.hold()
         // A test runs until its last position is read, whatever the test length set.
         engine.start(input, config, if (test) 0 else s.testLengthS, room = if (recording) ({ scratchDir.usableSpace }) else null) {
             if (recording) {

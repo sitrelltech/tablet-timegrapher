@@ -554,6 +554,10 @@ pub struct Session {
     take_table: Option<(TakeTableOf, Value, Vec<reading::Reading>)>,
     /// When the take's table was last built, and what building it took.
     take_table_built: Option<(std::time::Instant, std::time::Duration)>,
+    /// The order of the job the table kept was built from, and of the last
+    /// job made ([`TakeTableJob`]).
+    take_table_seq: u64,
+    take_table_jobs: u64,
     /// The scale each strip overlay was last drawn on, so it holds still
     /// while the readings move inside it (core's `steady_ends`).
     overlay_scales: [std::cell::Cell<Option<crate::overlay::Scale>>; 4],
@@ -596,6 +600,9 @@ pub struct Session {
 /// twenty times that on a tablet, once a second while its pane showed, so
 /// the sound queued up and was lost (DECISIONS 50).
 pub struct TakeTableJob {
+    /// The order jobs were made in: a table from a later one replaces one
+    /// from an earlier, never the other way round.
+    seq: u64,
     of: TakeTableOf,
     log: tg::stream::BeatLog,
     clock: Option<tg::clock::ClockFit>,
@@ -819,6 +826,8 @@ impl Session {
             test_live_next: 0.0,
             take_table: None,
             take_table_built: None,
+            take_table_seq: 0,
+            take_table_jobs: 0,
             overlay_scales: Default::default(),
             hold: watch.is_some().then(Vec::new),
             held: 0,
@@ -2347,6 +2356,9 @@ impl Session {
             &stretches,
             self.settle_s,
         );
+        // Built here, under the lock, it is the newest of all.
+        self.take_table_jobs += 1;
+        self.take_table_seq = self.take_table_jobs;
         self.take_table = Some((of, doc.clone(), readings.clone()));
         (doc, readings, positions::CARD_ORDER.to_vec())
     }
@@ -2359,12 +2371,6 @@ impl Session {
     /// [`TAKE_TABLE_EVERY`] times what it took last, and in the meantime the
     /// table last built is given.
     pub fn positions_job(&mut self) -> PositionsJob {
-        self.positions_job_for(false)
-    }
-
-    /// [`Session::positions_job`], or with `fresh` the table read to now,
-    /// as a report asks: built again unless nothing has moved on.
-    pub fn positions_job_for(&mut self, fresh: bool) -> PositionsJob {
         if self.test.is_some() || self.moves.len() < 2 {
             return PositionsJob::Ready(self.positions_doc());
         }
@@ -2376,7 +2382,7 @@ impl Session {
             let due = self.take_table_built.is_none_or(|(at, took)| {
                 at.elapsed() >= (took * TAKE_TABLE_EVERY).max(std::time::Duration::from_secs(1))
             });
-            if *was == of || (only_longer && !due && !fresh) {
+            if *was == of || (only_longer && !due) {
                 return PositionsJob::Ready(self.take_table_doc());
             }
         }
@@ -2402,10 +2408,12 @@ impl Session {
     }
 
     /// What the take's table read as `of` is read of, copied.
-    fn take_table_job(&self, of: TakeTableOf, now: f64) -> Option<TakeTableJob> {
+    fn take_table_job(&mut self, of: TakeTableOf, now: f64) -> Option<TakeTableJob> {
         let log = self.test_log()?;
         let clock = self.reading_clock(log.duration_s);
+        self.take_table_jobs += 1;
         Some(TakeTableJob {
+            seq: self.take_table_jobs,
             of,
             clock,
             bph: self.live.config().analysis.bph,
@@ -2423,12 +2431,10 @@ impl Session {
         built: (Value, Vec<reading::Reading>),
         took: std::time::Duration,
     ) -> Value {
-        // Two builds can run at once (the pane's and a report's): a table read
-        // to an earlier second does not replace one read later.
-        let older = self.take_table.as_ref().is_some_and(|(was, _, _)| {
-            TakeTableOf { second: job.of.second, ..was.clone() } == job.of && was.second > job.of.second
-        });
-        if !older {
+        // Two builds can run at once (the pane's and a report's): a table from
+        // a job made earlier never replaces one from a job made later.
+        if job.seq > self.take_table_seq {
+            self.take_table_seq = job.seq;
             self.take_table = Some((job.of, built.0, built.1));
             self.take_table_built = Some((std::time::Instant::now(), took));
         }
@@ -2483,7 +2489,7 @@ impl Session {
 
     /// The readings a report is written from: the take's table as last
     /// built where only the take's length has moved on since, as the app
-    /// builds it just before off the lock ([`Session::positions_job_for`]),
+    /// builds it just before off the lock ([`Session::report_job`]),
     /// so a report never builds it under the lock (DECISIONS 50).
     fn report_readings(&mut self) -> (Vec<reading::Reading>, Vec<Position>) {
         if self.test.is_none() && self.moves.len() >= 2 {

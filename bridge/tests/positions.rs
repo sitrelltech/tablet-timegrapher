@@ -654,6 +654,33 @@ fn a_report_takes_the_table_built_off_the_lock() {
     assert_eq!(s.positions_report("tsv"), tsv, "the table as built, not one built under the lock");
     // The pane's job holds the table until it is due; a report's is built to now.
     assert!(matches!(s.positions_job(), tgbridge::session::PositionsJob::Ready(_)));
-    assert!(matches!(s.positions_job_for(true), tgbridge::session::PositionsJob::Build(_)));
     assert!(s.report_job().is_some());
+}
+
+/// Two builds of the take's table can run at once, the pane's and a
+/// report's: a table from a job made earlier never replaces one from a job
+/// made later, whichever build ends last (DECISIONS 50).
+#[test]
+fn a_table_read_earlier_never_replaces_one_read_later() {
+    let cfg = Config {
+        sample_rate: RATE,
+        settle_s: SETTLE_S,
+        position: "DU".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    let mut fed = Vec::new();
+    feed(&mut s, &watch(30.0, WATCH[0]), &mut fed);
+    s.set_position("CU");
+    feed(&mut s, &watch(30.0, WATCH[4]), &mut fed);
+    let earlier = s.report_job().expect("a table to build");
+    feed(&mut s, &watch(20.0, WATCH[2]), &mut fed);
+    let later = s.report_job().expect("a table to build, read later");
+    let built = later.run();
+    s.put_take_table(later, built, std::time::Duration::from_millis(1));
+    let tsv = s.positions_report("tsv");
+    // The earlier build ends last.
+    let built = earlier.run();
+    s.put_take_table(earlier, built, std::time::Duration::from_millis(1));
+    assert_eq!(s.positions_report("tsv"), tsv, "the later table stands");
 }
