@@ -658,10 +658,11 @@ pub fn typed(notch_hz: &[f64], rate: u32) -> Vec<Notch> {
     out
 }
 
-/// The notches a take at `rate` is read with: the tones `typed`, then of
-/// those `found` in its first sound and those `known` of its input, the
-/// [`MOST`] that hold the most. A tone both found and known is where it
-/// was found now.
+/// The notches a take at `rate` is read with: the tones `typed`, then
+/// [`MOST`] more at most, first those `found` in its first sound, which
+/// are there, then those `known` of its input, which may not be today
+/// (DECISIONS 58); each lot the ones that hold the most first. A tone both
+/// found and known is where it was found now.
 pub fn choose(typed_hz: &[f64], found: &[Tone], known: &[Kept], rate: u32) -> Vec<Notch> {
     let mut out = typed(typed_hz, rate);
     let highest = highest_hz(rate);
@@ -673,7 +674,7 @@ pub fn choose(typed_hz: &[f64], found: &[Tone], known: &[Kept], rate: u32) -> Ve
             None => {}
         }
     }
-    pool.sort_by(|a, b| b.1.total_cmp(&a.1));
+    pool.sort_by(|a, b| (a.2 == Why::Known).cmp(&(b.2 == Why::Known)).then(b.1.total_cmp(&a.1)));
     let mut taken = 0;
     for (hz, _, why) in pool {
         if taken == MOST {
@@ -944,10 +945,11 @@ mod tests {
         assert!(Memory::open(&path, "usb", "USB Microphone", 120).tones().is_empty());
     }
 
-    /// A take's notches: the typed, then the six that hold the most of
-    /// those found now and those known of its input.
+    /// A take's notches: the typed, then six at most, those found now
+    /// before those known of its input, each lot the ones that hold the
+    /// most first.
     #[test]
-    fn a_takes_notches_are_the_typed_and_the_six_that_hold_the_most() {
+    fn a_takes_notches_are_the_typed_then_the_found_then_the_known() {
         let tone = |hz: f64, share: f64| Tone { hz, share };
         let kept = |hz: f64, share: f64| Kept { hz, share, seen_day: 0 };
         let found = [tone(9000.0, 0.5), tone(8000.0, 0.05), tone(10_000.0, 0.06)];
@@ -963,11 +965,17 @@ mod tests {
         let hz: Vec<f64> = chosen.iter().map(|n| n.hz).collect();
         // 9610 is the typed 9605; 23.9 kHz is over what this rate holds;
         // 9 kHz is where it was found now, with what it is known to hold.
-        assert_eq!(hz, vec![50.0, 9605.0, 9000.0, 2270.0, 13_510.0, 10_000.0, 8000.0, 18_200.0]);
+        assert_eq!(hz, vec![50.0, 9605.0, 9000.0, 10_000.0, 8000.0, 2270.0, 13_510.0, 18_200.0]);
         assert_eq!(chosen[2].why, Why::Found);
-        assert_eq!(chosen[3].why, Why::Known);
+        assert_eq!(chosen[5].why, Why::Known);
         let many: Vec<Tone> = (0..10).map(|i| tone(3000.0 + 1000.0 * f64::from(i), 0.1 - 0.001 * f64::from(i))).collect();
         assert_eq!(choose(&[], &many, &[], RATE).len(), MOST);
+        // A tone there now is not pushed out by six remembered that held
+        // more once, and may not be there today.
+        let six: Vec<Kept> = (1..=6).map(|i| kept(2000.0 * f64::from(i), 0.1 * f64::from(i))).collect();
+        let chosen = choose(&[], &[tone(15_000.0, 0.05)], &six, RATE);
+        let hz: Vec<f64> = chosen.iter().map(|n| n.hz).collect();
+        assert_eq!(hz, vec![15_000.0, 12_000.0, 10_000.0, 8000.0, 6000.0, 4000.0]);
     }
 
     /// A take's note of its notches reads back as it was written, and no

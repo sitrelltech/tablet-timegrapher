@@ -1584,3 +1584,23 @@ is the same (CL from 1.0 s opened, a replay's block later at most). Before
 the change core was given CL from 0 s, and the take recorded DU, its start,
 with no move. With the session's change and not the reader's, the take
 started in DU when opened.
+
+### 58. A tone there now is notched before one remembered
+
+A take is read without six steady tones at most, besides those typed: the
+ones its first look finds (37) and the ones remembered of its input from
+earlier takes. They were ranked together, by the largest share of the
+quiet each had held, so the review of 2026-12-05 (B13) found that six
+remembered tones that once held more could push out a tone found in the
+take's own sound, which is certainly there. The take was then read with
+that tone left in, and with notches for six that may not have been there
+that day. The tablet's microphone has six remembered tones from one
+afternoon (37), so it was not far off.
+
+Now the tones found are taken first, then the remembered ones fill the
+places left, each lot the ones that held the most first. Test:
+`tones::tests::a_takes_notches_are_the_typed_then_the_found_then_the_known`.
+Given six remembered tones at 2 to 12 kHz holding 0.1 to 0.6 of the quiet,
+and one found at 15 kHz holding 0.05, the take is read without 15 kHz and
+the five remembered that hold the most. Before the change it was read
+without the six remembered, and 15 kHz was left in.
