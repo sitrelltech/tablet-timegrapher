@@ -1546,3 +1546,41 @@ build the library as declared. Its verbose build now passes `-C lto=thin`,
 where it passed nothing, and the arm64 library is 10.6 MB where it was
 11.2 MB. The review measured full LTO at 1 to 2% of the analysis, so this is
 a small gain, unmeasured on the tablet.
+
+### 57. A move in a take's first seconds is kept as it was made
+
+The review of 2026-12-05 (B13) found that a position picked in a take's
+first 2.4 to 4.8 s, while its sound is held from core for its tones to be
+found (37), was taken as the position the take starts in. Core had no
+sound yet, so the bridge rewrote the take's opening position, and all of
+the held sound was read in the new one. The take recorded nothing of it:
+core's recorder keeps the position a take was started in
+(`first_position`), which `set_info` never changes, and no move was noted.
+Opened again, the take was read in the position it was started in. A
+position picked after Listen but before any sound came was lost the same
+way.
+
+Now:
+- Every position picked while a take records is noted in it at its second
+  of sound, as the desktop app notes them. One picked before any sound is
+  noted at 0 s, and by core's rule for a take's notes
+  (`recorder::saved_ranges`: a move at or before the second of the one
+  before replaces it) that is the position the take starts in.
+- One picked while the take's sound is held is made in core's reading at
+  its second, where the take notes it, once core has that sound: a new
+  stretch that settles as any move does, as it was before sound was held.
+  Core's rule for a take's opening stretch (`take::handled`) then makes the
+  second or so before it read nothing, where it is no longer than the
+  settling.
+- The Takes pane's list of a take, and opening it again, read its notes by
+  core's rule: the position it starts in, then its moves.
+
+A watch turned in a take's first seconds now settles, which it did not
+while its sound was held; picking the position before Listen avoids that.
+Test: `tones::moves_while_the_first_sound_is_held_are_kept_as_made` picks
+CU before any sound and CL 1 s in, while that second is held. Heard, the
+take is in CU from 0 s and CL from 1.0 s, and recorded and opened again it
+is the same (CL from 1.0 s opened, a replay's block later at most). Before
+the change core was given CL from 0 s, and the take recorded DU, its start,
+with no move. With the session's change and not the reader's, the take
+started in DU when opened.

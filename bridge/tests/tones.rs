@@ -200,6 +200,71 @@ fn a_file_shorter_than_a_look_is_read() {
     assert_eq!(s.duration_s(), 2.0);
 }
 
+/// The moves of the watch in a take's first seconds, held from core while
+/// its tones are found, are kept as they were made: one before any sound
+/// is the position the take starts in, and one while its sound is held is
+/// a move at its second. Core reads the take so, the take records it so,
+/// and opened again it reads the same (DECISIONS 57). Core was given the
+/// second move as one before any sound, and the take recorded neither.
+#[test]
+fn moves_while_the_first_sound_is_held_are_kept_as_made() {
+    let dir = scratch("held-moves");
+    let sound = watch_with(12.0, &[]);
+    let cfg = Config {
+        find_tones: true,
+        save_dir: Some(dir.to_string_lossy().into_owned()),
+        position: "DU".into(),
+        settle_s: 5.0,
+        software: "tgbridge test".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&config(cfg), true).expect("a session starts");
+    s.set_position("CU");
+    let start = SystemTime::now();
+    feed(&mut s, &sound[..RATE as usize], start);
+    assert_eq!(s.snapshot(30.0)["status"]["tones"]["finding"], true, "its first second held");
+    s.set_position("CL");
+    feed(&mut s, &sound[RATE as usize..], start + Duration::from_secs(1));
+    let rec = s.stop().expect("the take's recorder");
+    let heard = s.snapshot(30.0);
+    let take = rec.finish_as_flac(s.result_doc()).expect("the take is finished");
+    let moves = |v: &Value| -> Vec<(String, f64)> {
+        v["strip"]["moves"]
+            .as_array()
+            .expect("moves")
+            .iter()
+            .map(|m| (m["code"].as_str().unwrap_or_default().to_string(), num(&m["at_s"])))
+            .collect()
+    };
+    let as_heard = moves(&heard);
+    assert_eq!(as_heard, [("CU".to_string(), 0.0), ("CL".to_string(), 1.0)], "as heard");
+
+    let kept = catalog::read_take(&take).expect("the take reads");
+    assert_eq!(kept.first_position, "CU");
+    assert_eq!(kept.moves, [(1.0, "CL".to_string())]);
+    assert_eq!(kept.doc["positions"], json!(["CU", "CL"]));
+
+    let bench = Config {
+        position: "CR".into(),
+        settle_s: 5.0,
+        average_s: 20.0,
+        ..Default::default()
+    };
+    let again = Shared::take(&bench, &take, 50.0).expect("the take opens");
+    let started = std::time::Instant::now();
+    while !lock(&again.session).ended() {
+        assert!(started.elapsed().as_secs() < 120, "the take never ended");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    again.stop();
+    let opened = moves(&lock(&again.session).snapshot(30.0));
+    assert_eq!(opened.len(), 2, "{opened:?}");
+    assert_eq!((opened[0].0.as_str(), opened[0].1), ("CU", 0.0), "{opened:?}");
+    assert_eq!(opened[1].0, "CL");
+    // A replay's blocks are a fiftieth of a second.
+    assert!((opened[1].1 - 1.0).abs() < 0.03, "{opened:?}");
+}
+
 /// A take notes the tones it was read without, and opens again read
 /// without those: not without whatever is typed by then, and with no
 /// looking again.

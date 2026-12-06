@@ -565,7 +565,7 @@ pub struct Session {
     /// The take's first sound, kept from core until the steady tones in
     /// it are found ([`Self::release`]): core takes its notches when it
     /// starts. None once core has the sound.
-    hold: Option<Vec<Live>>,
+    hold: Option<Vec<Held>>,
     /// The samples held.
     held: u64,
     /// The look-out for steady tones; None where none is kept.
@@ -616,6 +616,13 @@ impl TakeTableJob {
     pub fn run(&self) -> (Value, Vec<reading::Reading>) {
         positions::take_doc(&self.log, self.clock.as_ref(), self.bph, &self.stretches, self.settle_s)
     }
+}
+
+/// What is held from core while the take's tones are found: its sound,
+/// and the moves of the watch made during it, each where it was made.
+enum Held {
+    Sound(Live),
+    Move(Position),
 }
 
 /// The Positions Test pane's document, or the take's table to build first.
@@ -906,8 +913,11 @@ impl Session {
         self.notches = notches;
         self.note_notches();
         self.held = 0;
-        for l in held {
-            self.give(l);
+        for h in held {
+            match h {
+                Held::Sound(l) => self.give(l),
+                Held::Move(pos) => self.stretch_to(pos),
+            }
         }
         self.passes += 1;
     }
@@ -1054,7 +1064,7 @@ impl Session {
         if let Live::Block(b) = &l {
             self.held += b.samples.len() as u64;
         }
-        hold.push(l);
+        hold.push(Held::Sound(l));
         // The take's length on the screen runs on while its sound is held.
         let rate = u64::from(self.live.sample_rate().max(1));
         if 2 * before / rate != 2 * self.held / rate {
@@ -1533,12 +1543,34 @@ impl Session {
         }
         self.position = pos;
         self.info.position = pos.common().to_string();
+        // Noted in the take at its second of sound, as the desktop app
+        // notes every position picked while it records. One picked before
+        // any sound is, by core's rule for reading a take's notes, the
+        // position it starts in (`recorder::saved_ranges`).
+        if let Some(rec) = self.rec.as_mut() {
+            if let Err(e) = rec.note(&format!("{MOVED_TO}{}", pos.code())) {
+                self.rec_error = Some(format!("The move could not be noted in the take: {e}"));
+            }
+        }
+        self.note_info();
+        match self.hold.as_mut() {
+            // Sound held from core while the take's tones are found was
+            // heard in the position it was heard in: the move is made at
+            // its second, once core has that sound, where the take notes it
+            // (DECISIONS 57).
+            Some(hold) if self.held > 0 => hold.push(Held::Move(pos)),
+            _ => self.stretch_to(pos),
+        }
+    }
+
+    /// The watch moved to `pos` at the second of sound core has: a new
+    /// stretch, settling first, or before any sound the position the take
+    /// starts in.
+    fn stretch_to(&mut self, pos: Position) {
         if self.live.duration_s() <= 0.0 {
-            // Before any sound: the position the take starts in.
             if let Some(first) = self.moves.first_mut() {
                 first.1 = pos;
             }
-            self.note_info();
             return;
         }
         self.live.new_stretch();
@@ -1549,12 +1581,6 @@ impl Session {
             self.settle_to = Some(at + self.settle_s);
         }
         self.last = None;
-        if let Some(rec) = self.rec.as_mut() {
-            if let Err(e) = rec.note(&format!("{MOVED_TO}{}", pos.code())) {
-                self.rec_error = Some(format!("The move could not be noted in the take: {e}"));
-            }
-        }
-        self.note_info();
     }
 
     /// Stop listening: everything heard is read as a file once more, as

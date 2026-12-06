@@ -227,15 +227,32 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
     let first = Some(word("first_position"))
         .filter(|p| !p.is_empty())
         .unwrap_or_else(|| word("position"));
-    let moves: Vec<(f64, String)> = s["notes"]
+    let noted: Vec<(f64, Position)> = s["notes"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|n| {
             let code = n["text"].as_str()?.strip_prefix(tg::recorder::MOVED_TO)?;
-            Some((n["audio_s"].as_f64()?, Position::parse(code)?.common().to_string()))
+            Some((n["audio_s"].as_f64()?, Position::parse(code)?))
         })
         .collect();
+    // The take's stretches as core reads a take's notes, the desktop app's
+    // reading of one (`recorder::saved_ranges`): a move at or before the
+    // second of the one before replaces it, so one made before any sound
+    // is the position the take starts in, and a move to where the watch
+    // already is, is none (DECISIONS 57). Read with no settling: only where
+    // each stretch starts is wanted here.
+    let (first, moves): (String, Vec<(f64, Position)>) = match Position::parse(&first) {
+        Some(p) => {
+            let moved = noted.iter().map(|&(s, q)| (s, s, q));
+            let mut ranges = tg::recorder::saved_ranges(p, moved, 0.0, f64::INFINITY, |at, _| at)
+                .into_iter()
+                .map(|(start, _, p)| (start.unwrap_or(0.0), p));
+            let (_, starts_in) = ranges.next().expect("a take has a first stretch");
+            (starts_in.common().to_string(), ranges.collect())
+        }
+        None => (first, noted),
+    };
     // The take's own note of its notches: the last, were there two.
     let notch_hz = s["notes"]
         .as_array()
@@ -245,11 +262,9 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
         .last();
     // The positions in the order the watch was in them, each once.
     let mut positions: Vec<Position> = Vec::new();
-    for code in std::iter::once(first.as_str()).chain(moves.iter().map(|m| m.1.as_str())) {
-        if let Some(p) = Position::parse(code) {
-            if !positions.contains(&p) {
-                positions.push(p);
-            }
+    for p in Position::parse(&first).into_iter().chain(moves.iter().map(|m| m.1)) {
+        if !positions.contains(&p) {
+            positions.push(p);
         }
     }
     let mut files: Vec<(String, u64, std::path::PathBuf)> = std::fs::read_dir(dir)
@@ -322,7 +337,7 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
         bph: s["bph"].as_u64().and_then(|b| u32::try_from(b).ok()),
         lift_deg: s["lift_deg"].as_f64(),
         first_position: first,
-        moves,
+        moves: moves.into_iter().map(|(s, p)| (s, p.common().to_string())).collect(),
         notch_hz,
         sound,
         doc,
