@@ -810,6 +810,31 @@ fn a_take_names_the_microphone_android_routed_it_to() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The Rate card says when its figure is corrected for the input's clock,
+/// and for which microphone the correction was typed, so a correction meant
+/// for another can be seen. It said only when the clock was not corrected
+/// (DECISIONS 73).
+#[test]
+fn the_rate_card_says_whose_clock_correction_it_is_read_with() {
+    let audio = watch(30.0, 28_800, 270.0, 5.0, 0.4);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        average_s: 20.0,
+        clock_ppm: Some(12.0),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, true).expect("a session starts");
+    s.routed("11:USB Audio Device", "USB Audio Device (USB)", true);
+    let mut fed = 0;
+    feed_with_stops(&mut s, &audio, &mut fed, 30.0, &[], 0.0);
+    let clock = &s.snapshot(30.0)["cards"]["rate"]["clock"];
+    let long = clock["long"].as_str().unwrap_or_else(|| panic!("the card says it is corrected: {clock}"));
+    assert_eq!(long, "Corrected for the clock of USB Audio Device (USB), 12.0 ppm fast, as typed for it in Settings.");
+    // With none, core's words for a clock not corrected, as before.
+    let (_, plain) = heard(&Config { average_s: 20.0, ..Default::default() }, &audio);
+    assert_eq!(plain["cards"]["rate"]["clock"]["short"], "input clock not corrected");
+}
+
 /// Android moves a take to another microphone as it listens (a USB one
 /// pulled): the take notes the microphone heard after it, core's record of
 /// it lists a break there named for that microphone, and the screen says

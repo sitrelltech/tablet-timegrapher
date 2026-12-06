@@ -569,6 +569,10 @@ pub struct Session {
     /// Whether the input is one that plugs in, as the app says of it
     /// ([`Self::set_input`]): what to do about one that keeps cutting out.
     plugs_in: bool,
+    /// The microphone Android routed the take to, by the name the app
+    /// gives it ([`Self::routed`], [`Self::reroute`]): whose clock
+    /// correction the take is read with, the Rate card says.
+    input_name: Option<String>,
 
     /// The Positions Test on the bench, running or finished.
     test: Option<positions::Test>,
@@ -861,6 +865,7 @@ impl Session {
             notices: VecDeque::new(),
             cuts: VecDeque::new(),
             plugs_in: false,
+            input_name: None,
             test,
             test_live: None,
             test_live_next: 0.0,
@@ -938,6 +943,7 @@ impl Session {
     /// (DECISIONS 68).
     pub fn routed(&mut self, key: &str, name: &str, plugs_in: bool) {
         self.note(&format!("{INPUT_NOTE}{name}"), "input");
+        self.input_name = Some(name.to_string());
         self.set_input(key, name, plugs_in);
     }
 
@@ -961,6 +967,7 @@ impl Session {
             }
         }
         self.note(&format!("{INPUT_NOTE}{name}"), "input");
+        self.input_name = Some(name.to_string());
         self.plugs_in = plugs_in;
         self.memory = None;
         match self.hold.as_mut() {
@@ -1615,6 +1622,17 @@ impl Session {
         self.read_again();
     }
 
+    /// The clock correction the take is read with, in words: core's for the
+    /// error, and the microphone it was typed for where Android named one
+    /// (DECISIONS 73).
+    fn correction_words(&self, ppm: f64) -> String {
+        let error = tg::clock::ppm_words(ppm, None);
+        match &self.input_name {
+            Some(name) => format!("Corrected for the clock of {name}, {error}, as typed for it in Settings."),
+            None => format!("Corrected for the input's clock, {error}, as typed in Settings."),
+        }
+    }
+
     /// The cards' reading read again now, after a setting changed.
     fn read_again(&mut self) {
         let settling = self.settle_left(self.live.duration_s()).is_some();
@@ -1826,10 +1844,16 @@ impl Session {
         let rate_wait = unheard
             .clone()
             .or_else(|| (shown.is_some() && short_span && rate.is_none()).then(more_beats));
+        // On the input's clock, in core's words; or corrected, saying for
+        // which microphone the correction was typed, so a wrong one can be
+        // seen (DECISIONS 73).
         let clock = caveats
             .iter()
             .find(|c| matches!(c, Caveat::ClockUnknown))
-            .and_then(|c| Some(json!({ "short": c.short(lift, beats)?, "long": c.long(Some(lift))? })));
+            .and_then(|c| Some(json!({ "short": c.short(lift, beats)?, "long": c.long(Some(lift))? })))
+            .or_else(|| {
+                self.clock_ppm.map(|ppm| json!({ "short": "input clock corrected", "long": self.correction_words(ppm) }))
+            });
 
         // Amplitude.
         let amp = shown.and_then(|r| r.amplitude_deg);

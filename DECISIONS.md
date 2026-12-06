@@ -1979,3 +1979,27 @@ Checked by hand in a copy of the bridge with its version raised in
 `Cargo.toml` alone: with `--locked` the build stops with "cannot update the
 lock file … because --locked was passed" and leaves the lock as it was;
 without it, cargo rewrote the lock. The app's build goes through as before.
+
+### 73. The Rate card says whose clock correction it is read with
+
+Since 67 two USB microphones of one model share one key, so one clock
+correction. The review of 2026-12-05 pointed out that the owner's bench
+has two identical USB contact pickups. Each has its own crystal, so a
+correction typed for one is off for the other by their difference (20 ppm
+is 1.73 s/d), and Android cannot tell them apart: no serial on what it
+says of an input, a card number that follows the order they are plugged
+in, and one port on the tablet. So the model is the best key there is.
+
+What can be done is to say it. The Rate card said how its figure rests on
+the input's clock only where it was not corrected (core's "input clock not
+corrected"); a corrected figure said nothing. It now says "Corrected for
+the clock of USB Audio Device (USB), 12.0 ppm fast, as typed for it in
+Settings", core's words for the error with the microphone Android routed
+the take to, so a correction meant for another microphone can be seen.
+Settings' Clock Error now says that two USB microphones of one model share
+one correction though each has its own clock, and to type the one in use.
+
+Test: `synthetic::the_rate_card_says_whose_clock_correction_it_is_read_with`.
+A take read at 12 ppm on a USB microphone: the card's clock line says the
+above; before the change it said nothing. With no correction it still
+gives core's words.

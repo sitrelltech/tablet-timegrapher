@@ -460,8 +460,10 @@ private fun ClockGroup(vm: BenchViewModel, settings: AppSettings) {
     SettingsGroup("Input Clock") {
         SettingsRow(
             "Clock Error",
-            "$whose, in parts per million (negative if slow). Empty leaves the rate on the input's clock, and the " +
-                "Rate card says so. A tablet's own clock is not steady enough to measure it.",
+            "$whose, in parts per million (negative if slow). Empty leaves the rate on the input's clock; the Rate " +
+                "card says which, and for which microphone a correction was typed. Two USB microphones of one model " +
+                "share one correction, as the tablet cannot tell them apart, though each has its own clock: type the " +
+                "one in use. A tablet's own clock is not steady enough to measure it.",
             first = true,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
