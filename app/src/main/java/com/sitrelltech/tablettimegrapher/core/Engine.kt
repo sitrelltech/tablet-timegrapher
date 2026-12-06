@@ -239,6 +239,9 @@ class Engine {
         if (_phase.value == Phase.Listening || _phase.value == Phase.Starting) return
         _phase.value = Phase.Starting
         _problem.value = null
+        // The new take's own seconds from the start: the room it needs is reckoned from them, and
+        // the last take's, if it ran 55 minutes or more, stopped it at once (DECISIONS 77).
+        _meter.value = Meter()
         closeSession()
         beforeStart()
         _profiles.value = null

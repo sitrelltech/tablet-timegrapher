@@ -108,6 +108,32 @@ class EngineTest {
         engine.close()
     }
 
+    /**
+     * The room a take needs is reckoned from its own start, not from where the last take's meter
+     * stood: after a take of 55 minutes or more, the next was stopped at once as "nearly full" with
+     * room for half an hour of it (DECISIONS 77).
+     */
+    @Test
+    fun aTakeAfterALongOneIsNotStoppedForRoom() {
+        val engine = Engine()
+        // An hour of the demo watch, played as fast as it can be read.
+        engine.start(Input.Demo(DemoWatch(bph = 28_800, seconds = 3_400.0, speed = 1_000.0)), SessionConfig(averageS = 20.0), 0)
+        await("the long take heard to its end", 240_000) { engine.phase.value == Phase.Stopped }
+        assertTrue("an hour heard: ${engine.meter.value.seconds}", engine.meter.value.seconds >= 3_300.0)
+        // Room for half an hour of sound, not for an hour's FLAC besides.
+        engine.start(
+            Input.Demo(DemoWatch(bph = 21_600, seconds = 60.0, speed = 1.0)),
+            SessionConfig(averageS = 20.0),
+            0,
+            room = { 100_000_000L },
+        )
+        await("listening", 10_000) { engine.phase.value == Phase.Listening }
+        // The poll's first look at the room is made at once.
+        Thread.sleep(1_500)
+        assertEquals("still listening: ${engine.problem.value}", Phase.Listening, engine.phase.value)
+        engine.close()
+    }
+
     /** A take whose storage is nearly full is stopped, and kept as asked, while it can be finished. */
     @Test
     fun aTakeIsStoppedWhenTheTabletIsNearlyFull() {

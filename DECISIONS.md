@@ -2137,3 +2137,17 @@ Test: `synthetic::a_kept_tests_results_stay_beside_its_take` now opens the
 take it keeps: the pane shows This Test with each position's kept rate,
 the footer names the file, and there is nothing to report. Before the
 change it showed This Take.
+
+### 77. A take's room is reckoned from its own start
+
+The outside review of 2026-12-06 (T05-02, confirmed) found that a take's
+start did not reset the level meter, and the engine's first look at the
+room left reads the meter's seconds before the new take has sent any. So
+after a take of 55 minutes or more, when the room needed counts an hour's
+FLAC besides (53), the next microphone take was stopped at once as "The
+tablet is nearly full" with room for half an hour of it. A second Listen
+worked. A take's start now resets the meter.
+
+Test: `EngineTest.aTakeAfterALongOneIsNotStoppedForRoom` (device): 3,400 s
+of the demo watch played at speed, then a take with 100 MB of room. Before
+the change it was stopped at once; it now listens on.
