@@ -381,6 +381,8 @@ impl Shared {
             frames: 0,
         };
         let shared = Shared::with_replay(&cfg, false, "take", Some(replay))?;
+        // A Positions Test kept with it is shown as kept (DECISIONS 76).
+        lock(&shared.session).show_kept_test(crate::positions::Kept::in_take(dir));
         shared.spawn_capture(cap);
         Ok(shared)
     }

@@ -1605,6 +1605,27 @@ fn a_kept_tests_results_stay_beside_its_take() {
     let offered = catalog::full_winds(&dir.to_string_lossy());
     assert_eq!(offered["tests"].as_array().map(Vec::len), Some(0));
     assert_eq!(offered["none"], "No full-wind test kept from 12 to 36 hours ago.");
+
+    // Opened again, the pane shows the test as it was kept: its own figures,
+    // not the take's sound read again by its marked positions, which reads
+    // other stretches (DECISIONS 76).
+    let again = Shared::take(&Config::default(), &take, 50.0).expect("the take opens");
+    let started = std::time::Instant::now();
+    while !lock(&again.session).ended() {
+        assert!(started.elapsed().as_secs() < 120, "the take never ended");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    again.stop();
+    let doc = lock(&again.session).positions_doc();
+    assert_eq!(doc["kind"], "test", "{}", doc["heading"]);
+    assert_eq!(doc["heading"], "This Test");
+    let rows = doc["rows"].as_array().expect("rows");
+    for row in &kept.positions {
+        let shown = rows.iter().find(|r| r["code"] == row.position.as_str()).expect("each position");
+        assert_eq!(shown["values"]["rate"].as_f64(), row.rate_s_per_day, "{}", row.position);
+    }
+    assert!(doc["footer"].as_str().is_some_and(|f| f.contains("positions-test.json")), "{}", doc["footer"]);
+    assert_eq!(doc["can_report"], false, "Copy and Share would give other figures than shown");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -581,6 +581,9 @@ pub struct Session {
 
     /// The Positions Test on the bench, running or finished.
     test: Option<positions::Test>,
+    /// A take opened again that a Positions Test was kept with: its
+    /// results as kept, which the pane shows (DECISIONS 76).
+    kept_test: Option<positions::Kept>,
     /// The figures so far of the position the test is measuring, read
     /// again each second once it has 10 s.
     test_live: Option<[Option<f64>; 3]>,
@@ -872,6 +875,7 @@ impl Session {
             plugs_in: false,
             input_name: None,
             test,
+            kept_test: None,
             test_live: None,
             test_live_next: 0.0,
             take_table: None,
@@ -2554,6 +2558,11 @@ impl Session {
                 test.order().to_vec(),
             );
         }
+        // A take opened again that a test was kept with: the test's own
+        // results, as kept; no report is made of them here (DECISIONS 76).
+        if let Some(kept) = &self.kept_test {
+            return (positions::kept_doc(kept), Vec::new(), Vec::new());
+        }
         // A take with one position marked has no table of positions.
         if self.moves.len() < 2 {
             return (positions::empty_doc(), Vec::new(), Vec::new());
@@ -2592,7 +2601,7 @@ impl Session {
     /// [`TAKE_TABLE_EVERY`] times what it took last, and in the meantime the
     /// table last built is given.
     pub fn positions_job(&mut self) -> PositionsJob {
-        if self.test.is_some() || self.moves.len() < 2 {
+        if self.test.is_some() || self.kept_test.is_some() || self.moves.len() < 2 {
             return PositionsJob::Ready(self.positions_doc());
         }
         let now = self.live.duration_s();
@@ -2617,7 +2626,7 @@ impl Session {
     /// read to now, where it is not already; none during a Positions Test,
     /// with fewer than two positions, or with the table as it stands.
     pub fn report_job(&mut self) -> Option<TakeTableJob> {
-        if self.test.is_some() || self.moves.len() < 2 {
+        if self.test.is_some() || self.kept_test.is_some() || self.moves.len() < 2 {
             return None;
         }
         let now = self.live.duration_s();
@@ -2725,6 +2734,12 @@ impl Session {
         }
         let (_, readings, order) = self.position_readings();
         (readings, order)
+    }
+
+    /// A take opened again: the Positions Test kept with it, if one was,
+    /// which its pane shows (DECISIONS 76).
+    pub fn show_kept_test(&mut self, kept: Option<positions::Kept>) {
+        self.kept_test = kept;
     }
 
     /// The watch and how it was read, for a report's head and a test's

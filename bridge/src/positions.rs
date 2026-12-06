@@ -973,13 +973,60 @@ impl Test {
         doc["footer"] = json!(format!(
             "Each position settles {} and is measured for {}. Beat error is a size: \
              which beat is longer depends on the beat the analysis locked on first. \
-             Keep the take to keep the positions with the sound; the command line \
-             reads it the same way.",
+             Keep the take to keep the results with the sound: they are shown as they \
+             were when it is opened again. Read again by the positions it marks, as the \
+             command line reads a take, its sound gives other stretches.",
             figure_text::duration_text(self.settle_s),
             figure_text::duration_text(self.measure_s)
         ));
         doc
     }
+}
+
+/// A Positions Test kept with its take, for the pane when the take is
+/// opened again: its own results as `positions-test.json` keeps them, and
+/// the full-wind test it was set against, where it was the 24 hour half.
+/// The take's sound read again by the positions it marks reads other
+/// stretches: the test's opening settle, its measuring windows and its
+/// pauses and restarts are not in the take (DECISIONS 76).
+pub fn kept_doc(kept: &Kept) -> Value {
+    let figures = kept.figures();
+    let mut doc = kept_table_doc(&figures, &ORDER);
+    doc["kind"] = json!("test");
+    doc["heading"] = json!(match kept.wind_h {
+        Some(h) => format!("This Test, {} h After Full Wind", figure_text::fixed_text(h, 1)),
+        None => "This Test".to_string(),
+    });
+    doc["heading_hint"] = json!("The test's results as they were kept with its take");
+    doc["line"] = json!(kept.line());
+    doc["lines"] = json!(lines_doc(&figures));
+    if let (Some(full), Some(hours)) = (kept.against.as_deref(), kept.wind_h) {
+        let lifts = [full.lift_angle_deg, kept.lift_angle_deg];
+        let all = position_line::test_lines(Some(hours), &figures, &[], Some(&full.figures()), lifts);
+        doc["lines"] = json!([all.rate, all.amplitude, all.beat_error]
+            .iter()
+            .filter(|l| l.axis.is_some())
+            .map(line_doc)
+            .collect::<Vec<_>>());
+        let mut table = kept_table_doc(&full.figures(), &ORDER);
+        table["heading"] = json!("Full Wind");
+        table["heading_hint"] = json!("The test just after winding that this one was set against");
+        table["line"] = json!(full.line());
+        doc["earlier"] = table;
+        doc["comparison"] = json!(comparison_doc(full, hours, &figures, lifts));
+    }
+    doc["banner"] = Value::Null;
+    doc["running"] = json!(false);
+    doc["note"] = Value::Null;
+    doc["footer"] = json!(format!(
+        "The test's results as they were kept with its take (positions-test.json), read as it \
+         ran: each position settled {} and was measured for {}. The take's sound read again \
+         by the positions it marks reads other stretches, as the test's measuring windows, \
+         pauses and restarts are not in the take.",
+        kept.settle_s.map_or_else(|| "as set".to_string(), figure_text::duration_text),
+        kept.measure_s.map_or_else(|| "as set".to_string(), figure_text::duration_text),
+    ));
+    doc
 }
 
 /// A position's reading as core's reports take one.

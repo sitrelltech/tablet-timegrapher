@@ -2109,3 +2109,31 @@ whole test at 52°, then 48° set: its amplitudes are read again by 48/52
 (284.5° to 262.6° dial up) and the report says 48°. Then 21,600 bph set:
 the readings stay, and the report still says 28,800 bph, the rate they were
 read at. Before the change the amplitudes stayed at 284.5°.
+
+### 76. A take kept with a Positions Test opens with the test as it was read
+
+The outside review of 2026-12-06 (POS-04, high) found that a take kept
+with a Positions Test reopened with other figures. The take notes each
+move and Settle, but not the test's opening settle, its measuring windows,
+or its pauses and restarts. Opened again, the pane read This Take from the
+positions marked: dial up from the start through its opening settle, each
+position on to the next press, and across attempts paused or begun again.
+There was no full-wind table or comparison for a 24 hour half. The test's
+own footer said the command line reads the take the same way, which was
+untrue: core's reading of a take's notes reads the same other stretches.
+
+Now a take whose folder holds the test's results (`positions-test.json`,
+the desktop app's file, written at Stop) opens with them in the pane: This
+Test, as kept, with the full-wind test it was set against and their
+comparison, where it was the 24 hour half. The footer says these are the
+kept results and that the take's sound, read again by its marked positions,
+gives other stretches. Copy and Share are off for it, as they would give
+This Take's figures under the kept ones; the file itself goes with the take
+when it is shared. A running test's footer no longer says the command line
+reads it the same way. Noting each window in the take, so that the sound
+itself reads as the test did, is not done.
+
+Test: `synthetic::a_kept_tests_results_stay_beside_its_take` now opens the
+take it keeps: the pane shows This Test with each position's kept rate,
+the footer names the file, and there is nothing to report. Before the
+change it showed This Take.
