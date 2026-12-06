@@ -48,6 +48,12 @@ import java.util.zip.ZipOutputStream
 /** A take is not begun with room for fewer minutes of sound than this (DECISIONS 53). */
 private const val ROOM_TO_START_MIN = 10L
 
+/** A take begun with room for fewer minutes than this is told when it will stop (DECISIONS 53). */
+private const val ROOM_TO_WARN_MIN = 120L
+
+/** An export older than this is let go when another is packed, ms (DECISIONS 54). */
+private const val EXPORT_KEPT_MS = 60 * 60 * 1000L
+
 /** How many times faster than it was heard a kept take is played when it is opened again. */
 private const val OPEN_SPEED = 16.0
 
@@ -108,6 +114,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         engine.afterStop = { snap ->
             keepIfAsked(snap)
             // A kept take's last hour, and any left from before, become FLAC now the take is over.
+            FlacKeeper.release()
             FlacKeeper.keepPending(takesDir)
         }
         // Whether a take is to be kept is written beside its folder as soon as it is made.
@@ -205,7 +212,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         benchTake = null
         benchTakeDeleted = false
         val config = SessionConfig(averageS = averageS, settleS = settleS, notchHz = s.notchHz, software = software)
-        FlacKeeper.pause()
+        FlacKeeper.hold()
         engine.setStripSeconds(stripSeconds(s))
         _openedTake.value = take
         engine.start(Input.Take(take.dir, OPEN_SPEED), config, 0)
@@ -216,12 +223,22 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     private fun kept(take: TakeDoc): File? =
         File(take.dir).takeIf { it.isDirectory && it.parentFile?.canonicalPath == takesDir.canonicalPath }
 
+    private val _deleting = MutableStateFlow(false)
+
+    /** Whether a take is being deleted: it can wait on an hour being kept as FLAC, minutes on the tablet. */
+    val deleting: StateFlow<Boolean> = _deleting.asStateFlow()
+
     fun deleteTake(take: TakeDoc) {
         viewModelScope.launch(Dispatchers.IO) {
             val dir = kept(take)
             val path = dir?.canonicalPath
             // Not while one of its hours is being kept as FLAC (DECISIONS 49).
-            val deleted = dir != null && FlacKeeper.whileStill(takesDir) { dir.deleteRecursively() }
+            _deleting.value = true
+            val deleted = try {
+                dir != null && FlacKeeper.whileStill(takesDir) { dir.deleteRecursively() }
+            } finally {
+                _deleting.value = false
+            }
             if (!deleted) {
                 engine.report("The take could not be deleted.")
             } else if (path == benchTake?.canonicalPath) {
@@ -263,8 +280,12 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun packTake(take: TakeDoc): File? = withContext(Dispatchers.IO) {
         val dir = kept(take) ?: return@withContext null
         // Each export a folder of its own: one shared a moment ago may still be being read by the
-        // app it went to, or waiting on the document picker (DECISIONS 54).
-        val out = File(exportsDir, System.currentTimeMillis().toString()).apply { mkdirs() }
+        // app it went to, or waiting on the document picker. Those over an hour old go (DECISIONS 54).
+        val now = System.currentTimeMillis()
+        exportsDir.listFiles().orEmpty()
+            .filter { (it.name.toLongOrNull() ?: 0L) < now - EXPORT_KEPT_MS }
+            .forEach { it.deleteRecursively() }
+        val out = File(exportsDir, now.toString()).apply { mkdirs() }
         val zip = File(out, "${dir.name}.zip")
         try {
             ZipOutputStream(zip.outputStream().buffered()).use { z ->
@@ -443,7 +464,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         val recording = s.input == InputKind.Microphone
         val keep = recording && s.saveTakes
         _kept.value = keep
-        FlacKeeper.pause()
+        FlacKeeper.hold()
         _openedTake.value = null
         benchTake = null
         benchTakeDeleted = false
@@ -479,20 +500,21 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             InputKind.Demo -> Input.Demo(s.demo)
         }
         engine.setStripSeconds(stripSeconds(s))
-        if (recording) {
-            // Room for the sound: a take that can't be finished is not begun (DECISIONS 53).
-            val minutes = scratchDir.usableSpace / (core.preferredSampleRate.toLong() * 2) / 60
-            if (minutes < ROOM_TO_START_MIN) {
-                engine.report(
-                    "There is room for only $minutes minutes of sound on the tablet. " +
-                        "Delete takes you no longer need, or free some space, then press Listen.",
-                )
-                return
-            }
+        // Room for the sound, by the rule the take is held to while it is heard (DECISIONS 53).
+        val stopsAtMin = if (recording) {
+            (Engine.stopsAt(scratchDir.usableSpace, core.preferredSampleRate.toLong() * 2) / 60).toLong()
+        } else {
+            Long.MAX_VALUE
         }
-        val roomWarning = if (recording) {
-            val minutes = scratchDir.usableSpace / (core.preferredSampleRate.toLong() * 2) / 60
-            if (minutes < 60) "Room for about $minutes minutes of sound on the tablet: the take stops itself before it runs out." else null
+        if (stopsAtMin < ROOM_TO_START_MIN) {
+            engine.report(
+                "There is room for only $stopsAtMin minutes of sound on the tablet. " +
+                    "Delete takes you no longer need, or free some space, then press Listen.",
+            )
+            return
+        }
+        val roomWarning = if (stopsAtMin < ROOM_TO_WARN_MIN) {
+            "The tablet has room for this take to run about $stopsAtMin minutes: it stops itself then, and is kept as asked."
         } else {
             null
         }

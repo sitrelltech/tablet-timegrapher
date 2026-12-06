@@ -98,6 +98,9 @@ class Engine {
 
     /** The positions table being fetched, on its own: a long take's takes seconds on the tablet. */
     @Volatile private var positionsFetch: Job? = null
+
+    /** A fetch was asked for while one ran: that one goes again when it ends, as after Stop. */
+    @Volatile private var positionsAgain = false
     @Volatile private var wants = SnapshotParts.ALL
 
     /**
@@ -302,11 +305,7 @@ class Engine {
                 val room = roomLeft
                 if (room != null && _phase.value == Phase.Listening && System.currentTimeMillis() - roomAsked >= ROOM_EVERY_MS) {
                     roomAsked = System.currentTimeMillis()
-                    // From 55 minutes on an hour's FLAC is written beside its WAV as each hour
-                    // closes, up to three quarters of its size, faster than this looks: room is
-                    // kept for that too (DECISIONS 53).
-                    val hourFlac = if (_meter.value.seconds >= ROOM_HOUR_FROM_S) bytesPerSecond * 3600 * 3 / 4 else 0
-                    if (room() < bytesPerSecond * ROOM_LEAST_S + hourFlac) {
+                    if (room() < roomNeeded(_meter.value.seconds, bytesPerSecond)) {
                         _problem.value = "The tablet is nearly full: the take was stopped, and kept as asked."
                         stop()
                     }
@@ -328,12 +327,21 @@ class Engine {
                             // A take's own table is read only while its pane shows; a test's as it runs.
                             // Fetched on its own, one at a time: built for a take of hours, it took
                             // seconds on the tablet, and the cards and strip waited (DECISIONS 50).
-                            if ((wantPositions || snap.test != null) && positionsFetch?.isActive != true) {
-                                positionsFetch = work.launch(Dispatchers.IO) {
-                                    try {
-                                        s.positions()?.let { _positions.value = it }
-                                    } catch (_: IllegalStateException) {
-                                    } catch (_: IllegalArgumentException) {
+                            if (wantPositions || snap.test != null) {
+                                if (positionsFetch?.isActive == true) {
+                                    positionsAgain = true
+                                } else {
+                                    positionsFetch = work.launch(Dispatchers.IO) {
+                                        do {
+                                            positionsAgain = false
+                                            try {
+                                                val doc = s.positions()
+                                                // Only the take on the bench: one begun since has its own.
+                                                if (doc != null && session === s) _positions.value = doc
+                                            } catch (_: IllegalStateException) {
+                                            } catch (_: IllegalArgumentException) {
+                                            }
+                                        } while (positionsAgain && session === s)
                                     }
                                 }
                             }
@@ -499,6 +507,29 @@ class Engine {
 
         /** From this far into a take, room is kept for an hour's FLAC too, seconds. */
         const val ROOM_HOUR_FROM_S = 55 * 60.0
+
+        /**
+         * The room a take needs left at [heardS] seconds into it, written at [bytesPerSecond]:
+         * enough to finish it ([ROOM_LEAST_S] of its sound), and from [ROOM_HOUR_FROM_S] on an
+         * hour's FLAC too, which core writes beside its WAV as each hour closes, faster than the
+         * room is looked at. A FLAC is most often well under its WAV, but can be as large: room
+         * for the whole WAV is kept (DECISIONS 53).
+         */
+        fun roomNeeded(heardS: Double, bytesPerSecond: Long): Long =
+            bytesPerSecond * ROOM_LEAST_S + if (heardS >= ROOM_HOUR_FROM_S) bytesPerSecond * 3600 else 0
+
+        /**
+         * How far into a take begun with [roomBytes] free, written at [bytesPerSecond], it is
+         * stopped for want of room ([roomNeeded]), seconds: the one rule both Listen's look and the
+         * looks while it is heard keep to.
+         */
+        fun stopsAt(roomBytes: Long, bytesPerSecond: Long): Double {
+            val fits = roomBytes.toDouble() / bytesPerSecond
+            val first = fits - ROOM_LEAST_S
+            if (first < ROOM_HOUR_FROM_S) return first.coerceAtLeast(0.0)
+            val later = fits - ROOM_LEAST_S - 3600
+            return if (later < ROOM_HOUR_FROM_S) ROOM_HOUR_FROM_S else later
+        }
 
         /** How many engines in this process have a microphone's take open, listening or finishing. */
         private val open = AtomicInteger(0)

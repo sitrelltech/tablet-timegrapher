@@ -1318,8 +1318,8 @@ sample for sample before its WAV goes, and named in `session.json`.
   before each hour, so an hour already being converted is finished first:
   a Listen just after stopping a take late in an hour shares the tablet
   with the rest of that hour's encoding, minutes there. Keeping begun
-  before a pause never goes on after it, and none starts while a take is
-  heard or opened.
+  before a pause never goes on after it, and none starts from the moment
+  Listen or Open is pressed until that take's Stop.
 - Share, Save a Copy and Delete wait for an hour being converted to
   finish, and keeping waits for them: none reads or deletes a take while
   one of its hours is being kept (the review's point).
@@ -1366,7 +1366,12 @@ and strip stopped for the build; the table is now fetched on its own, one
 at a time, after the snapshot. And Copy and Share built the table under the
 lock, since a report's table was always a second stale; the table is now
 built to the moment off the lock first, and the report takes it as built
-(`positions::a_report_takes_the_table_built_off_the_lock`).
+(`positions::a_report_takes_the_table_built_off_the_lock`, which fails on
+a report built under the lock, and on a report's table held as the pane's
+is). A fetch asked for while one runs goes once more when that one ends, so
+the table read after Stop is the stopped take's. Of two builds at once, the
+table read to the later second is kept. And a fetch begun for one take
+never shows in the pane of the next.
 
 Left: each build still reads the whole take, the positions finished
 included, and the copy made under the lock grows with the take (a
@@ -1427,11 +1432,19 @@ before it is kept as FLAC.
   is still room to finish it, and says why.
 
 From 55 minutes into a take (`ROOM_HOUR_FROM_S`) room is kept for an
-hour's FLAC too, three quarters of an hour's WAV: as each hour closes core
-writes its FLAC beside the WAV, faster than a look every 30 s can follow,
-and a tablet with less room than that at the turn of an hour would still
-fill part way through a write (the review's point). The room is counted at
-2 bytes a sample, as core's recorder writes, whatever the microphone gives.
+hour's FLAC too: as each hour closes core writes its FLAC beside the WAV,
+faster than a look every 30 s can follow, and a tablet with less room than
+that at the turn of an hour would still fill part way through a write (the
+review's point). A FLAC is most often well under its WAV but can be as
+large, so room for a whole hour's WAV is kept. The room is counted at 2
+bytes a sample, as core's recorder writes, whatever the microphone gives.
+
+Listen's look and the looks while a take is heard keep to one rule
+(`Engine.roomNeeded`, and `Engine.stopsAt` for where a take begun with so
+much room stops); they were two, and disagreed. A take that would stop
+within two hours (`ROOM_TO_WARN_MIN`) is told so as it begins: "The tablet
+has room for this take to run about 55 minutes: it stops itself then". Test:
+`RoomTest`, which also holds the looks every 30 s to where Listen said.
 
 These figures are the app's own: room enough to finish a take cleanly,
 with time to spare. Test: `EngineTest.aTakeIsStoppedWhenTheTabletIsNearlyFull`.
@@ -1448,7 +1461,11 @@ Now one take is packed at a time: a press while one is packed packs
 nothing, Share and Save a Copy are dimmed meanwhile, and the Takes pane
 says "Packing a take…". Each packing has a folder of its own, since one
 shared a moment ago may still be read by the app it went to or wait on
-the document picker; old ones go as the app starts. Test: `PackingTest`.
+the document picker. Those over an hour old go as another is packed, and
+all of them as the app starts: three of a four-hour take were gigabytes on
+the storage a take needs. Deleting a take can wait on an hour being kept
+as FLAC (49), so the pane says "Deleting a take…" meanwhile. Test:
+`PackingTest`.
 
 ### 55. No tone is taken where nothing ticks
 

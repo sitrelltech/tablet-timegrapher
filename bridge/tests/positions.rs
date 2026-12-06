@@ -625,8 +625,8 @@ fn a_position_picked_after_stop_leaves_the_take_as_it_was_heard() {
 
 /// A report (Copy, Share) takes the take's table as last built, where only
 /// the take's length has moved on since: the app builds it off the lock just
-/// before (`positions_job_for(true)`), so a report never builds it under the
-/// lock, which took seconds on the tablet for a take of hours (DECISIONS 50).
+/// before (`report_job`), so a report never builds it under the lock, which
+/// took seconds on the tablet for a take of hours (DECISIONS 50).
 #[test]
 fn a_report_takes_the_table_built_off_the_lock() {
     let cfg = Config {
@@ -640,17 +640,20 @@ fn a_report_takes_the_table_built_off_the_lock() {
     feed(&mut s, &watch(30.0, WATCH[0]), &mut fed);
     s.set_position("CU");
     feed(&mut s, &watch(30.0, WATCH[4]), &mut fed);
-    // Built to now for the report, off the lock.
-    let tgbridge::session::PositionsJob::Build(job) = s.positions_job_for(true) else {
-        panic!("a report's table is built to now");
-    };
+    // Built to now for the report, off the lock, as if it took ten seconds.
+    let job = s.report_job().expect("a report's table is built to now");
     let built = job.run();
     s.put_take_table(job, built, std::time::Duration::from_secs(10));
-    // Asked again with nothing moved on, it is the table as built.
-    assert!(matches!(s.positions_job_for(true), tgbridge::session::PositionsJob::Ready(_)));
+    assert!(s.report_job().is_none(), "nothing moved on: the table as built");
     let tsv = s.positions_report("tsv");
-    assert!(tsv.contains("Position\t"), "{tsv}");
-    // Two seconds on, the same report, from the table as built.
-    feed(&mut s, &watch(2.0, WATCH[4]), &mut fed);
-    assert_eq!(s.positions_report("tsv"), tsv);
+    assert!(tsv.contains("Position	"), "{tsv}");
+    // Twenty seconds more of another watch in the same position: a table
+    // built again would read it differently, and the report keeps to the
+    // one built.
+    feed(&mut s, &watch(20.0, WATCH[2]), &mut fed);
+    assert_eq!(s.positions_report("tsv"), tsv, "the table as built, not one built under the lock");
+    // The pane's job holds the table until it is due; a report's is built to now.
+    assert!(matches!(s.positions_job(), tgbridge::session::PositionsJob::Ready(_)));
+    assert!(matches!(s.positions_job_for(true), tgbridge::session::PositionsJob::Build(_)));
+    assert!(s.report_job().is_some());
 }

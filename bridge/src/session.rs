@@ -2371,11 +2371,32 @@ impl Session {
                 return PositionsJob::Ready(self.take_table_doc());
             }
         }
-        let Some(log) = self.test_log() else {
-            return PositionsJob::Ready(self.positions_doc());
-        };
+        match self.take_table_job(of, now) {
+            Some(job) => PositionsJob::Build(job),
+            None => PositionsJob::Ready(self.positions_doc()),
+        }
+    }
+
+    /// For a report (Copy, Share): the take's table to build off the lock,
+    /// read to now, where it is not already; none during a Positions Test,
+    /// with fewer than two positions, or with the table as it stands.
+    pub fn report_job(&mut self) -> Option<TakeTableJob> {
+        if self.test.is_some() || self.moves.len() < 2 {
+            return None;
+        }
+        let now = self.live.duration_s();
+        let of = self.take_table_of(now);
+        if self.take_table.as_ref().is_some_and(|(was, _, _)| *was == of) {
+            return None;
+        }
+        self.take_table_job(of, now)
+    }
+
+    /// What the take's table read as `of` is read of, copied.
+    fn take_table_job(&self, of: TakeTableOf, now: f64) -> Option<TakeTableJob> {
+        let log = self.test_log()?;
         let clock = self.reading_clock(log.duration_s);
-        PositionsJob::Build(TakeTableJob {
+        Some(TakeTableJob {
             of,
             clock,
             bph: self.live.config().analysis.bph,
@@ -2393,8 +2414,15 @@ impl Session {
         built: (Value, Vec<reading::Reading>),
         took: std::time::Duration,
     ) -> Value {
-        self.take_table = Some((job.of, built.0, built.1));
-        self.take_table_built = Some((std::time::Instant::now(), took));
+        // Two builds can run at once (the pane's and a report's): a table read
+        // to an earlier second does not replace one read later.
+        let older = self.take_table.as_ref().is_some_and(|(was, _, _)| {
+            TakeTableOf { second: job.of.second, ..was.clone() } == job.of && was.second > job.of.second
+        });
+        if !older {
+            self.take_table = Some((job.of, built.0, built.1));
+            self.take_table_built = Some((std::time::Instant::now(), took));
+        }
         self.take_table_doc()
     }
 

@@ -38,6 +38,20 @@ object FlacKeeper {
     /** Whether a take is being heard or opened on the bench: no keeping then. */
     @Volatile var busy: () -> Boolean = { false }
 
+    /** Held from Listen or Open being pressed until the take's Stop: no keeping meanwhile. */
+    @Volatile private var holding = false
+
+    /** Hold keeping from now until [release]: a take is about to be heard or opened. */
+    fun hold() {
+        holding = true
+        pause()
+    }
+
+    /** The take is over: keeping may go on. */
+    fun release() {
+        holding = false
+    }
+
     /**
      * Stop before the next hour: a take is about to be heard. Core asks before each hour, so an
      * hour already being converted is finished first (DECISIONS 49).
@@ -59,7 +73,7 @@ object FlacKeeper {
                 emptyList()
             }
             for (take in held) {
-                if (pauses.get() != mine || Engine.recordingNow() || busy()) return@launch
+                if (pauses.get() != mine || holding || Engine.recordingNow() || busy()) return@launch
                 converting.withLock {
                     Native.stopKeepingAsFlac(false)
                     // A pause between the look above and now stands.

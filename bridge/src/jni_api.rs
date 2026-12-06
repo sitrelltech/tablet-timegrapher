@@ -661,8 +661,8 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_positi
         let format = text(env, &format);
         // The table read to now, built off the session's lock first: the
         // report then takes it as built (DECISIONS 50).
-        let job = lock(&s.session).positions_job_for(true);
-        if let crate::session::PositionsJob::Build(job) = job {
+        let job = lock(&s.session).report_job();
+        if let Some(job) = job {
             let started = std::time::Instant::now();
             let built = job.run();
             lock(&s.session).put_take_table(job, built, started.elapsed());
