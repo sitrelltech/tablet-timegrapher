@@ -1194,10 +1194,23 @@ impl Session {
     /// A break an opened take lists, where its replay reaches it: given as
     /// the sound's stopping was given when the take was heard, so the time
     /// lost is in its clock again and nothing is read across it. A break
-    /// of no time lost is a glitch (DECISIONS 64).
-    pub fn replay_break(&mut self, gap_s: f64) {
-        let l = if gap_s > 0.0 { Live::Break(gap_s) } else { Live::Glitch };
+    /// of no time lost is a glitch (DECISIONS 64), but where the take moved
+    /// to another microphone there, `now_from`, which is said as it was
+    /// (DECISIONS 69).
+    pub fn replay_break(&mut self, gap_s: f64, now_from: Option<&str>) {
+        let l = match (gap_s > 0.0, now_from) {
+            (true, _) => Live::Break(gap_s),
+            (false, Some(_)) => Live::Cut,
+            (false, None) => Live::Glitch,
+        };
         self.take(l);
+        if let Some(name) = now_from {
+            self.input_name = Some(name.to_string());
+            self.notices.push_back((self.live.duration_s(), format!("The sound now comes from {name}.")));
+            while self.notices.len() > MAX_NOTICES {
+                self.notices.pop_front();
+            }
+        }
     }
 
     /// Write `l` into the take, as `record`'s loop writes it.

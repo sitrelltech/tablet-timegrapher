@@ -220,6 +220,10 @@ pub struct Kept {
     /// Its Settle as it noted it ([`crate::session::SETTLE_NOTE`]): the
     /// second of sound each was noted at, and the seconds, oldest first.
     pub settles: Vec<(f64, f64)>,
+    /// Each microphone it noted it was heard from
+    /// ([`crate::session::INPUT_NOTE`]), at its second of sound, oldest
+    /// first: the first as it began, then any it was moved to.
+    pub inputs: Vec<(f64, String)>,
     /// The take's sound, every hour of it, in the order it was recorded.
     pub sound: Vec<std::path::PathBuf>,
     pub doc: Value,
@@ -287,10 +291,14 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
         .collect();
     // The input it was heard from first, as it noted it; core's record
     // names the one asked for (DECISIONS 68).
-    let heard_from = notes()
-        .find_map(|n| n["text"].as_str()?.strip_prefix(crate::session::INPUT_NOTE).map(str::to_string))
-        .filter(|name| !name.trim().is_empty())
-        .unwrap_or_else(|| word("device"));
+    let inputs: Vec<(f64, String)> = notes()
+        .filter_map(|n| {
+            let name = n["text"].as_str()?.strip_prefix(crate::session::INPUT_NOTE)?;
+            Some((n["audio_s"].as_f64()?, name.to_string()))
+        })
+        .filter(|(_, name)| !name.trim().is_empty())
+        .collect();
+    let heard_from = inputs.first().map_or_else(|| word("device"), |i| i.1.clone());
     // The positions in the order the watch was in them, each once.
     let mut positions: Vec<Position> = Vec::new();
     for p in Position::parse(&first).into_iter().chain(moves.iter().map(|m| m.1)) {
@@ -373,6 +381,7 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
         notch_hz,
         clock_ppm,
         settles,
+        inputs,
         sound,
         doc,
     })

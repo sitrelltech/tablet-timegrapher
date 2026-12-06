@@ -881,6 +881,22 @@ fn a_take_moved_to_another_microphone_breaks_there() {
     assert_eq!(breaks[0]["device"], "Built-In Microphone (bottom)", "named for the microphone after it");
     // The take is listed by the microphone it began on.
     assert_eq!(catalog::read_take(&take).expect("the take reads").doc["device"], "USB Audio Device (USB)");
+    // Opened again, the move is said as it was, not as a glitch.
+    let bench = Config {
+        average_s: 20.0,
+        ..Default::default()
+    };
+    let again = Shared::take(&bench, &take, 20.0).expect("the take opens");
+    let started = std::time::Instant::now();
+    while !lock(&again.session).ended() {
+        assert!(started.elapsed().as_secs() < 120, "the take never ended");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    again.stop();
+    let opened = lock(&again.session).snapshot(30.0);
+    let said_again: Vec<&str> = opened["status"]["notices"].as_array().unwrap().iter().filter_map(|n| n["text"].as_str()).collect();
+    assert!(said_again.contains(&"The sound now comes from Built-In Microphone (bottom)."), "{said_again:?}");
+    assert!(!said_again.contains(&tg::breaks::GLITCH_TEXT), "{said_again:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

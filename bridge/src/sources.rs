@@ -183,6 +183,9 @@ struct Replay {
     settles: VecDeque<(f64, f64)>,
     /// Each break's frame, and the seconds lost there.
     breaks: VecDeque<(u64, f64)>,
+    /// The microphones it noted it was moved to, each at its second of
+    /// sound: the break there is that move (DECISIONS 69).
+    inputs: VecDeque<(f64, String)>,
     rate: u32,
     /// The frames of the take's sound given so far.
     frames: u64,
@@ -200,7 +203,16 @@ impl Replay {
             match self.breaks.front().copied() {
                 Some((frame, gap_s)) if frame <= self.frames => {
                     self.breaks.pop_front();
-                    s.replay_break(gap_s);
+                    // A move to another microphone noted at this second.
+                    let at = tg::take_length::length_s(frame, self.rate);
+                    while self.inputs.front().is_some_and(|m| m.0 < at - 1e-9) {
+                        self.inputs.pop_front();
+                    }
+                    let moved = self.inputs.front().filter(|m| (m.0 - at).abs() <= 1e-9).map(|m| m.1.clone());
+                    if moved.is_some() {
+                        self.inputs.pop_front();
+                    }
+                    s.replay_break(gap_s, moved.as_deref());
                 }
                 Some((frame, _)) if frame < self.frames + samples.len() as u64 => {
                     let rest = samples.split_off((frame - self.frames) as usize);
@@ -364,6 +376,7 @@ impl Shared {
             moves: kept.moves.into(),
             settles,
             breaks: kept.breaks.into(),
+            inputs: kept.inputs.into(),
             rate: cap.sample_rate,
             frames: 0,
         };

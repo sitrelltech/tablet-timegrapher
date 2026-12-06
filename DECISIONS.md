@@ -1939,6 +1939,13 @@ not hold it. The strip's breaks, which the review proposed, are core's
 jumps and the starts of new positions, and a break in the sound is
 neither.
 
+Opened again, the move's break, with no time lost, was replayed as a
+glitch (64): nothing read across it, as live, but said in the glitch's
+words. The take notes each microphone it is moved to at the second of the
+break, so the replay now gives that break as the move it was, and says
+"The sound now comes from …" as the take did when heard. The re-route's
+test now opens its take and finds that, where it found the glitch's words.
+
 ### 70. A microphone that stops sending sound is said to
 
 A microphone can stop sending sound with no error from Android: the
