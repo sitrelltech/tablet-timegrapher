@@ -810,6 +810,55 @@ fn a_take_names_the_microphone_android_routed_it_to() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Android moves a take to another microphone as it listens (a USB one
+/// pulled): the take notes the microphone heard after it, core's record of
+/// it lists a break there named for that microphone, and the screen says
+/// it (DECISIONS 69). Nothing followed such a move: the take ran on under
+/// the first microphone's name.
+#[test]
+fn a_take_moved_to_another_microphone_breaks_there() {
+    let dir = std::env::temp_dir().join(format!("tgbridge-moved-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let audio = watch(20.0, 28_800, 270.0, 5.0, 0.4);
+    let rate = audio.sample_rate;
+    let cfg = Config {
+        sample_rate: rate,
+        average_s: 20.0,
+        device: "Microphone".into(),
+        save_dir: Some(dir.to_string_lossy().into_owned()),
+        software: "tgbridge test".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, true).expect("a session starts");
+    s.routed("11:USB Audio Device", "USB Audio Device (USB)", true);
+    let mut fed = 0;
+    feed_with_stops(&mut s, &audio, &mut fed, 10.0, &[], 0.0);
+    s.reroute("Built-In Microphone (bottom)", false);
+    feed_with_stops(&mut s, &audio, &mut fed, 20.0, &[], 0.0);
+    let rec = s.stop().expect("the take's recorder");
+    let snap = s.snapshot(30.0);
+    let take = rec.finish_as_flac(s.result_doc()).expect("the take is finished");
+
+    let said: Vec<&str> = snap["status"]["notices"].as_array().unwrap().iter().filter_map(|n| n["text"].as_str()).collect();
+    assert!(said.contains(&"The sound now comes from Built-In Microphone (bottom)."), "{said:?}");
+    let record: Value = serde_json::from_str(&std::fs::read_to_string(take.join(tg::take::RECORD)).unwrap()).unwrap();
+    let inputs: Vec<(f64, &str)> = record["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|n| Some((n["audio_s"].as_f64()?, n["text"].as_str()?.strip_prefix("input ")?)))
+        .collect();
+    assert_eq!(inputs, [(0.0, "USB Audio Device (USB)"), (10.0, "Built-In Microphone (bottom)")]);
+    let breaks = record["breaks"].as_array().expect("a break listed");
+    assert_eq!(breaks.len(), 1, "{breaks:?}");
+    assert_eq!(breaks[0]["frame"], 10 * u64::from(rate), "{}", breaks[0]);
+    assert_eq!(breaks[0]["device"], "Built-In Microphone (bottom)", "named for the microphone after it");
+    // The take is listed by the microphone it began on.
+    assert_eq!(catalog::read_take(&take).expect("the take reads").doc["device"], "USB Audio Device (USB)");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A microphone whose plug does not hold: its sound stops for 1.2 s after
 /// every 1.4 s, as a USB microphone's did on a tablet for an hour and a
 /// quarter (DECISIONS.md, 38). One stop is a break and no more. With the

@@ -495,6 +495,24 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setInp
     })
 }
 
+/// Android moved the take to another microphone, `name`, as it listened:
+/// a break, named for it (DECISIONS 69).
+#[no_mangle]
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_reroute<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    name: JString<'l>,
+    plugs_in: jni::sys::jboolean,
+) {
+    guard(&mut env, (), |env| {
+        let s = unsafe { session(handle) }?;
+        let name = text(env, &name);
+        s.reroute(&name, plugs_in != 0);
+        Ok(())
+    })
+}
+
 /// The tones remembered in the file at `path`, input by input, for the
 /// settings to show.
 #[no_mangle]

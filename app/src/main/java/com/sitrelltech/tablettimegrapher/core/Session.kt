@@ -90,6 +90,11 @@ class Session private constructor(handle: Long) : AutoCloseable {
         use { Native.setInput(it, key, name, plugsIn) }
     }
 
+    /** Android moved the take to another microphone, [name], as it listened (DECISIONS 69). */
+    fun reroute(name: String, plugsIn: Boolean) {
+        use { Native.reroute(it, name, plugsIn) }
+    }
+
     fun recentre() {
         use { Native.recentre(it) }
     }

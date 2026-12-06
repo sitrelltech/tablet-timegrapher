@@ -1868,3 +1868,36 @@ Before the change no microphone was ever told apart, so this has no older
 form to fail. `synthetic::a_take_names_the_microphone_android_routed_it_to`
 finds the input noted at 0 s and the Takes list naming it, where the old
 code noted nothing and the list said "Microphone".
+
+### 69. A take moved to another microphone as it listens breaks there, and says so
+
+Android moves an open recording to another microphone by itself: to the
+tablet's own when a USB microphone is pulled, and back when it returns (38
+saw the tablet's do so every two seconds for over an hour). The app read
+which microphone it was given once, before the first sound, and never
+again. The review of 2026-12-05 (B8) found that a take then ran on from
+another microphone under the first one's name, read across the change, and
+with the first one's clock correction.
+
+The app now listens for Android's changes of route
+(`AudioRecord.addOnRoutingChangedListener`). When a take is moved to
+another microphone:
+- core's record lists a break there, named for the microphone heard after
+  it, by core's own way of naming the input after a break
+  (`Recorder::pause_here` and `resume`; core writes a "paused" note with
+  it);
+- the take notes the microphone (`input …`), and the screen says "The sound
+  now comes from …";
+- nothing is read across it: a break with no time lost, as at a glitch;
+- the take remembers no steady tones from then on, as what it sees can no
+  longer be told apart by microphone;
+- where the two microphones have different clock corrections, the take is
+  read with none, and core says the input clock is not corrected: one
+  cannot serve the whole take.
+
+Test: `synthetic::a_take_moved_to_another_microphone_breaks_there`. Core's
+synthetic watch heard as a microphone routed to a USB one, moved at 10 s
+to the tablet's own: the record lists one break, at frame 480,000, named
+for the tablet's microphone, the take notes both, and the screen says it.
+Android's listener itself cannot be tried on the emulator, which has one
+microphone, nor on the tablet without the owner; what it hands on is.

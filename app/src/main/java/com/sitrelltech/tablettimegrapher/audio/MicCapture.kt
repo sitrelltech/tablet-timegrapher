@@ -5,11 +5,14 @@ package com.sitrelltech.tablettimegrapher.audio
 import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
+import android.media.AudioRouting
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AudioEffect
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import kotlin.concurrent.thread
 import kotlin.math.max
@@ -48,6 +51,26 @@ class MicCapture(
     private var record: AudioRecord? = null
     private var float = true
     private val effects = mutableListOf<AudioEffect>()
+
+    /** What hears the recording moved to another microphone, while it is read. */
+    @Volatile
+    private var movesHeard: Moves? = null
+
+    /**
+     * Tells [onRerouted] of each microphone Android moves the recording to, from the one it was
+     * first routed to, [heard]; a change of route that leaves it on the same microphone is none.
+     */
+    private class Moves(
+        @Volatile private var heard: String,
+        private val onRerouted: (String, String, Boolean) -> Unit,
+    ) : AudioRouting.OnRoutingChangedListener {
+        override fun onRoutingChanged(router: AudioRouting) {
+            val now = router.routedDevice?.let(Inputs::describe) ?: return
+            if (now.key == heard) return
+            heard = now.key
+            onRerouted(now.key, now.name, now.plugsIn)
+        }
+    }
 
     @SuppressLint("MissingPermission") // The caller asks for RECORD_AUDIO first.
     private fun tryOpen(source: Int, rate: Int, float: Boolean): AudioRecord? {
@@ -135,13 +158,17 @@ class MicCapture(
      * [onShortBlock] (16-bit) on the reader's own thread; the array is
      * reused, so take what you need before returning. Before the first
      * block, [onRouted] is told which microphone Android routed to: its
-     * key ([InputDevice.key]), its name, and whether it plugs in.
+     * key ([InputDevice.key]), its name, and whether it plugs in. Should
+     * Android move the recording to another as it goes (a USB microphone
+     * pulled, or come back), [onRerouted] is told the same of that one, on
+     * the main thread (DECISIONS 69).
      */
     fun start(
         onBlock: (FloatArray, Int) -> Unit,
         onShortBlock: (ShortArray, Int) -> Unit,
         onError: (String) -> Unit,
         onRouted: (String, String, Boolean) -> Unit = { _, _, _ -> },
+        onRerouted: (String, String, Boolean) -> Unit = { _, _, _ -> },
     ) {
         val rec = checkNotNull(record) { "open the microphone first" }
         check(reader == null) { "the microphone is already being read" }
@@ -170,11 +197,12 @@ class MicCapture(
                     waited++
                 }
                 val named = routed?.let(Inputs::describe)
-                onRouted(
-                    named?.key ?: device?.key ?: Inputs.UNNAMED_KEY,
-                    named?.name ?: device?.name ?: "Microphone",
-                    (named ?: device)?.plugsIn ?: false,
-                )
+                val heard = named?.key ?: device?.key ?: Inputs.UNNAMED_KEY
+                onRouted(heard, named?.name ?: device?.name ?: "Microphone", (named ?: device)?.plugsIn ?: false)
+                // Each move to another microphone, said once.
+                val moves = Moves(heard, onRerouted)
+                rec.addOnRoutingChangedListener(moves, Handler(Looper.getMainLooper()))
+                movesHeard = moves
                 while (running) {
                     val n = if (floats != null) {
                         rec.read(floats, 0, frames, AudioRecord.READ_BLOCKING)
@@ -210,6 +238,8 @@ class MicCapture(
         running = false
         reader?.join(2_000)
         reader = null
+        movesHeard?.let { record?.removeOnRoutingChangedListener(it) }
+        movesHeard = null
         effects.forEach {
             try {
                 it.release()

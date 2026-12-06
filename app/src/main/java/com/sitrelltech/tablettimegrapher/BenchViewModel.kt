@@ -129,7 +129,17 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         // the one last heard (DECISIONS 68).
         engine.onInput = { key, name ->
             update { it.heardFrom(key, name) }
-            engine.setClockPpm(settings.value.clockPpm[key])
+            takeClockPpm = settings.value.clockPpm[key]
+            engine.setClockPpm(takeClockPpm)
+        }
+        // Moved to another microphone as it listened: where the two have other corrections, one
+        // cannot serve the whole take, which is read with none (DECISIONS 69).
+        engine.onReroute = { key, name ->
+            update { it.heardFrom(key, name) }
+            if (settings.value.clockPpm[key] != takeClockPpm) {
+                takeClockPpm = null
+                engine.setClockPpm(null)
+            }
         }
     }
 
@@ -164,6 +174,9 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Where the steady tones each microphone was found to carry are remembered: beside the settings. */
     private val tonesFile: File get() = File(getApplication<Application>().filesDir, "tones.json")
+
+    /** The clock correction the take on the bench is read with, as the microphones it was heard from give it. */
+    @Volatile private var takeClockPpm: Double? = null
 
     private val _tonesKnown = MutableStateFlow(TonesKnown())
 

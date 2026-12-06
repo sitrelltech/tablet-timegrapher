@@ -494,6 +494,12 @@ impl Shared {
         lock(&self.session).routed(key, name, plugs_in);
     }
 
+    /// Android moved the take to another microphone as it listened
+    /// ([`Session::reroute`]).
+    pub fn reroute(&self, name: &str, plugs_in: bool) {
+        lock(&self.session).reroute(name, plugs_in);
+    }
+
     /// Passes run, seconds of sound taken in, and the level over the last
     /// second: cheap, for a meter drawn many times a second.
     pub fn meter(&self) -> [f64; 6] {

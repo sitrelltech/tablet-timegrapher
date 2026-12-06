@@ -84,6 +84,9 @@ object Native {
     /** Names the microphone a take is heard from, once Android has picked it: its key, its name, and whether it plugs in. */
     @JvmStatic external fun setInput(handle: Long, key: String, name: String, plugsIn: Boolean)
 
+    /** Android moved the take to another microphone, [name], as it listened: a break, named for it. */
+    @JvmStatic external fun reroute(handle: Long, name: String, plugsIn: Boolean)
+
     /** The steady tones remembered in the file at [path], microphone by microphone. */
     @JvmStatic external fun tonesKnown(path: String): String
     @JvmStatic external fun recentre(handle: Long)

@@ -941,6 +941,40 @@ impl Session {
         self.set_input(key, name, plugs_in);
     }
 
+    /// Android has moved the take to another input, `name`, as it
+    /// listens: a USB microphone pulled or come back. The sound after it is
+    /// another microphone's, so it is a break, with no time lost unless the
+    /// sound stopped too. In the take's record the break names the input
+    /// heard after it, as core's recorder names one after a pause
+    /// (`Recorder::pause_here` and `resume`). It is noted and said, nothing is
+    /// read across it, and the take remembers no tones from then on, as what
+    /// it saw can no longer be told apart by input (DECISIONS 69).
+    pub fn reroute(&mut self, name: &str, plugs_in: bool) {
+        if self.state != State::Listening {
+            return;
+        }
+        if let Some(rec) = self.rec.as_mut() {
+            let named = rec.pause_here();
+            rec.resume(name);
+            if let Err(e) = named {
+                self.rec_error = Some(format!("The change of input could not be noted in the take: {e}"));
+            }
+        }
+        self.note(&format!("{INPUT_NOTE}{name}"), "input");
+        self.plugs_in = plugs_in;
+        self.memory = None;
+        match self.hold.as_mut() {
+            Some(hold) if self.held > 0 => hold.push(Held::Sound(Live::Cut)),
+            Some(_) => {}
+            None => self.give(Live::Cut),
+        }
+        self.notices.push_back((self.live.duration_s(), format!("The sound now comes from {name}.")));
+        while self.notices.len() > MAX_NOTICES {
+            self.notices.pop_front();
+        }
+        self.passes += 1;
+    }
+
     /// Note in the take which tones it is read without, "none" where it is
     /// read without any: one of core's notes, which opening the take again
     /// reads back ([`tones::noted`]). A take that noted none was opened

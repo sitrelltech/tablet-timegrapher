@@ -141,6 +141,9 @@ class Engine {
      */
     @Volatile var onInput: ((key: String, name: String) -> Unit)? = null
 
+    /** Told the microphone Android moved a take to as it listened, by its key and name (DECISIONS 69). */
+    @Volatile var onReroute: ((key: String, name: String) -> Unit)? = null
+
     /**
      * Say whether the app is on screen. Off it, the take goes on, its end and a timed stop are still
      * watched for, and nothing is fetched to be drawn; back on it, everything is fetched again.
@@ -273,6 +276,11 @@ class Engine {
                         onRouted = { key, name, plugsIn ->
                             s.setInput(key, name, plugsIn)
                             onInput?.invoke(key, name)
+                        },
+                        // Moved to another microphone as it listens: a break, named for it.
+                        onRerouted = { key, name, plugsIn ->
+                            change { it.reroute(name, plugsIn) }
+                            onReroute?.invoke(key, name)
                         },
                     )
                 }
