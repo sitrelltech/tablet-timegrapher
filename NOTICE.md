@@ -27,8 +27,9 @@ a library.
 
 - Source: <https://github.com/peterhudson/timegrapher>
 - Licence: GPL-3.0-or-later
-- The exact commit built in is pinned in [bridge/Cargo.toml](bridge/Cargo.toml)
-  and shown in the app's About screen.
+- Built in: its 1.2.0 release, commit
+  `44c99eb7dd6fff809d306f2fc238f94fc99a6519`, pinned in
+  [bridge/Cargo.toml](bridge/Cargo.toml) and shown in the app's About screen.
 
 This app is not an Open Timegrapher release and is not endorsed by that
 project. Following its [brand policy](https://github.com/peterhudson/timegrapher/blob/main/brand/POLICY.md),
@@ -43,9 +44,9 @@ are taken from other parts of Open Timegrapher: its desktop app
 (`crates/timegrapher-app`) and its command-line tool
 (`crates/timegrapher-cli`), both GPL-3.0-or-later, by Peter Hudson and its
 contributors. Each was taken on 2026-12-04 from that project's commit
-`736b0295b3d80578ed1f7bae638ccc6c24e420c0`, the one the core is pinned at,
-and changed for this app on that day or since; this repository's history
-says when. Each file says so at its head.
+`736b0295b3d80578ed1f7bae638ccc6c24e420c0`, the one the core was pinned at
+until it moved to 1.2.0, and changed for this app on that day or since; this
+repository's history says when. Each file says so at its head.
 
 Taken in part word for word, the rest changed to fit:
 

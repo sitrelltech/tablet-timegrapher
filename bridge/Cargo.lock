@@ -705,8 +705,8 @@ dependencies = [
 
 [[package]]
 name = "timegrapher-core"
-version = "1.1.0"
-source = "git+https://github.com/peterhudson/timegrapher?rev=736b0295b3d80578ed1f7bae638ccc6c24e420c0#736b0295b3d80578ed1f7bae638ccc6c24e420c0"
+version = "1.2.0"
+source = "git+https://github.com/peterhudson/timegrapher?rev=44c99eb7dd6fff809d306f2fc238f94fc99a6519#44c99eb7dd6fff809d306f2fc238f94fc99a6519"
 dependencies = [
  "chrono",
  "claxon",

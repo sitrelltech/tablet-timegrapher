@@ -253,14 +253,14 @@ of the bridge's tests check nothing unless recordings are placed first
 | | Against | How close here |
 |---|---|---|
 | A whole take | core's `analyze` of the same sound | 0.001 s/d, 0.01°, 0.001 ms |
-| Six synthetic WAVs | `timegrapher analyze` 1.1.0 itself | 0.001 s/d, 0.13°, 0.001 ms |
+| Six synthetic WAVs | `timegrapher analyze` 1.2.0 itself | 0.001 s/d, 0.01°, 0.001 ms |
 | Each position of a Positions Test | core's file-side read of the same stretch | 0.02 s/d, 0.15°, 0.01 ms |
 | A take opened again | the take as it was heard, with its breaks and its own correction | 0.005 s/d |
 | A 24 hour half beside its full-wind test | core's `session::comparison` of the same figures | the same |
 | The strip's overlays | the trend's own readings, on core's round scales | the same |
 | The profile's sounds and dB scale | core's `tick_profiles` of the same sound | 0.05 ms; the dB as computed |
 | A take whose steady tones were found | the same take with those tones typed in | the same, to the last digit |
-| Five minutes of a tablet's recordings, their tones found | `timegrapher analyze --notch` 1.1.0 with the same tones | 0.001 s/d, 0.9°, 0.004 ms; run by hand (DECISIONS.md, 37) |
+| Five minutes of a tablet's recordings, their tones found | `timegrapher analyze --notch` 1.2.0 with the same tones, its rate on the sound card's clock | the same, to the digits printed; run by hand (DECISIONS.md, 37 and 107) |
 | A real watch's recording, second by second | the trend `timegrapher analyze --trend` writes for the same file | on average 0.05 s/d and 0.8° apart; see below |
 
 The last row is not like the others, and was run once by hand (the
@@ -414,7 +414,10 @@ line (70).
 - From the desktop app, not built: the library of watches, masks and the
   Position Brush on the strip, looking back along the strip, Dynamic
   Poise, the Complication and Power Reserve tests, the Steadiness panes,
-  and the sound card clock measurement.
+  and the sound card clock measurement. Nor, of what Open Timegrapher 1.2
+  added: Listen to the Tick (#2236), Notes on a take (#2222), Add to
+  Watches (#1628), and the Dynamic Poise Test's additions, the Balance view
+  among them (#1993, #3014, #2175, #1863, #2010, #2672).
 - Only a microphone take is kept, so only a test heard through the
   microphone leaves results for a 24 Hours After test to be set against.
 - Nothing is reported to any other program. The readings leave the bridge

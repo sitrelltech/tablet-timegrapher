@@ -623,7 +623,16 @@ fn recordings_read_as_the_cli_reads_them_with_the_same_notches() {
         };
         assert_eq!(with.trim(), found, "{name}: the CLI read it with other notches");
         let cli: Value = serde_json::from_str(&cli).expect("the CLI's JSON");
-        let (cli_rate, cli_amp) = (num(&cli["rate_s_per_day"]), num(&cli["amplitude_deg"]));
+        // Its rate on the sound card's own clock, as the app reads one with
+        // no correction typed. Where the command line reads a clock from
+        // the recording's USB lines, its headline rate is put on true time
+        // by it, and the card's is `rate_card_s_per_day` (its `analyze/3`,
+        // #2105); a command line before that gives the card's alone.
+        let cli_rate = cli
+            .get("rate_card_s_per_day")
+            .filter(|v| v.is_number())
+            .map_or_else(|| num(&cli["rate_s_per_day"]), num);
+        let cli_amp = num(&cli["amplitude_deg"]);
         let (rate, amp) = (num(&r["rate_s_per_day"]), num(&r["amplitude_deg"]));
         println!(
             "  the CLI with --notch: {cli_rate:+.3} s/d {cli_amp:.2} deg {} ms | the app: {rate:+.3} s/d {amp:.2} deg {} ms",

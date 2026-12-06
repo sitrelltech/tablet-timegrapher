@@ -32,6 +32,7 @@ use tg::clock::ClockFit;
 use tg::figure_text::{self, base_digits as base};
 use tg::live::LiveAnalyzer;
 use tg::position_line::{self, PositionLine};
+use tg::position_names::PositionNames;
 use tg::reading_text::WindHours;
 use tg::session::{
     self as reading, BeatErrorSource, FigureSes, Measurement, Position, PositionRow, Reading,
@@ -1154,7 +1155,8 @@ fn summary_into(doc: &mut Value, ix: &StateIndices, averaged: bool, any_dimmed: 
         "amplitude": plain(ix.d_amplitude, base::AMPLITUDE),
         "beat_error": plain(ix.d_beat_error, base::BEAT_ERROR),
     })));
-    let mut facts: Vec<String> = ix.beat_error_max_sentence().into_iter().collect();
+    let mut facts: Vec<String> =
+        ix.beat_error_max_sentence(PositionNames::default()).into_iter().collect();
     if ix.dvh_rate.is_some() || ix.dvh_amplitude.is_some() {
         facts.push(format!(
             "Vertical less horizontal: {} s/d in rate, {}° in amplitude.",
@@ -1523,6 +1525,7 @@ pub fn report(
                 full_wind: None,
                 settle_s: about.settle_s,
                 measure_s: about.measure_s,
+                names: PositionNames::default(),
             };
             let sep = if format == "csv" { ',' } else { '\t' };
             csv_report::positions(
@@ -1543,6 +1546,7 @@ pub fn report(
                 lift_angle_deg: Some(about.lift_deg),
                 settle_s: about.settle_s,
                 measure_s: about.measure_s,
+                names: PositionNames::default(),
             };
             text_report::positions_in(&header, readings, earlier, order)
         }

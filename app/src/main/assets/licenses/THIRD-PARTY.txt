@@ -7,7 +7,7 @@ which is given beside this file.
 
 Written by `./gradlew :app:thirdPartyNotices` from bridge/Cargo.lock and
 the app's release runtime classpath, whose SHA-256 sums were:
-    Cargo.lock f6dddad8b0e67736ccb516a82949f20702ff39c092e70ebc2cc7eb4330f11636
+    Cargo.lock b3cddfd5c6cb1af352e984140f7fc694de380d08428c5865fc217cdb84622493
     classpath  a63953fbe194da09660de5a278ca4e87ffa72dd86a36e8bbdcbddca897b9496b
 
 ========================================================================
@@ -18,7 +18,7 @@ The bridge's library, libtgbridge.so, is built from these crates.
 66 are in it; 11, marked "build only", are macros the compiler runs and
 what those use, and are in no copy of the app.
 
-timegrapher-core 1.1.0: GPL-3.0-or-later
+timegrapher-core 1.2.0: GPL-3.0-or-later
     https://github.com/peterhudson/timegrapher
     Open Timegrapher's core, by Peter Hudson and its contributors: every
     measurement the app shows is made by it.

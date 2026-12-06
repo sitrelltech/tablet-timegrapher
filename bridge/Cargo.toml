@@ -12,11 +12,10 @@ build = "build.rs"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-# Peter Hudson's Timegrapher core (GPL-3.0-or-later), pinned to one commit of
-# main: 2026-12-04, after the live-display fixes #2320, #2323, #2486, #2527
-# and #2542. Move to the 1.2 tag when it is released. build.rs reads the
-# version and commit back out of Cargo.lock for the app's About screen.
-timegrapher-core = { git = "https://github.com/peterhudson/timegrapher", rev = "736b0295b3d80578ed1f7bae638ccc6c24e420c0" }
+# Peter Hudson's Open Timegrapher core (GPL-3.0-or-later), pinned to its
+# v1.2.0 release (the tag's commit, 2026-12-06). build.rs reads the version
+# and commit back out of Cargo.lock for the app's About screen.
+timegrapher-core = { git = "https://github.com/peterhudson/timegrapher", rev = "44c99eb7dd6fff809d306f2fc238f94fc99a6519" }
 jni = "0.21"
 # The transform core itself uses, for the look-out for steady tones (tones.rs).
 realfft = "3.4"

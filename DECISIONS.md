@@ -2832,3 +2832,72 @@ a watch at 21,600 heard with 28,800 set by hand, opened, and put right to
 `synthetic::a_rate_picked_while_a_take_is_read_whole_reads_it_again`: the
 rate picked between core's read and the engine's making; read again, it
 reads +5.031 s/d at 21,600. `ListenWordsTest` (unit) holds "Reading Again".
+
+## 2026-12-06
+
+### 107. Core moves to its 1.2.0 release
+
+`timegrapher-core` is pinned at Open Timegrapher's 1.2.0 release, the
+v1.2.0 tag's commit `44c99eb7dd6fff809d306f2fc238f94fc99a6519`
+(2026-12-06), as 1 said it would be once 1.2 was out. It is 180 commits
+on from `736b0295`, which is among them. Three changes were needed to build
+on it, all in `bridge/src/positions.rs`: core's Positions Test reports (the
+CSV's head, the text report's header) and its sentence on the largest beat
+error now take the names to give the positions (Position Names, #1994).
+Each is given core's default, Crown ("Crown Up"), the names the app has
+always shown, until the app has that setting. The parts of this app taken
+from the desktop app and the command line stay as they were taken at
+`736b0295`; NOTICE.md names the release and says so. Settings > About
+reads the version and commit from `Cargo.lock`, as before.
+
+What 1.2 says it changes in a reading: no figures where no watch was heard
+(#2566, #2738, #2720), nor on a second or two of beats (#2731); no rate for
+a watch read at a rate it does not beat at, with the rate heard named
+(#2338, #2656, #2843); an opened take on Auto read at the nearest standard
+rate in reach (#2360); quiet watches, silences and a watch heard again after
+one (#2584, #2830, #2836, #2330, #2801, #2802); amplitude read down to what
+the unlock search reaches (#2853). No test of this app reads differently on
+it: the bridge's 104 tests, the 34 unit tests and the 69 device tests pass
+with no expectation changed.
+
+Checked besides, against the release's own command line,
+`timegrapher 1.2.0 (44c99eb)`, all on this PC:
+- `scripts/cli-crosscheck.sh`'s six synthetic watches (the bridge's
+  `cli_files` test, with `TGBRIDGE_CLI_DIR`): the same to three places but
+  for one, +60.000 against +60.001 s/d, 179.63° against 179.64° and 1.498
+  against 1.499 ms.
+- The five one-minute excerpts of the tablet's takes that 37 was checked
+  on (`scripts/tones-crosscheck.sh`'s test, with `TGBRIDGE_TONES_DIR`): the
+  same rate, amplitude and beat error to the digits printed, every one.
+  The app's figures are those 37 gave on the old core, to the digit; the
+  command line's moved to meet them, 37's 0.9° apart among them.
+- A take the app kept on the old core (an NH35A on Auto, 81 minutes, its
+  `session.json` written by "timegrapher-core 1.1.0 736b0295"), opened from
+  its folder on both cores: the same reading to every digit, 21,600 bph,
+  +2.936 s/d, 270.86° and 0.111 ms over its last ten seconds, read in 3.1 s.
+  So a take kept before opens on 1.2, and one on Auto reads at the rate it
+  was heard at.
+
+The tones test now holds the app's rate to the command line's on the sound
+card's own clock, `rate_card_s_per_day`. Since its `analyze/3` (#2105,
+already in `736b0295` but not in the 1.1.0 command line 37 was checked
+with), the command line's headline rate is put on true time by a clock it
+reads from the recording's USB lines, as the app's is only by a correction
+typed in. On one excerpt that is 0.071 s/d (8 lines, -0.826 ppm). A command
+line without the field is read as before.
+
+The test's other recordings, the tablet's three of 2026-12-05, two to seven
+minutes each, hold the app's last minute to the command line's whole file,
+so they differ by what their minutes differ by; the app's figures are the
+same on both cores to 0.002 s/d. The one of 18:00 ends with twenty seconds
+in which neither core gives a figure, and the test, which asks for one at
+the end, fails on both. Followed second by second, it reads alike on both
+but where 1.2 says it should differ: after the sound drops out at 98 s,
+the old core locked onto noise at 72,000 bph for ten seconds; 1.2 stayed at
+21,600 and read again by 104 s (#2801, #2330).
+
+A device test, `BridgeTest.aMicrophonesBlocksReadAndAStallIsABreak`, failed
+once while this PC was building the bridge for those checks: its blocks
+come at a microphone's pace on the wall clock, and blocks sent late
+shortened its two-second stall to 1.9 s. It passed alone, and in the whole
+suite run again with nothing else running.
