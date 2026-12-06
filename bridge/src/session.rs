@@ -954,8 +954,11 @@ impl Session {
     /// heard after it, as core's recorder names one after a pause
     /// (`Recorder::pause_here` and `resume`). It is noted and said, nothing is
     /// read across it, and the take remembers no tones from then on, as what
-    /// it saw can no longer be told apart by input (DECISIONS 69).
-    pub fn reroute(&mut self, name: &str, plugs_in: bool) {
+    /// it saw can no longer be told apart by input (DECISIONS 69). Unless
+    /// the clock correction `keeps_clock`, the two microphones' differing,
+    /// it is set aside and that is said: the figures on show move by the
+    /// difference (DECISIONS 74).
+    pub fn reroute(&mut self, name: &str, plugs_in: bool, keeps_clock: bool) {
         if self.state != State::Listening {
             return;
         }
@@ -976,6 +979,14 @@ impl Session {
             None => self.give(Live::Cut),
         }
         self.notices.push_back((self.live.duration_s(), format!("The sound now comes from {name}.")));
+        if !keeps_clock && self.clock_ppm.is_some() {
+            self.set_clock_ppm(None);
+            self.notices.push_back((
+                self.live.duration_s(),
+                "Its clock correction is set aside: the two microphones' differ, and one cannot serve                  the whole take, which is now read on the input's own clock."
+                    .to_string(),
+            ));
+        }
         while self.notices.len() > MAX_NOTICES {
             self.notices.pop_front();
         }

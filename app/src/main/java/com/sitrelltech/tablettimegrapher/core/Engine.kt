@@ -146,8 +146,11 @@ class Engine {
      */
     @Volatile var onInput: ((key: String, name: String) -> Unit)? = null
 
-    /** Told the microphone Android moved a take to as it listened, by its key and name (DECISIONS 69). */
-    @Volatile var onReroute: ((key: String, name: String) -> Unit)? = null
+    /**
+     * Told the microphone Android moved a take to as it listened, by its key and name; says whether
+     * the take's clock correction stands for it too (DECISIONS 69 and 74).
+     */
+    @Volatile var onReroute: ((key: String, name: String) -> Boolean)? = null
 
     /**
      * Say whether the app is on screen. Off it, the take goes on, its end and a timed stop are still
@@ -286,8 +289,8 @@ class Engine {
                         },
                         // Moved to another microphone as it listens: a break, named for it.
                         onRerouted = { key, name, plugsIn ->
-                            change { it.reroute(name, plugsIn) }
-                            onReroute?.invoke(key, name)
+                            val keepsClock = onReroute?.invoke(key, name) ?: true
+                            change { it.reroute(name, plugsIn, keepsClock) }
                         },
                     )
                 }

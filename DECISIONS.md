@@ -2003,3 +2003,23 @@ Test: `synthetic::the_rate_card_says_whose_clock_correction_it_is_read_with`.
 A take read at 12 ppm on a USB microphone: the card's clock line says the
 above; before the change it said nothing. With no correction it still
 gives core's words.
+
+### 74. A clock correction set aside by a move to another microphone is said
+
+Where a take is moved to a microphone whose clock correction differs from
+the one it is read with, it is read with none from then on, the whole of
+it (69). The review of 2026-12-05 asked that the screen say so, not only
+the take's note: the figures on show move by the difference, 1.73 s/d for
+20 ppm. The view model now tells the engine whether the correction stands
+for the new microphone before the move reaches the take, and the take sets
+it aside as it breaks there, with a notice on the status line: "Its clock
+correction is set aside: the two microphones' differ, and one cannot serve
+the whole take, which is now read on the input's own clock." The Rate
+card's clock line then gives core's "input clock not corrected" (73).
+
+Test: `synthetic::a_correction_set_aside_by_a_move_is_said`. A take read at
+12 ppm on a USB microphone, moved at 10 s to the tablet's own: with the
+correction set aside it is read with none, the notice is given and the
+card says the clock is not corrected; with one that stands, it keeps
+12 ppm and says nothing. Taken the old way, the move and then the
+correction cleared on its own, no notice was given.

@@ -496,8 +496,8 @@ impl Shared {
 
     /// Android moved the take to another microphone as it listened
     /// ([`Session::reroute`]).
-    pub fn reroute(&self, name: &str, plugs_in: bool) {
-        lock(&self.session).reroute(name, plugs_in);
+    pub fn reroute(&self, name: &str, plugs_in: bool, keeps_clock: bool) {
+        lock(&self.session).reroute(name, plugs_in, keeps_clock);
     }
 
     /// Passes run, seconds of sound taken in, and the level over the last

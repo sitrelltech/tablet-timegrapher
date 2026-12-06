@@ -859,7 +859,7 @@ fn a_take_moved_to_another_microphone_breaks_there() {
     s.routed("11:USB Audio Device", "USB Audio Device (USB)", true);
     let mut fed = 0;
     feed_with_stops(&mut s, &audio, &mut fed, 10.0, &[], 0.0);
-    s.reroute("Built-In Microphone (bottom)", false);
+    s.reroute("Built-In Microphone (bottom)", false, true);
     feed_with_stops(&mut s, &audio, &mut fed, 20.0, &[], 0.0);
     let rec = s.stop().expect("the take's recorder");
     let snap = s.snapshot(30.0);
@@ -882,6 +882,40 @@ fn a_take_moved_to_another_microphone_breaks_there() {
     // The take is listed by the microphone it began on.
     assert_eq!(catalog::read_take(&take).expect("the take reads").doc["device"], "USB Audio Device (USB)");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A take moved to a microphone whose clock correction differs from the
+/// one it is read with is read with none from then on, the whole take, and
+/// the screen says so: the figures on show move by the difference. Only the
+/// take's note said it (DECISIONS 74). One whose correction stands keeps it.
+#[test]
+fn a_correction_set_aside_by_a_move_is_said() {
+    let audio = watch(20.0, 28_800, 270.0, 5.0, 0.4);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        average_s: 20.0,
+        clock_ppm: Some(12.0),
+        ..Default::default()
+    };
+    let heard = |keeps_clock: bool| {
+        let mut s = Session::new(&cfg, true).expect("a session starts");
+        s.routed("11:USB Audio Device", "USB Audio Device (USB)", true);
+        let mut fed = 0;
+        feed_with_stops(&mut s, &audio, &mut fed, 10.0, &[], 0.0);
+        s.reroute("Built-In Microphone (bottom)", false, keeps_clock);
+        feed_with_stops(&mut s, &audio, &mut fed, 20.0, &[], 0.0);
+        s.snapshot(30.0)
+    };
+    let said = |snap: &Value| -> Vec<String> {
+        snap["status"]["notices"].as_array().unwrap().iter().filter_map(|n| n["text"].as_str().map(str::to_string)).collect()
+    };
+    let aside = heard(false);
+    assert!(aside["clock_ppm"].is_null(), "read with none: {}", aside["clock_ppm"]);
+    assert!(said(&aside).iter().any(|t| t.starts_with("Its clock correction is set aside")), "{:?}", said(&aside));
+    assert_eq!(aside["cards"]["rate"]["clock"]["short"], "input clock not corrected");
+    let kept = heard(true);
+    assert_eq!(kept["clock_ppm"], 12.0);
+    assert!(!said(&kept).iter().any(|t| t.starts_with("Its clock correction is set aside")));
 }
 
 /// A microphone whose plug does not hold: its sound stops for 1.2 s after

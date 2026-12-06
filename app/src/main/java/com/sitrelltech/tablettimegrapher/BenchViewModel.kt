@@ -133,13 +133,13 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             engine.setClockPpm(takeClockPpm)
         }
         // Moved to another microphone as it listened: where the two have other corrections, one
-        // cannot serve the whole take, which is read with none (DECISIONS 69).
+        // cannot serve the whole take, which is read with none, and the take says so (DECISIONS 69
+        // and 74).
         engine.onReroute = { key, name ->
             update { it.heardFrom(key, name) }
-            if (settings.value.clockPpm[key] != takeClockPpm) {
-                takeClockPpm = null
-                engine.setClockPpm(null)
-            }
+            val keeps = settings.value.clockPpm[key] == takeClockPpm
+            if (!keeps) takeClockPpm = null
+            keeps
         }
     }
 

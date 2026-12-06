@@ -496,7 +496,8 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setInp
 }
 
 /// Android moved the take to another microphone, `name`, as it listened:
-/// a break, named for it (DECISIONS 69).
+/// a break, named for it, and the clock correction set aside unless it
+/// `keeps_clock` (DECISIONS 69 and 74).
 #[no_mangle]
 pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_reroute<'l>(
     mut env: JNIEnv<'l>,
@@ -504,11 +505,12 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_rerout
     handle: jlong,
     name: JString<'l>,
     plugs_in: jni::sys::jboolean,
+    keeps_clock: jni::sys::jboolean,
 ) {
     guard(&mut env, (), |env| {
         let s = unsafe { session(handle) }?;
         let name = text(env, &name);
-        s.reroute(&name, plugs_in != 0);
+        s.reroute(&name, plugs_in != 0, keeps_clock != 0);
         Ok(())
     })
 }
