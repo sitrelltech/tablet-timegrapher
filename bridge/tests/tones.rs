@@ -487,10 +487,40 @@ fn with_no_watch_on_the_stand_no_tone_is_taken() {
         device: "usb microphone".into(),
         ..Default::default()
     };
-    let (notched, snap) = heard(cfg, &quiet, true);
-    assert_eq!(notched, Vec::<f64>::new(), "nothing notched from the first look either");
+    let (_, snap) = heard(cfg, &quiet, true);
     assert_eq!(snap["status"]["tones"]["came_up"], json!([]), "{}", snap["status"]["tones"]);
     let known = tgbridge::tones::known_doc(&file, tgbridge::tones::today());
     let inputs = known["inputs"].as_array().map_or(0, Vec::len);
     assert_eq!(inputs, 0, "nothing remembered: {known}");
+}
+
+/// A watch that a steady tone hides from core: faint, under a loud 4 kHz
+/// line, with its ticks hardly over the quiet. Without the tone finder core
+/// hears no watch. The take's first look notches the tone whatever it
+/// finds, core then hears the watch, and the later looks, which take a tone
+/// only where core hears a watch or something ticks, remember it for the
+/// input's next takes (DECISIONS 55).
+#[test]
+fn a_watch_a_tone_hides_is_heard_and_the_tone_remembered() {
+    let file = scratch("drowned").join("tones.json");
+    let sound: Vec<f32> = watch_with(45.0, &[])
+        .iter()
+        .enumerate()
+        .map(|(i, v)| 0.03 * v + 0.3 * (2.0 * std::f64::consts::PI * 4000.0 * i as f64 / f64::from(RATE)).sin() as f32)
+        .collect();
+    let (_, unheard) = heard(Config::default(), &sound, true);
+    assert_eq!(unheard["reading"]["watch_heard"], false, "core hears no watch under the tone");
+    let cfg = Config {
+        find_tones: true,
+        tones_file: Some(file.to_string_lossy().into_owned()),
+        input_key: "usb".into(),
+        device: "usb microphone".into(),
+        ..Default::default()
+    };
+    let (notched, snap) = heard(cfg, &sound, true);
+    assert_eq!(notched, vec![4000.0], "the first look notches it");
+    assert_eq!(snap["reading"]["watch_heard"], true);
+    assert!((num(&snap["reading"]["rate_s_per_day"]) - 4.0).abs() < 0.2, "{}", snap["reading"]["rate_s_per_day"]);
+    let known = tgbridge::tones::known_doc(&file, tgbridge::tones::today());
+    assert_eq!(known["inputs"][0]["text"], "4 kHz", "remembered: {known}");
 }

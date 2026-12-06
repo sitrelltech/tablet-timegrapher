@@ -67,13 +67,13 @@ const MIN_SHARE: f64 = 0.03;
 /// lines are. The same takes' tones stood 20 to 33 dB under the ticks
 /// when they spoiled readings, and 28 dB under on a take they did not.
 const UNDER_TICKS_DB: f64 = 35.0;
-/// A look takes a tone only where its loudest frames stand at least this
-/// far over its quiet, dB, twice its power: where something ticks. With no
-/// watch on the stand the loudest frames are the quiet's own level (0.0 dB
-/// in the bridge's tests), and a look took the faint lines in it, which
-/// were notched and remembered (DECISIONS.md, 55). A watch stands 12 to 13
-/// dB over it, and 7 to 8 dB with two strong tones in its quiet: a watch
-/// that a hump hides from core still ticks over it.
+/// Something ticks in a look where its loudest frames stand at least this
+/// far over its quiet, dB, twice its power. With no watch on the stand they
+/// stand at the quiet's own level (0.0 dB in the bridge's tests). A look
+/// after the take's first takes a tone only where something ticks or core
+/// hears a watch (DECISIONS.md, 55): a tone loud enough to hide a watch from
+/// core can leave its ticks under this too (0.3 to 1.6 dB on a real
+/// recording), so it alone does not decide.
 const TICKS_OVER_QUIET_DB: f64 = 3.0;
 /// The most tones found or remembered a take is read without: each notch
 /// is another filter over every reading's sound, and takes a little of
@@ -308,10 +308,6 @@ impl Look {
         if !(total > 0.0) {
             return Vec::new();
         }
-        // Nothing ticks over the quiet: no watch on the stand.
-        if self.ticks < total * 10f64.powf(TICKS_OVER_QUIET_DB / 10.0) {
-            return Vec::new();
-        }
         let level = around(&self.quiet, (AROUND_HZ / self.step).round().max(1.0) as usize);
         let enough = self.ticks * 10f64.powf(-UNDER_TICKS_DB / 10.0);
         // A notch's centre stays clear of both ends of what is looked in.
@@ -362,6 +358,19 @@ impl Look {
 /// `highpass_hz`: the one that holds the most first, [`MOST`] at the most.
 pub fn find(x: &[f32], rate: u32, highpass_hz: f64) -> Vec<Tone> {
     look(x, rate, highpass_hz).map_or_else(Vec::new, |l| l.pick())
+}
+
+/// [`find`], and whether something ticks in `x`: its loudest frames
+/// [`TICKS_OVER_QUIET_DB`] or more over its quiet.
+fn find_ticking(x: &[f32], rate: u32, highpass_hz: f64) -> (Vec<Tone>, bool) {
+    match look(x, rate, highpass_hz) {
+        Some(l) => {
+            let quiet: f64 = l.quiet[l.first..=l.last].iter().sum();
+            let ticks = quiet > 0.0 && l.ticks >= quiet * 10f64.powf(TICKS_OVER_QUIET_DB / 10.0);
+            (l.pick(), ticks)
+        }
+        None => (Vec::new(), false),
+    }
 }
 
 /// A tone seen in a take: found in [`SEEN_LOOKS`] looks running.
@@ -450,8 +459,8 @@ impl Watch {
     }
 
     /// Take sound in. Gives each look it ends: the second it began at,
-    /// and the tones it found.
-    pub fn hear(&mut self, samples: &[f32]) -> Vec<(f64, Vec<Tone>)> {
+    /// the tones it found, and whether something ticks in it.
+    pub fn hear(&mut self, samples: &[f32]) -> Vec<(f64, Vec<Tone>, bool)> {
         let fs = f64::from(self.rate);
         let need = (LOOK_S * fs).round() as usize;
         let mut out = Vec::new();
@@ -469,7 +478,8 @@ impl Watch {
             self.heard += take as u64;
             rest = &rest[take..];
             if self.sound.len() >= need {
-                out.push((self.next as f64 / fs, find(&self.sound, self.rate, self.highpass_hz)));
+                let (tones, ticks) = find_ticking(&self.sound, self.rate, self.highpass_hz);
+                out.push((self.next as f64 / fs, tones, ticks));
                 self.sound.clear();
                 self.next += (EVERY_S * fs).round() as u64;
             }

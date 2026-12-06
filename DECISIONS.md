@@ -1467,7 +1467,7 @@ the storage a take needs. Deleting a take can wait on an hour being kept
 as FLAC (49), so the pane says "Deleting a take…" meanwhile. Test:
 `PackingTest`.
 
-### 55. No tone is taken where nothing ticks
+### 55. No tone is remembered with no watch on the stand
 
 The tone finder looks at the sound every ten seconds (38). A look made with
 no watch on the stand, in a quiet room, took the faint lines it found as
@@ -1475,25 +1475,39 @@ steady tones: they were notched out of the take, remembered for the input
 for 30 days, and notched out of its next takes too, each notch costing
 about 1% of a core.
 
-A look now takes a tone only where its loudest frames stand at least 3 dB
-over its quiet, twice its power (`TICKS_OVER_QUIET_DB`): where something
-ticks. Measured on the bridge's tests: 0.0 dB with no watch on the stand
-and a steady tone, 12 to 13 dB for the synthetic watch, and 7 to 8 dB for
-it with two strong tones in its quiet. The review had suggested about 10
-dB, which those tones' looks fall short of. A first
-version of this asked core's newest reading whether a watch was heard
-instead. The review pointed out that core says no watch is heard both when
-none is on the stand and when a hump drowns it, and a drowned watch is the
-case the finder is for. A watch that a hump hides from core still ticks far
-over the quiet: on the takes of 37 the tones that spoiled readings stood 20
-to 33 dB under the ticks. So the look's own measure was chosen, and the
-first look, which sets the take's notches as it starts, keeps to it too.
-A watch drowned so far that it stands under 3 dB is not covered: no such
-take has been recorded.
+Two first tries were wrong. One asked core's newest reading whether a
+watch was heard. Core hears none both when none is on the stand and when a
+tone drowns it, and a drowned watch is the case the finder is for. The
+other took a tone only where a look's loudest frames stood 3 dB over its
+quiet. The review measured that on two real takes from USB contact
+pickups, with a 4 kHz tone added. A tone that hid an Omega 3861 from core
+left its ticks only 1.2 to 1.6 dB over the quiet, and 0.3 to 0.5 dB at a
+louder level: that rule then notched nothing, and the take had no rate. On
+an Omega 8806 it moved the rate by up to 0.8 s/d. No line on that measure
+tells the two cases apart, and the two mistakes do not cost alike: a tone
+taken with no watch costs one take a notch, while a drowning tone left in
+costs the take its readings.
+
+So now:
+- The take's first look takes what it finds, whatever stands where: core
+  fixes the notches as a take starts, so only the first look decides what
+  a take reads, and a drowning tone is taken out before any reading. A take
+  begun with no watch on the stand may notch what its first look finds,
+  for that take only.
+- A later look takes a tone only where core hears a watch, or something
+  ticks over the quiet (its loudest frames 3 dB over it,
+  `TICKS_OVER_QUIET_DB`). These looks decide what is remembered: three
+  running are needed. With no watch on the stand they stand at 0 dB and
+  core hears none, so nothing is remembered. With a drowning tone, the first
+  look's notch lets core hear the watch, and the tone is remembered.
 
 The 6.01 kHz tone remembered on the tablet on 2026-12-05 came while the
-owner's watch was on the stand, so this does not drop it. The finder tells
-a watch's own ring from a steady tone only by its level; whether that one
-is the watch's is still to be looked at. Test:
-`tones::with_no_watch_on_the_stand_no_tone_is_taken`, a steady tone and no
-watch for 45 s; before the change its input had the tone remembered.
+owner's watch was on the stand, so this does not drop it; whether it is the
+watch's own ring is still to be looked at. Tests:
+- `tones::with_no_watch_on_the_stand_no_tone_is_taken`: a steady tone and no
+  watch for 45 s. Nothing comes up and nothing is remembered; before the
+  change the tone was remembered.
+- `tones::a_watch_a_tone_hides_is_heard_and_the_tone_remembered`: the
+  synthetic watch at 0.03 under a 4 kHz tone at 0.3. Core hears no watch
+  without the finder. With it, the first look notches 4 kHz, the take reads
+  +4.0 s/d and the tone is remembered. The 3 dB rule notched nothing there.

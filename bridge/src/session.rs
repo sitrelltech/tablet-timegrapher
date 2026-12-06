@@ -915,7 +915,10 @@ impl Session {
                 return;
             }
         };
-        for (at_s, found) in looks {
+        for (at_s, found, ticks) in looks {
+            // The first look notches what it finds, for this take: a tone
+            // that hides the watch from core is taken out before any reading
+            // (DECISIONS 55).
             if !self.looked {
                 self.looked = true;
                 self.found.clone_from(&found);
@@ -924,6 +927,12 @@ impl Session {
                 // A file's tones are found once, as it starts.
                 self.watch = None;
                 return;
+            }
+            // A look takes a tone to remember only where core hears a watch
+            // or something ticks over the quiet: with no watch on the stand
+            // faint lines were remembered for 30 days (DECISIONS 55).
+            if !ticks && !self.last.as_ref().is_some_and(|r| r.watch_heard) {
+                continue;
             }
             let new = self.follow.take(at_s, &found);
             self.saw(&new);
