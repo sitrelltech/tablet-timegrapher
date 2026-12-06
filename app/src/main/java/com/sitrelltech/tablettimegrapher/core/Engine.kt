@@ -497,10 +497,16 @@ class Engine {
     private suspend fun closeSession() {
         poll?.cancelAndJoin()
         poll = null
+        // A table being built for the take is not waited for: it finishes on a reference of its own,
+        // and what it gives is dropped (DECISIONS 84).
+        positionsFetch?.cancel()
+        positionsFetch = null
         mic?.stop()
         mic = null
-        session?.close()
+        // Off the bench before it is closed: a fetch that ends meanwhile shows nothing of it.
+        val s = session
         session = null
+        s?.close()
     }
 
     /**

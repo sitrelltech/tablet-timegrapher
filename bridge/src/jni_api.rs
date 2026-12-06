@@ -654,6 +654,11 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_positi
 ) -> jstring {
     doc(&mut env, |_| {
         let s = unsafe { session(handle) }?;
+        // Asked on a reference held past the app's close (DECISIONS 84):
+        // nothing is built for a take no longer on the bench.
+        if s.let_go_of() {
+            return Err("The take was closed.".into());
+        }
         // The take's own table is built off the session's lock, so the
         // listening is never held up while it is (DECISIONS 50).
         let job = lock(&s.session).positions_job();
@@ -719,6 +724,38 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_stop<'
     guard(&mut env, (), |_| {
         let s = unsafe { session(handle) }?;
         s.stop();
+        Ok(())
+    })
+}
+
+/// Another reference to the session behind `handle`, for a call that can
+/// take seconds, such as building a take's positions table: the app makes
+/// that call on it outside its lock on `handle`, so closing the session
+/// need not wait for it (DECISIONS 84). Given back with `release`; the
+/// session goes when the last reference does.
+#[no_mangle]
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_hold<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+) -> jlong {
+    guard(&mut env, 0, |_| {
+        let s = unsafe { session(handle) }?;
+        open(Ok(s))
+    })
+}
+
+/// Give back a reference from `hold`. `held` must not be used again.
+#[no_mangle]
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_release<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    held: jlong,
+) {
+    guard(&mut env, (), |_| {
+        if held != 0 {
+            drop(unsafe { Box::from_raw(held as *mut Handle) });
+        }
         Ok(())
     })
 }

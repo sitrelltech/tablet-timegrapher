@@ -630,6 +630,11 @@ impl Shared {
         self.gone.store(true, Ordering::Relaxed);
     }
 
+    /// Whether the app has let the session go ([`Self::let_go`]).
+    pub fn let_go_of(&self) -> bool {
+        self.gone.load(Ordering::Relaxed)
+    }
+
     /// Stop listening and finish the take. Its last hour is closed as a WAV
     /// at once: Stop waited for it to be kept as FLAC, minutes on a tablet
     /// late in an hour. A take that is kept is turned into FLAC afterwards

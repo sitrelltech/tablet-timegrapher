@@ -19,6 +19,19 @@ class Session private constructor(handle: Long) : AutoCloseable {
         if (handle == 0L) null else block(handle)
     }
 
+    /**
+     * [block] on a reference of its own to the bridge's session, run outside the lock: for a call that
+     * can take seconds, which closing would otherwise wait for (DECISIONS 84).
+     */
+    private inline fun <T> held(block: (Long) -> T): T? {
+        val h = use { Native.hold(it) } ?: return null
+        try {
+            return block(h)
+        } finally {
+            Native.release(h)
+        }
+    }
+
     /** A microphone's block. Never waits on the analysis. */
     fun push(samples: FloatArray, count: Int) {
         use { Native.pushFloat(it, samples, count) }
@@ -103,11 +116,17 @@ class Session private constructor(handle: Long) : AutoCloseable {
         use { Native.testAction(it, action) }
     }
 
-    fun positions(): PositionsDoc? = use { h ->
-        BridgeJson.decodeFromString(PositionsDoc.serializer(), Native.positions(h))
+    /**
+     * The Positions pane's document. A take's own table can take seconds to build on the tablet: it is
+     * built outside the lock, so closing the take does not wait for it, and what it gives then is
+     * dropped (DECISIONS 84). [fetch] stands in for the bridge's call in a test.
+     */
+    fun positions(fetch: (Long) -> String = Native::positions): PositionsDoc? = held { h ->
+        BridgeJson.decodeFromString(PositionsDoc.serializer(), fetch(h))
     }
 
-    fun positionsReport(format: String): String? = use { Native.positionsReport(it, format) }
+    /** The positions table as text, its table built as [positions] builds it. */
+    fun positionsReport(format: String): String? = held { Native.positionsReport(it, format) }
 
     /** Stops listening and finishes the take; waits for the take's files. */
     fun stop() {

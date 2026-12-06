@@ -2289,3 +2289,26 @@ Test: `EngineTest.aStartThatFailsAnyWayEndsAsAFailedStartDoes` (device): a
 start whose tidying throws an error of another kind. Before the change the
 engine stayed in Starting; it now says the error, is idle again, and the
 next Listen listens.
+
+### 84. Closing a take does not wait for its positions table
+
+The outside review of 2026-12-06 (LT06 and L02-13) found that the app held
+its lock on the take's bridge session through a whole build of the take's
+positions table. The build runs off the bridge's own lock (50), but closing
+the take needs the app's lock to itself, so it waited. With the Positions
+pane open on a take of two or more positions, Stop starts a full build of
+the stopped take, about 11 s on the tablet at four hours (50), and Listen,
+Open or Clear pressed then sat in Starting until the build ended. Nothing
+was lost.
+
+The table is now built on a reference of its own to the bridge's session
+(`Native.hold`, given back with `Native.release`), outside the lock.
+Closing goes ahead at once: a build under way finishes on its reference and
+what it gives is dropped, and one asked after the close is not begun.
+Closing also stops the engine's fetch of the table. The report that Copy
+and Share make is built the same way.
+
+Test: `SessionCloseTest.closingDoesNotWaitForATableBeingBuilt` (device): a
+fetch of the table held open, and the take closed meanwhile. Before the
+change the close waited for the fetch; it now closes at once, and the
+fetch, ending after it, is told the take was closed.

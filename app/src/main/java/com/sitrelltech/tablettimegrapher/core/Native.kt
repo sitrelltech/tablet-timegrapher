@@ -106,6 +106,17 @@ object Native {
     /** Stops listening and finishes the take. Waits for the take's files. */
     @JvmStatic external fun stop(handle: Long)
 
+    /**
+     * Another reference to the session behind [handle], for a call that can take seconds, made outside
+     * the app's lock on [handle] so that closing need not wait for it (DECISIONS 84). Give it back with
+     * [release].
+     */
+    @JvmStatic external fun hold(handle: Long): Long
+
+    /** Give back a reference from [hold]. */
+    @JvmStatic external fun release(held: Long)
+
+
     /** Lets the session go; the handle must not be used again. */
     @JvmStatic external fun close(handle: Long)
 }
