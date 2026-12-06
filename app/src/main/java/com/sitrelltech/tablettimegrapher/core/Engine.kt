@@ -32,8 +32,8 @@ sealed interface Input {
     data class File(val path: String, val speed: Double) : Input
     data class Demo(val watch: DemoWatch) : Input
 
-    /** A kept take opened again. */
-    data class Take(val dir: String, val speed: Double) : Input
+    /** A kept take opened again: read whole by core (DECISIONS 105). */
+    data class Take(val dir: String) : Input
 }
 
 /**
@@ -311,7 +311,7 @@ class Engine {
                 }
                 is Input.Take -> {
                     _opened.value = null
-                    session = Session.take(config, input.dir, input.speed)
+                    session = Session.take(config, input.dir)
                 }
             }
         } catch (e: Exception) {

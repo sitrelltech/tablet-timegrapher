@@ -61,9 +61,6 @@ private const val ROOM_TO_WARN_MIN = 120L
 /** An export older than this is let go when another is packed, ms (DECISIONS 54). */
 private const val EXPORT_KEPT_MS = 60 * 60 * 1000L
 
-/** How many times faster than it was heard a kept take is played when it is opened again. */
-private const val OPEN_SPEED = 16.0
-
 /**
  * The bench's state: the settings, the take on the bench, and the
  * microphones on offer. It passes what the user sets to core unchanged and
@@ -247,7 +244,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         FlacKeeper.hold()
         engine.setStripSeconds(stripSeconds(s))
         _openedTake.value = take
-        engine.start(Input.Take(take.dir, OPEN_SPEED), config, 0)
+        engine.start(Input.Take(take.dir), config, 0)
         update { it.copy(pane = Pane.PaperStrip) }
     }
 

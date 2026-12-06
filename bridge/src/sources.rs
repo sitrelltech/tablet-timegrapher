@@ -5,10 +5,10 @@
 //! Three inputs, one path. A microphone's blocks come from Kotlin through
 //! core's [`LiveQueue`], which never waits and counts what it has to drop;
 //! a file is replayed by core's own [`replay_file`], as the desktop app
-//! replays one, and a kept take's hours by its [`replay_files`], as one
-//! sound; and the demo watch is core's synthetic watch, played at its
+//! replays one; and the demo watch is core's synthetic watch, played at its
 //! own speed. Each sends core's [`Event`]s to one worker thread, which
-//! hands them to the [`Session`].
+//! hands them to the [`Session`]. A kept take opened again is read whole
+//! by core instead, on a thread of its own ([`Shared::take`]).
 
 use std::collections::VecDeque;
 use std::path::Path;
@@ -25,6 +25,15 @@ use tg::capture::{self, Block, Capture, Event, Level, LiveQueue};
 use tg::synth::{self, SynthConfig};
 
 use crate::session::{Config, Session};
+
+/// The seconds of an opened take's sound kept for the Scope: as many beats
+/// as it draws at the slowest rate, and some to spare.
+const TAIL_S: f64 = 6.0;
+/// How often a take read whole says how far it has got.
+const READ_SAID_EVERY: Duration = Duration::from_millis(250);
+
+/// A take read whole was let go, and its read stopped.
+struct LetGo;
 
 /// The seconds of sound the level meter looks back over.
 const METER_S: f64 = 1.0;
@@ -54,6 +63,11 @@ impl Meter {
             blocks: VecDeque::new(),
             held: 0,
         }
+    }
+
+    /// A take read whole has got to `seconds` of its sound.
+    fn reached(&mut self, seconds: f64) {
+        self.frames = (seconds.max(0.0) * self.rate) as u64;
     }
 
     fn add(&mut self, samples: &[f32]) {
@@ -165,101 +179,15 @@ pub struct Shared {
     pub kind: &'static str,
     pub label: String,
     pub sample_rate: u32,
-    /// An opened take's moves and breaks still to come, each made as the
-    /// replay reaches it; none for any other input.
-    replay: Mutex<Option<Replay>>,
     /// Whether a thread is reading the trend again ([`Shared::change`]).
     trend_reader: AtomicBool,
     /// Set when the app lets the session go: a trend being read stops.
     gone: AtomicBool,
 }
 
-/// What an opened take noted as it was heard, made again as its replay
-/// reaches each: the changes of position and of Settle at the second of
-/// sound each was made, and the breaks where its sound stopped, at their
-/// frames (DECISIONS 64 and 65).
-struct Replay {
-    moves: VecDeque<(f64, String)>,
-    settles: VecDeque<(f64, f64)>,
-    /// Each break's frame, and the seconds lost there.
-    breaks: VecDeque<(u64, f64)>,
-    /// The microphones it noted it was moved to, each at its second of
-    /// sound: the break there is that move (DECISIONS 69).
-    inputs: VecDeque<(f64, String)>,
-    rate: u32,
-    /// The frames of the take's sound given so far.
-    frames: u64,
-}
-
-impl Replay {
-    /// Give the take's next `block` to `s`: cut at each break inside it,
-    /// given there as its gap was, and each move made once the sound is past
-    /// its second. A move at a break's frame was made before the sound came
-    /// back, so it is made before the break is given.
-    fn feed(&mut self, s: &mut Session, block: Block) {
-        let Block { mut samples, at } = block;
-        loop {
-            self.make_moves(s);
-            match self.breaks.front().copied() {
-                Some((frame, gap_s)) if frame <= self.frames => {
-                    self.breaks.pop_front();
-                    // A move to another microphone noted at this second.
-                    let at = tg::take_length::length_s(frame, self.rate);
-                    while self.inputs.front().is_some_and(|m| m.0 < at - 1e-9) {
-                        self.inputs.pop_front();
-                    }
-                    let moved = self.inputs.front().filter(|m| (m.0 - at).abs() <= 1e-9).map(|m| m.1.clone());
-                    if moved.is_some() {
-                        self.inputs.pop_front();
-                    }
-                    s.replay_break(gap_s, moved.as_deref());
-                }
-                Some((frame, _)) if frame < self.frames + samples.len() as u64 => {
-                    let rest = samples.split_off((frame - self.frames) as usize);
-                    self.frames += samples.len() as u64;
-                    s.feed(Event::Audio(Block { samples, at }));
-                    samples = rest;
-                }
-                _ => {
-                    self.frames += samples.len() as u64;
-                    s.feed(Event::Audio(Block { samples, at }));
-                    break;
-                }
-            }
-        }
-        self.make_moves(s);
-    }
-
-    /// The changes whose second the sound has reached, in seconds of sound
-    /// as the take noted them (`take_length`, the recorder's own count): a
-    /// Settle before a move at the same second, which then settles by it.
-    fn make_moves(&mut self, s: &mut Session) {
-        let heard = tg::take_length::length_s(self.frames, self.rate);
-        while let Some(&(_, settle_s)) = self.settles.front().filter(|c| c.0 <= heard) {
-            self.settles.pop_front();
-            s.set_settle(settle_s);
-        }
-        while self.moves.front().is_some_and(|m| m.0 <= heard) {
-            if let Some((_, code)) = self.moves.pop_front() {
-                s.set_position(&code);
-            }
-        }
-    }
-}
-
 impl Shared {
     fn new(cfg: &Config, live_input: bool, kind: &'static str) -> Result<Arc<Shared>, String> {
-        Shared::with_replay(cfg, live_input, kind, None)
-    }
-
-    fn with_replay(
-        cfg: &Config,
-        live_input: bool,
-        kind: &'static str,
-        replay: Option<Replay>,
-    ) -> Result<Arc<Shared>, String> {
         Ok(Arc::new(Shared {
-            replay: Mutex::new(replay),
             session: Mutex::new(Session::new(cfg, live_input)?),
             meter: Mutex::new(Meter::new(cfg.sample_rate)),
             queue: Mutex::new(None),
@@ -310,52 +238,39 @@ impl Shared {
         Ok(shared)
     }
 
-    /// Open a kept take again: its sound replayed by core as a file is,
-    /// with the watch, calibre, beat rate, lift angle and positions its
-    /// `session.json` records, each change of position made at the second
-    /// it was made. It is read without the tones it notes it was heard
-    /// without, none where it notes none, and no others are looked for; a
-    /// take with no such note is read without the tones typed now. It is
-    /// read with the input clock's correction and the Settle it notes it was
-    /// heard with; one that notes no correction was heard with none, and
-    /// one with no Settle noted settles by today's (DECISIONS 65). Nothing
-    /// is recorded again.
+    /// Open a kept take again, read whole as core reads a take
+    /// (`take::open_files`, which takes its breaks from the `session.json`
+    /// beside its sound), every hour of it, an hour kept as FLAC read as
+    /// its FLAC, on a thread of its own, and made the session's
+    /// ([`Session::read_whole`]): as the desktop app opens one. It was
+    /// heard again through the live analysis, at three or four times its
+    /// speed on the tablet, so a take of four hours took over an hour to
+    /// open (DECISIONS 105). How far the read has got is the take's length
+    /// meanwhile, and letting the take go stops the read.
     ///
-    /// A take of more than an hour is kept an hour to a file. They are
-    /// replayed one after the other as one sound, by core's
-    /// [`replay_files`] for a take kept in parts: nothing between them,
-    /// nothing begun again at an hour's end, and the take's clock running
-    /// on across it, so a change of position in a later hour is made at
-    /// its own second. Where the sound stopped while it was heard, the
-    /// take lists a break, and the replay gives it there as it was given
-    /// then: the time lost is in the take's clock again, and no reading is
-    /// fitted across it (DECISIONS 64).
-    pub fn take(cfg: &Config, dir: &Path, speed: f64) -> Result<Arc<Shared>, String> {
+    /// The take is read with its own settings, positions and Settle, as it
+    /// noted them (DECISIONS 64, 65 and 68), not the bench's.
+    pub fn take(cfg: &Config, dir: &Path) -> Result<Arc<Shared>, String> {
         let kept = crate::catalog::read_take(dir)
             .ok_or_else(|| "This folder holds no take: it has no session.json.".to_string())?;
-        if kept.sound.is_empty() {
+        let Some(first) = kept.sound.first() else {
             return Err("This take was kept without its sound.".to_string());
-        }
-        let cap = capture::replay_files(&kept.sound, kept.name.clone())?;
-        if speed.is_finite() && speed > 0.0 {
-            cap.set_speed(speed as f32);
-        }
+        };
+        let info = tg::audio::info(&tg::audio::kept_path(first).unwrap_or_else(|| first.clone()))
+            .map_err(|e| format!("The take's sound could not be read: {e}"))?;
         // A lift angle is the take's own only where it is neither its
         // calibre's nor core's default: those are found again by name.
         let from_calibre = crate::session::resolve(None, None, &kept.calibre, &[]).lift_deg();
         // Its own Settle as it began, where it noted one; a change after is
         // made at its second (DECISIONS 65).
-        let mut settles: VecDeque<(f64, f64)> = kept.settles.into();
-        let settle_s = match settles.front() {
-            Some(&(at, s)) if at <= 0.0 => {
-                settles.pop_front();
-                s
-            }
+        let settle_s = match kept.settles.first() {
+            Some(&(at, s)) if at <= 0.0 => s,
             _ => cfg.settle_s,
         };
         let cfg = Config {
-            sample_rate: cap.sample_rate,
-            bits: cap.bits,
+            sample_rate: info.sample_rate,
+            // As core's recorder writes a take's sound.
+            bits: 16,
             device: kept.name.clone(),
             watch: kept.watch.clone(),
             calibre: kept.calibre.clone(),
@@ -372,19 +287,99 @@ impl Shared {
             test_measure_s: None,
             ..cfg.clone()
         };
-        let replay = Replay {
-            moves: kept.moves.into(),
-            settles,
-            breaks: kept.breaks.into(),
-            inputs: kept.inputs.into(),
-            rate: cap.sample_rate,
-            frames: 0,
-        };
-        let shared = Shared::with_replay(&cfg, false, "take", Some(replay))?;
-        // A Positions Test kept with it is shown as kept (DECISIONS 76).
-        lock(&shared.session).show_kept_test(crate::positions::Kept::in_take(dir));
-        shared.spawn_capture(cap);
+        let shared = Shared::new(&cfg, false, "take")?;
+        {
+            let mut s = lock(&shared.session);
+            // A Positions Test kept with it is shown as kept (DECISIONS 76).
+            s.show_kept_test(crate::positions::Kept::in_take(dir));
+            s.begin_reading();
+        }
+        // Not waited for: let go part way, the read stops at its next look at
+        // how far it has got, and core's threads finish the parts in hand on
+        // their own, seconds on the tablet; nothing is made of it (as a
+        // positions table being built, DECISIONS 84).
+        let me = shared.clone();
+        if let Err(e) = std::thread::Builder::new().name("tg-open".into()).spawn(move || me.read_whole(&kept)) {
+            lock(&shared.session).read_failed(format!("The take could not be opened: {e}"));
+            shared.ended.store(true, Ordering::Relaxed);
+        }
         Ok(shared)
+    }
+
+    /// Read the take `kept` whole and make it the session's; its last
+    /// seconds of sound, for the Scope, read beside it. On the take's own
+    /// thread.
+    fn read_whole(self: &Arc<Self>, kept: &crate::catalog::Kept) {
+        let settings = lock(&self.session).whole_settings();
+        let me = self.clone();
+        let files = kept.sound.clone();
+        let tail = std::thread::Builder::new()
+            .name("tg-tail".into())
+            .spawn(move || crate::whole::tail_of(&files, TAIL_S, || me.let_go_already()))
+            .ok();
+        let mut said = Instant::now();
+        let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            tg::take::open_files(&kept.sound, None, &settings, |_| Ok(None), |_| Ok(None), |done_s, _| {
+                // Let go: the read stops here, and nothing is made of it.
+                if self.let_go_already() {
+                    std::panic::resume_unwind(Box::new(LetGo));
+                }
+                if said.elapsed() >= READ_SAID_EVERY {
+                    said = Instant::now();
+                    lock(&self.meter).reached(done_s);
+                    self.put(|s| s.reading_to(done_s));
+                }
+            })
+        }));
+        let tail = tail.and_then(|t| t.join().ok()).flatten();
+        match read {
+            Ok(Ok(opened)) => {
+                {
+                    let mut s = lock(&self.session);
+                    // Let go or stopped as the read ended: nothing is made of it.
+                    if self.let_go_already() {
+                        return;
+                    }
+                    s.read_whole(opened, kept, &settings.stream, tail);
+                    self.passes.store(s.passes(), Ordering::Relaxed);
+                }
+                // Its trend read here, off the lock, before the take is said
+                // to be open: heard again, it was read as the take was.
+                while self.read_trend() {}
+                let mut s = lock(&self.session);
+                if self.let_go_already() {
+                    return;
+                }
+                s.opened();
+                lock(&self.meter).reached(s.duration_s());
+                self.passes.store(s.passes(), Ordering::Relaxed);
+                self.ended.store(true, Ordering::Relaxed);
+            }
+            Ok(Err(why)) => {
+                let mut s = lock(&self.session);
+                if self.let_go_already() {
+                    return;
+                }
+                s.read_failed(format!("The take could not be read: {why}"));
+                self.passes.store(s.passes(), Ordering::Relaxed);
+                self.ended.store(true, Ordering::Relaxed);
+            }
+            Err(panic) if panic.is::<LetGo>() => {}
+            Err(panic) => {
+                let why = panic
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| panic.downcast_ref::<&str>().map(|s| (*s).to_string()))
+                    .unwrap_or_else(|| "the take could not be read".to_string());
+                *lock(&self.failed) = Some(why);
+                self.passes.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// Whether the take is to be read no further: stopped, or let go.
+    fn let_go_already(&self) -> bool {
+        self.stop.load(Ordering::Relaxed) || self.gone.load(Ordering::Relaxed)
     }
 
     /// Play core's synthetic watch.
@@ -463,11 +458,7 @@ impl Shared {
         }
         let fed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut s = lock(&self.session);
-            // An opened take's moves and breaks, as its sound reaches them.
-            match (ev, lock(&self.replay).as_mut()) {
-                (Event::Audio(b), Some(replay)) => replay.feed(&mut s, b),
-                (ev, _) => s.feed(ev),
-            }
+            s.feed(ev);
             (s.passes(), s.ended())
         }));
         match fed {

@@ -25,7 +25,9 @@
 //! - [`positions`]: the Positions Test, led and read as the desktop app
 //!   leads and reads it, with core's session figures for its table.
 //! - [`sources`]: the three inputs (microphone, a replayed file, core's
-//!   synthetic watch), all feeding one path.
+//!   synthetic watch), all feeding one path, and a kept take opened again.
+//! - [`whole`]: a kept take read whole, as core reads one, put on the
+//!   clock it was heard on.
 //! - [`tones`]: the steady tones a microphone carries in, found so that
 //!   core's notches can be given them. It picks frequencies; the notches
 //!   and every reading are core's.
@@ -40,6 +42,7 @@ pub mod positions;
 pub mod session;
 pub mod sources;
 pub mod tones;
+pub mod whole;
 
 /// The version of timegrapher-core built in, from Cargo.lock.
 pub const CORE_VERSION: &str = env!("TG_CORE_VERSION");

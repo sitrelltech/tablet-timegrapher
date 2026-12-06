@@ -325,7 +325,7 @@ class BridgeTest {
             assertTrue(kept.breaks in 1..2)
 
             // Opened again: its own watch, its sound, and the figures it was kept with.
-            Session.take(SessionConfig(watch = "Another Watch", position = "CR"), kept.dir, 20.0).use { again ->
+            Session.take(SessionConfig(watch = "Another Watch", position = "CR"), kept.dir).use { again ->
                 await("the take's end", 60_000) { again.snapshot(30.0)?.ended == true }
                 again.stop()
                 val opened = again.snapshot(30.0)!!

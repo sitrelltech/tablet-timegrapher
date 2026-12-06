@@ -709,7 +709,7 @@ fn a_take_with_breaks_opens_again_with_them() {
         average_s: 20.0,
         ..Default::default()
     };
-    let again = Shared::take(&bench, &take, 20.0).expect("the take opens");
+    let again = Shared::take(&bench, &take).expect("the take opens");
     let started = std::time::Instant::now();
     while !lock(&again.session).ended() {
         assert!(started.elapsed().as_secs() < 120, "the take never ended");
@@ -720,19 +720,28 @@ fn a_take_with_breaks_opens_again_with_them() {
     let numbers = |v: &Value| -> Vec<f64> { v.as_array().expect("a list").iter().map(num).collect() };
     // The take's length with the time lost, as heard.
     assert_eq!(num(&opened["recorded_s"]), num(&heard["recorded_s"]), "the take's length with its gaps");
-    // A reading a second, none in the time lost: the same seconds as heard
-    // (the newest, at the take's end, is where its last block ended).
+    // A reading a second, none in the time lost: the seconds heard. Read
+    // whole, as core reads a take, nothing is read across a break, so the
+    // seconds at a gap's two edges have no reading; nor has the first, and
+    // the newest is at the take's end (DECISIONS 105).
     let whole = |v: &Value| -> Vec<f64> { numbers(&v["trend"]["t_s"]).into_iter().filter(|t| t.fract() == 0.0).collect() };
     let (was, now) = (whole(&heard), whole(&opened));
+    let gaps = [(20.0, 23.0), (38.0, 41.0)];
+    let in_a_gap = |t: f64| gaps.iter().any(|&(a, b)| t > a && t < b);
+    let at_an_edge = |t: f64| t < 2.0 || gaps.iter().any(|&(a, b)| t == a || t == b);
     assert!(!was.iter().any(|&t| t > 20.0 && t < 23.0), "none in the first gap: {was:?}");
-    assert_eq!(now, was, "the trend's seconds");
+    assert!(!now.iter().any(|&t| in_a_gap(t)), "none in the gaps: {now:?}");
+    let missed: Vec<f64> = was.iter().copied().filter(|&t| !at_an_edge(t) && !now.contains(&t)).collect();
+    assert!(missed.is_empty(), "every second heard is read: {missed:?} missing from {now:?}");
+    let more: Vec<f64> = now.iter().copied().filter(|&t| t < 66.0 && !was.contains(&t)).collect();
+    assert!(more.is_empty(), "no second read that was not heard: {more:?}");
     // Where the readings start afresh (the move, the end of its settling),
-    // as heard to a block of the microphone's.
+    // as heard to a block of the microphone's; and, read whole, at each
+    // break, where core's reading of a take cuts too.
     let (was, now) = (numbers(&heard["strip"]["breaks"]), numbers(&opened["strip"]["breaks"]));
-    assert_eq!(now.len(), was.len(), "opened: {now:?}, heard: {was:?}");
-    for (a, b) in now.iter().zip(&was) {
-        assert!((a - b).abs() <= 0.1 + 1e-9, "readings start afresh at {a} s, heard at {b} s");
-    }
+    let breaks: Vec<f64> = now.iter().copied().filter(|&a| !was.iter().any(|b| (a - b).abs() <= 0.1 + 1e-9)).collect();
+    assert_eq!(breaks, vec![20.0, 38.0], "opened: {now:?}, heard: {was:?}");
+    assert_eq!(now.len(), was.len() + 2, "opened: {now:?}, heard: {was:?}");
     let said: Vec<&str> = opened["status"]["notices"]
         .as_array()
         .expect("notices")
@@ -793,7 +802,7 @@ fn a_take_opens_with_its_own_correction_settle_and_notches() {
         notch_hz: vec![9000.0],
         ..Default::default()
     };
-    let again = Shared::take(&bench, &take, 20.0).expect("the take opens");
+    let again = Shared::take(&bench, &take).expect("the take opens");
     let started = std::time::Instant::now();
     while !lock(&again.session).ended() {
         assert!(started.elapsed().as_secs() < 120, "the take never ended");
@@ -931,7 +940,7 @@ fn a_take_moved_to_another_microphone_breaks_there() {
         average_s: 20.0,
         ..Default::default()
     };
-    let again = Shared::take(&bench, &take, 20.0).expect("the take opens");
+    let again = Shared::take(&bench, &take).expect("the take opens");
     let started = std::time::Instant::now();
     while !lock(&again.session).ended() {
         assert!(started.elapsed().as_secs() < 120, "the take never ended");
@@ -1360,7 +1369,7 @@ fn a_kept_take_is_listed_and_opens_again_as_it_was_heard() {
         settle_s: 5.0,
         ..Default::default()
     };
-    let again = Shared::take(&bench, &take, 20.0).expect("the take opens");
+    let again = Shared::take(&bench, &take).expect("the take opens");
     assert_eq!(again.kind, "take");
     let started = std::time::Instant::now();
     while !lock(&again.session).ended() {
@@ -1414,6 +1423,135 @@ fn kept_in_hours(take: &std::path::Path, to: &std::path::Path, sound: &tg::Audio
     std::fs::write(to.join(tg::take::RECORD), record.to_string()).unwrap();
 }
 
+/// A lift picked while a take is read whole holds once it is read: the read
+/// began with the lift before, and the engine made from it is brought to
+/// the one picked, as the desktop app brings an opened take's engine to a
+/// change made while it opened (DECISIONS 105).
+#[test]
+fn a_lift_picked_while_a_take_is_read_whole_holds() {
+    let dir = common::Scratch::new("read-lift");
+    let audio = watch(30.0, 28_800, 270.0, 5.0, 0.4);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        save_dir: Some(dir.to_string_lossy().into_owned()),
+        software: "tgbridge test".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    feed(&mut s, &audio.samples, audio.sample_rate);
+    let rec = s.stop().expect("the take's recorder");
+    let take = rec.finish_as_flac(s.result_doc()).expect("the take is finished");
+    let kept = catalog::read_take(&take).expect("the take reads");
+
+    let mut opened = Session::new(&Config { sample_rate: audio.sample_rate, ..Default::default() }, false).expect("a session");
+    opened.begin_reading();
+    let settings = opened.whole_settings();
+    let read = tg::take::open_files(&kept.sound, None, &settings, |_| Ok(None), |_| Ok(None), |_, _| {}).expect("read whole");
+    // Picked as it is read.
+    opened.retune(None, Some(44.0), "");
+    opened.read_whole(read, &kept, &settings.stream, None);
+    opened.opened();
+    let snap = opened.snapshot(30.0);
+    assert_eq!(num(&snap["cards"]["lift"]["deg"]), 44.0, "the lift picked");
+    let amplitude = num(&snap["reading"]["amplitude_deg"]);
+    println!("read at 52°, made at 44°: {amplitude:.1}°");
+    assert!(amplitude < 260.0, "read at 44°, the amplitude falls: {amplitude}");
+}
+
+/// A take of more than an hour whose last hour was kept as FLAC after its
+/// `session.json` was written, which still names that hour's WAV, now gone:
+/// read whole, the FLAC is read in its place, and the take opens with both
+/// hours (DECISIONS 49 and 105).
+#[test]
+fn a_take_whose_last_hour_is_kept_as_flac_since_opens_whole() {
+    let dir = common::Scratch::new("hours-flac");
+    let audio = watch(50.0, 21_600, 260.0, -4.0, 0.4);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        save_dir: Some(dir.to_string_lossy().into_owned()),
+        software: "tgbridge test".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    feed(&mut s, &audio.samples, audio.sample_rate);
+    let rec = s.stop().expect("the take's recorder");
+    let heard = rec.finish_as_flac(s.result_doc()).expect("the take is finished");
+    let sound = tg::audio::load(&heard.join("audio-001.flac")).expect("its sound");
+    let (n, cut) = (sound.samples.len(), 20 * sound.sample_rate as usize);
+    let take = dir.join("hours");
+    kept_in_hours(&heard, &take, &sound, &[(0..cut, true), (cut..n, false)]);
+    // The last hour kept as FLAC since: its WAV is gone.
+    tg::flac::keep_as_flac(&take.join("audio-002.wav")).expect("kept as FLAC");
+    assert!(!take.join("audio-002.wav").exists() && take.join("audio-002.flac").is_file());
+    let named: Value = serde_json::from_str(&std::fs::read_to_string(take.join(tg::take::RECORD)).unwrap()).unwrap();
+    assert_eq!(named["segments"], serde_json::json!(["audio-001.flac", "audio-002.wav"]), "its record names the WAV");
+    let again = Shared::take(&Config::default(), &take).expect("the take opens");
+    let started = std::time::Instant::now();
+    while !lock(&again.session).ended() {
+        assert!(started.elapsed().as_secs() < 120, "the take never ended");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    again.stop();
+    let opened = lock(&again.session).snapshot(30.0);
+    assert!(opened["error"].is_null(), "{}", opened["error"]);
+    assert_eq!(num(&opened["recorded_s"]), 50.0, "both hours read");
+    assert!(num(&opened["beats_heard"]) > 0.9 * 50.0 * 6.0, "{} beats", opened["beats_heard"]);
+}
+
+/// A take read whole says how far the read has got as it goes, as its
+/// length, and stops reading when it is let go: a take of hours is one
+/// long read on the tablet (DECISIONS 105).
+#[test]
+fn a_take_read_whole_says_how_far_it_has_got_and_stops_when_let_go() {
+    let dir = common::Scratch::new("read-whole");
+    let cfg = Config {
+        save_dir: Some(dir.to_string_lossy().into_owned()),
+        software: "tgbridge test".into(),
+        ..Default::default()
+    };
+    let demo = Demo {
+        seconds: 600.0,
+        speed: 1000.0,
+        ..Default::default()
+    };
+    let heard = Shared::demo(&cfg, &demo).expect("the demo watch starts");
+    while !lock(&heard.session).ended() {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    heard.stop();
+    let take = std::path::PathBuf::from(
+        lock(&heard.session).snapshot(30.0)["status"]["take_dir"].as_str().expect("a take folder").to_string(),
+    );
+    drop(heard);
+
+    // Read to its end: its length grows as the read goes, then is the take's.
+    let again = Shared::take(&Config::default(), &take).expect("the take opens");
+    let mut said = Vec::new();
+    let started = std::time::Instant::now();
+    while !lock(&again.session).ended() {
+        assert!(started.elapsed().as_secs() < 120, "the take never ended");
+        said.push(num(&lock(&again.session).snapshot(30.0)["recorded_s"]));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    again.stop();
+    let length = num(&lock(&again.session).snapshot(30.0)["recorded_s"]);
+    println!("said {} lengths on the way, up to {:?}; the take {length} s", said.len(), said.last());
+    assert!((length - 600.0).abs() < 0.1, "{length}");
+    assert!(said.windows(2).all(|w| w[1] >= w[0]), "the length only grows as it is read");
+    assert!(said.iter().any(|&s| s > 0.0 && s < length), "a length on the way: {said:?}");
+
+    // Let go as soon as it opens: the read stops, nothing more is made of it.
+    let again = Shared::take(&Config::default(), &take).expect("the take opens");
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    let letting_go = std::time::Instant::now();
+    again.let_go();
+    again.stop();
+    let took = letting_go.elapsed();
+    println!("let go in {took:?}");
+    assert!(took.as_secs_f64() < 0.5, "the read stopped when let go, in {took:?}");
+    assert!(!lock(&again.session).ended(), "never opened");
+}
+
 /// A take of more than an hour is kept an hour to a file. Opened again,
 /// its hours play one after the other as one sound: its length and its
 /// beats are the whole take's, nothing is begun again where a file ends,
@@ -1464,7 +1602,7 @@ fn a_take_kept_in_two_files_opens_again_with_both() {
     };
     let open = |take: &std::path::Path| {
         let started = std::time::Instant::now();
-        let again = Shared::take(&bench, take, 50.0).expect("the take opens");
+        let again = Shared::take(&bench, take).expect("the take opens");
         while !lock(&again.session).ended() {
             assert!(started.elapsed().as_secs() < 120, "the take never ended");
             std::thread::sleep(std::time::Duration::from_millis(10));
@@ -1643,7 +1781,7 @@ fn a_kept_tests_results_stay_beside_its_take() {
     // Opened again, the pane shows the test as it was kept: its own figures,
     // not the take's sound read again by its marked positions, which reads
     // other stretches (DECISIONS 76).
-    let again = Shared::take(&Config::default(), &take, 50.0).expect("the take opens");
+    let again = Shared::take(&Config::default(), &take).expect("the take opens");
     let started = std::time::Instant::now();
     while !lock(&again.session).ended() {
         assert!(started.elapsed().as_secs() < 120, "the take never ended");

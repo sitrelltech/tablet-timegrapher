@@ -2736,3 +2736,68 @@ folder is now taken away when the test is done, whether it passed or not
 (`tests/common`'s `Scratch`, and the same in the tones file's own unit
 tests). A full run now leaves none. The folders left by earlier runs are
 the owner's to delete.
+
+### 105. A kept take opens as one read of its sound, as core reads a take
+
+An opened take was heard again through the live analysis (14), as fast as
+the analysis would go: on the tablet three or four times its own speed, so
+a take of four hours took over an hour to open, with a core busy
+throughout (46). The outside review of 2026-12-06 (LT12) asked for 46's
+plan, and the owner for it to be done.
+
+An opened take is now read whole, as core and the desktop app read a kept
+take. Core's `take::open_files` reads all its sound in one go, on a thread
+of its own (an hour kept as FLAC read as its FLAC, its breaks taken from
+the `session.json` beside it), and the engine is made from the beats it
+found (`LiveAnalyzer::from_log`), as the desktop's `ready_engine` makes
+one, with nothing read across a break, a move or a settle's end (core's
+`reading_cuts`). On this PC a ten-minute take, its trend and all, opened in
+1.03 s, where hearing it again at full speed took 7.12 s.
+
+What the replay gave stands:
+- The take's clock. Core's read keeps the sound's own clock, without the
+  time lost at a break, while a take heard here holds that time, and
+  opened keeps the length it was heard at and its changes at their seconds
+  (64). So core's log is put on the take's clock (`whole::TakeClock`):
+  every time in it after a break moves on by the time lost there. Nothing
+  is read again; the beats keep core's numbers.
+- Its own settings, positions, Settle, notches ("notch none" too) and clock
+  correction as it noted them (64, 65 and 68): core reads it with the
+  analysis it is heard with, notches and all, and its correction is put on
+  its rates once, as when it was heard.
+- Each break said where it was, a move to another microphone with it (69),
+  and a Positions Test kept with it shown as kept (76).
+- The Scope: an engine made from beats keeps no sound, so the take's last
+  six seconds are read beside it, for the Scope.
+
+What changes:
+- Nothing is read across a break, as core reads a take: the seconds at a
+  gap's two edges have no reading, the strip's points where readings start
+  afresh include each break, and the take reads closer to the watch: the
+  synthetic watch at +5 s/d read +5.000 opened, where heard it read +4.993.
+  64's test held the opened take's trend to the heard one's seconds
+  exactly; it now holds it to every second heard but the first and each
+  gap's two edges, with none in a gap, and the rest of it is as it was.
+- While it is read, how far the read has got is the take's length on the
+  Listen card and the status line, said four times a second, beside the
+  readings kept at its Stop (46). Its cards fill in once it is read, its
+  trend read before it is said to be open.
+- Stop or Close while it is read stops the read at its next look at how
+  far it has got. Core's threads finish the parts in hand on their own,
+  seconds on the tablet, and nothing is made of it (as a positions table
+  being built, 84). Stopped part way, it shows nothing, where the replay
+  showed what it had heard.
+- A beat rate, lift or calibre changed while it is read is brought to the
+  engine once it is read, as the desktop does.
+
+Tests: `whole::tests::the_takes_clock_holds_the_time_lost_at_its_breaks`;
+`tones::a_take_heard_with_a_notch_opens_whole_with_it` (heard with a notch,
+a 4 kHz tone over the watch, opened at +4.0040 s/d as heard, where read
+with no notch it reads +4.0473, as it did with the read's notch taken
+out); `synthetic::a_take_whose_last_hour_is_kept_as_flac_since_opens_whole`
+(its record names the WAV, which is gone); `synthetic::a_take_read_whole_says_how_far_it_has_got_and_stops_when_let_go`
+(let go in microseconds, where waiting on core's threads took 0.6 s on
+this PC); `synthetic::a_lift_picked_while_a_take_is_read_whole_holds`
+(fails with the catch-up taken out). The tests that pinned 64, 65, 68 and
+76 pass, 64's narrowed as said; so do the device tests that open takes,
+`OpenWhileKeepingTest` among them.

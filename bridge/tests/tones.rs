@@ -249,7 +249,7 @@ fn moves_while_the_first_sound_is_held_are_kept_as_made() {
         average_s: 20.0,
         ..Default::default()
     };
-    let again = Shared::take(&bench, &take, 50.0).expect("the take opens");
+    let again = Shared::take(&bench, &take).expect("the take opens");
     let started = std::time::Instant::now();
     while !lock(&again.session).ended() {
         assert!(started.elapsed().as_secs() < 120, "the take never ended");
@@ -304,7 +304,7 @@ fn a_take_notes_its_notches_and_opens_again_with_them() {
         average_s: 20.0,
         ..Default::default()
     };
-    let again = Shared::take(&bench, &take, 50.0).expect("the take opens");
+    let again = Shared::take(&bench, &take).expect("the take opens");
     let started = std::time::Instant::now();
     while !lock(&again.session).ended() {
         assert!(started.elapsed().as_secs() < 120, "the take never ended");
@@ -521,6 +521,43 @@ fn a_take_moved_to_another_microphone_remembers_no_tones() {
         println!("moved {when} the first look: {known}");
         assert!(known["inputs"].as_array().is_none_or(Vec::is_empty), "nothing remembered: {known}");
     }
+}
+
+/// A take heard with a notch opens with it, read whole: its kept sound
+/// holds the tone, and core reads the take with the take's own notches,
+/// as the replay heard it with them, so it reads as heard. A tone at 4 kHz
+/// moves the synthetic watch's rate by 0.04 s/d with no notch: read
+/// without one, the opened take would read that (DECISIONS 105).
+#[test]
+fn a_take_heard_with_a_notch_opens_whole_with_it() {
+    let folder = scratch("notch-whole");
+    let sound = watch_with(40.0, &[Tone(4000.0, 0.2, 0.0)]);
+    let (_, plain) = heard(Config::default(), &sound, false);
+    let cfg = Config {
+        notch_hz: vec![4000.0],
+        save_dir: Some(folder.to_string_lossy().into_owned()),
+        software: "tgbridge test".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&config(cfg), true).expect("a session starts");
+    feed(&mut s, &sound, SystemTime::now());
+    let rec = s.stop().expect("the take's recorder");
+    let take = rec.finish_as_flac(s.result_doc()).expect("the take is finished");
+    let was = s.snapshot(30.0);
+    let again = Shared::take(&Config { average_s: 20.0, ..Default::default() }, &take).expect("the take opens");
+    let started = std::time::Instant::now();
+    while !lock(&again.session).ended() {
+        assert!(started.elapsed().as_secs() < 120, "the take never ended");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    again.stop();
+    let opened = lock(&again.session).snapshot(30.0);
+    let rate = |v: &Value| v["reading"]["rate_s_per_day"].as_f64();
+    println!("no notch {:?} | heard with it {:?} | opened whole {:?}", rate(&plain), rate(&was), rate(&opened));
+    let (plain_rate, heard_rate, opened_rate) =
+        (rate(&plain).expect("a rate with no notch"), rate(&was).expect("a rate heard"), rate(&opened).expect("a rate opened"));
+    assert!((plain_rate - heard_rate).abs() > 0.02, "the tone moves the rate with no notch");
+    assert!((opened_rate - heard_rate).abs() < 0.005, "opened {opened_rate:+.4} s/d, heard {heard_rate:+.4} s/d");
 }
 
 /// Where `scripts/tones-crosscheck.sh` puts recordings on an Android

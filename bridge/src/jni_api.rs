@@ -664,20 +664,19 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_fullWi
     })
 }
 
-/// Open a kept take again: its sound replayed with the settings and
-/// positions its session.json records.
+/// Open a kept take again: read whole by core, with the settings and
+/// positions its session.json records (DECISIONS 105).
 #[no_mangle]
 pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_openTake<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     settings: JString<'l>,
     dir: JString<'l>,
-    speed: jdouble,
 ) -> jlong {
     guard(&mut env, 0, |env| {
         let cfg = config(env, &settings)?;
         let dir = text(env, &dir);
-        open(Shared::take(&cfg, Path::new(&dir), speed))
+        open(Shared::take(&cfg, Path::new(&dir)))
     })
 }
 

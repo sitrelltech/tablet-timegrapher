@@ -99,7 +99,7 @@ fn a_take_left_unstopped_is_brought_up_to_its_sound_to_keep() {
     // And it reads as a take, and opens again with all its sound.
     let kept = catalog::read_take(&dir).expect("it reads as a take");
     assert!(!kept.sound.is_empty());
-    let shared = Shared::take(&Config::default(), &dir, 50.0).expect("it opens");
+    let shared = Shared::take(&Config::default(), &dir).expect("it opens");
     let started = std::time::Instant::now();
     while !lock(&shared.session).ended() {
         assert!(started.elapsed().as_secs() < 60, "the opened take never ended");
@@ -159,7 +159,7 @@ fn a_take_killed_part_way_is_kept_with_the_sound_on_disk() {
     assert_eq!(mended["length_s"].as_f64(), Some(length));
     assert!((record(&killed)["duration_s"].as_f64().expect("a length") - length).abs() < 1e-6);
     assert!(!killed.join(tg::take::CLOCK_LOG).exists(), "no clock log");
-    let shared = Shared::take(&Config::default(), &killed, 50.0).expect("it opens");
+    let shared = Shared::take(&Config::default(), &killed).expect("it opens");
     let started = std::time::Instant::now();
     while !lock(&shared.session).ended() {
         assert!(started.elapsed().as_secs() < 60, "the opened take never ended");

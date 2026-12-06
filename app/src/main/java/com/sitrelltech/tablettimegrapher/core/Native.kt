@@ -44,8 +44,11 @@ object Native {
     /** About [seconds] of the demo watch's sound, for a test to feed back in as a microphone's blocks. */
     @JvmStatic external fun demoSound(demo: String, sampleRate: Int, seconds: Double): FloatArray
 
-    /** Open a kept take again: its sound replayed with the settings and positions its session.json records. */
-    @JvmStatic external fun openTake(settings: String, dir: String, speed: Double): Long
+    /**
+     * Open a kept take again: read whole by core, on a thread of its own, with the settings and positions
+     * its session.json records; how far the read has got is its length meanwhile (DECISIONS 105).
+     */
+    @JvmStatic external fun openTake(settings: String, dir: String): Long
 
     /** The full-wind Positions Tests kept in [dir] that a test run now, 24 hours after winding, can be set against. */
     @JvmStatic external fun fullWinds(dir: String): String

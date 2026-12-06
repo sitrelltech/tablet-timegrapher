@@ -300,11 +300,12 @@ They are kept on the tablet under
 computer sees over USB. `timegrapher analyze audio-001.flac` reads a take's
 sound. A take of more than an hour is kept an hour to a file
 (`audio-002.flac` and on, which its `session.json` lists in order), and
-the app opens it again with every hour, played one after the other as one
-sound. Opening hears the take again through the analysis: on the tablet that
-is a few times as fast as it was heard, so a long take takes a while. The
-bench says how long it is while it opens, and shows the readings kept at its
-Stop at once (DECISIONS 46). It is shown and read with its own calibre, beat
+the app opens it again with every hour, read one after the other as one
+sound. Opening reads the take whole, as core and the desktop app read a
+take, which is many times quicker than hearing it again through the
+analysis, as the app did; a take of hours still takes a while on the
+tablet. The bench says how far the read has got and how long the take is,
+and shows the readings kept at its Stop at once (DECISIONS 46 and 105). It is shown and read with its own calibre, beat
 rate and lift, not those in Settings; a change of one, on the Calibre card or
 in Settings, reads it again with that one changed (DECISIONS 85).
 A take the app could not stop (the app closed or killed while it listened,
@@ -409,10 +410,9 @@ line (70).
   bench.
 - Stop finishes a take; there is no pause and resume.
 - From the desktop app, not built: the library of watches, masks and the
-  Position Brush on the strip, looking back along the strip, opening a
-  take as one read of the file, Dynamic Poise, the Complication and Power
-  Reserve tests, the Steadiness panes, and the sound card clock
-  measurement.
+  Position Brush on the strip, looking back along the strip, Dynamic
+  Poise, the Complication and Power Reserve tests, the Steadiness panes,
+  and the sound card clock measurement.
 - Only a microphone take is kept, so only a test heard through the
   microphone leaves results for a 24 Hours After test to be set against.
 - Nothing is reported to any other program. The readings leave the bridge

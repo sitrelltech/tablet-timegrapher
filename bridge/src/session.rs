@@ -667,6 +667,14 @@ pub struct Session {
     /// without: each one's frequency, when it was seen, and whether the
     /// input's next take is read without it.
     came_up: Vec<(f64, f64, bool)>,
+
+    /// While a take opened from Takes is read whole: the seconds of its
+    /// sound read so far, said as its length meanwhile (DECISIONS 105).
+    reading: Option<f64>,
+    /// An opened take's last seconds of sound and the second on its clock
+    /// they begin at: what the Scope draws, as the engine, made from the
+    /// beats read, keeps no sound of its own.
+    tail: Option<(f64, Vec<f32>)>,
 }
 
 /// The take's own table of positions, to be built off the session's lock
@@ -959,6 +967,8 @@ impl Session {
             typed,
             notches,
             came_up: Vec::new(),
+            reading: None,
+            tail: None,
         };
         // Whether it plugs in is not known until Android has routed to it.
         session.set_input(&cfg.input_key, &cfg.device, false);
@@ -1267,6 +1277,200 @@ impl Session {
         if self.looked || self.held as f64 >= HOLD_MOST_S * rate as f64 {
             self.release();
         }
+    }
+
+    /// The settings a kept take is read whole with: the analysis it is
+    /// heard with here (its beat rate, lift, escapement and notches), on its
+    /// sound card's own clock, as its own correction is put on its rates
+    /// here, as when it was heard (DECISIONS 68 and 105).
+    pub fn whole_settings(&self) -> tg::take::EntrySettings {
+        tg::take::EntrySettings {
+            stream: tg::stream::StreamConfig {
+                analysis: self.live.config().analysis.clone(),
+                ..Default::default()
+            },
+            card_clock: true,
+            settle_s: None,
+        }
+    }
+
+    /// A take opened from Takes is about to be read whole.
+    pub fn begin_reading(&mut self) {
+        self.reading = Some(0.0);
+    }
+
+    /// How far the take being read whole has got, seconds of its sound.
+    /// True: something new to draw.
+    pub fn reading_to(&mut self, s: f64) -> bool {
+        self.reading = Some(s);
+        self.passes += 1;
+        true
+    }
+
+    /// The take could not be read whole, `why`: said, and it ends.
+    pub fn read_failed(&mut self, why: String) {
+        self.reading = None;
+        self.error = Some(why);
+        self.ended = true;
+        self.passes += 1;
+    }
+
+    /// A kept take read whole by core (`take::open_files`), made this
+    /// session's, as the desktop app makes an opened take's engine from the
+    /// beats read (its `ready_engine`): the engine from core's log, put on
+    /// the take's clock ([`crate::whole::TakeClock`]); the positions, Settle
+    /// and microphones the take noted, each at its second; nothing read
+    /// across a break, a move or a settle's end (core's `reading_cuts`); its
+    /// own clock correction on its rates; each break said where it was; and
+    /// then stopped, as Stop leaves a take heard to its end. Its sound was
+    /// heard again through the live analysis, at three or four times its
+    /// speed on the tablet (DECISIONS 46, 64, 65, 68 and 105).
+    pub fn read_whole(
+        &mut self,
+        opened: tg::take::OpenedEntry,
+        kept: &crate::catalog::Kept,
+        read_with: &tg::stream::StreamConfig,
+        tail: Option<Vec<f32>>,
+    ) {
+        let rate = self.live.sample_rate();
+        let listed: Vec<(f64, f64)> = kept
+            .breaks
+            .iter()
+            .map(|&(frame, gap)| (tg::take_length::length_s(frame, rate), gap))
+            .collect();
+        let clock = crate::whole::TakeClock::new(&listed);
+        let mut log = opened.log;
+        clock.put_on(&mut log);
+
+        // The positions and Settle the take noted, each at its second of
+        // sound: a Settle before a move at the same second, which then
+        // settles by it; a move to the position it is in is none, as when
+        // it was heard.
+        let mut settle_s = self.settle_s;
+        let mut settle_changes = kept.settles.iter().peekable();
+        let mut moves: Vec<(f64, Position)> = self.moves.first().copied().into_iter().collect();
+        let mut settles: Vec<(f64, f64)> = Vec::new();
+        for (s, code) in &kept.moves {
+            while let Some(&(_, settle)) = settle_changes.next_if(|c| c.0 <= *s) {
+                settle_s = settle.max(0.0);
+            }
+            let Some(pos) = Position::parse(code) else {
+                continue;
+            };
+            if moves.last().is_some_and(|m| m.1 == pos) {
+                continue;
+            }
+            let at = clock.at(*s);
+            if at <= 0.0 {
+                if let Some(first) = moves.first_mut() {
+                    first.1 = pos;
+                }
+                continue;
+            }
+            moves.push((at, pos));
+            if settle_s > 0.0 {
+                settles.push((at, at + settle_s));
+            }
+        }
+        for &(_, settle) in settle_changes {
+            settle_s = settle.max(0.0);
+        }
+
+        // Nothing read across a break, a move or a settle's end.
+        let breaks: Vec<breaks::Break> = opened
+            .breaks
+            .iter()
+            .map(|b| breaks::Break {
+                audio_s: clock.at(b.audio_s),
+                gap_s: b.gap_s,
+            })
+            .collect();
+        let changes: Vec<f64> = moves.iter().map(|m| m.0).collect();
+        let mut live = LiveAnalyzer::from_log(log, self.live.config().clone());
+        live.set_breaks(tg::take::reading_cuts(&breaks, &changes, &settles));
+        // A beat rate, lift or calibre changed while the take was read: the
+        // engine brought to it, each by the engine's own setter, as the
+        // desktop app brings an opened take's engine (its `retune`).
+        let (was, now) = (&read_with.analysis, &self.resolved.live.analysis);
+        if now.bph != was.bph {
+            live.set_bph(now.bph);
+        }
+        if self.resolved.lift_deg() != was.amplitude.lift_deg {
+            live.set_lift(self.resolved.lift_deg());
+        }
+        if now.lift_known != was.lift_known {
+            live.set_known(now.lift_known, false);
+        }
+        if now.amplitude.escapement != was.amplitude.escapement {
+            live.set_escapement(now.amplitude.escapement);
+        }
+        self.live = live;
+        let end = self.live.duration_s();
+        self.follow_clock(end);
+
+        if let Some(&(_, last)) = moves.last() {
+            self.position = last;
+            self.info.position = last.common().to_string();
+        }
+        self.settle_to = settles.last().map(|s| s.1).filter(|&to| to > end);
+        self.moves = moves;
+        self.settles = settles;
+        self.settle_s = settle_s;
+        self.skipped = clock.stretches();
+        self.skipped_ahead = 0;
+
+        // Each break said where it was, as when the take was heard: a move
+        // to another microphone at its second said with it (DECISIONS 69).
+        for &(s, gap) in &listed {
+            let at = clock.at(s) + gap.max(0.0);
+            let moved = kept.inputs.iter().find(|m| (m.0 - s).abs() <= 1e-9).map(|m| m.1.clone());
+            let text = if gap > 0.0 {
+                Some(format!(
+                    "The sound stopped for {} s. That time is left out as a break.",
+                    figure_text::fixed_text(gap, 1)
+                ))
+            } else if moved.is_none() {
+                Some(breaks::GLITCH_TEXT.to_string())
+            } else {
+                None
+            };
+            if let Some(text) = text {
+                self.notices.push_back((at, text));
+            }
+            if let Some(name) = moved {
+                self.notices.push_back((at, format!("The sound now comes from {name}.")));
+                self.input_name = Some(name);
+            }
+        }
+        while self.notices.len() > MAX_NOTICES {
+            self.notices.pop_front();
+        }
+
+        self.tail = tail.map(|t| (end - t.len() as f64 / f64::from(rate.max(1)), t));
+        // Read as Stop reads a take heard to its end; its trend is read
+        // outside the lock ([`Self::trend_job`]) before it is said to be
+        // open ([`Self::opened`]).
+        let _ = self.stop();
+        self.trend_stale();
+    }
+
+    /// The take read whole is open, its trend read: its read has ended.
+    pub fn opened(&mut self) {
+        self.reading = None;
+        self.ended = true;
+        self.passes += 1;
+    }
+
+    /// `len_s` seconds of the take's sound from `from_s`: the engine's, while
+    /// it holds them, else an opened take's last seconds.
+    fn sound(&self, from_s: f64, len_s: f64) -> Option<&[f32]> {
+        self.live.sound(from_s, len_s).or_else(|| {
+            let (start, tail) = self.tail.as_ref()?;
+            let fs = f64::from(self.live.sample_rate());
+            let i0 = ((from_s - start) * fs).round();
+            let i1 = ((from_s + len_s - start) * fs).round();
+            (i0 >= 0.0 && i1 > i0 && i1 <= tail.len() as f64).then(|| &tail[i0 as usize..i1 as usize])
+        })
     }
 
     /// A break an opened take lists, where its replay reaches it: given as
@@ -2370,9 +2574,10 @@ impl Session {
             "state": if running { "listening" } else { "stopped" },
             "ended": self.ended,
             "error": self.error,
-            // With the sound held while the take's tones are found.
-            "recorded_s": t + self.held_s(),
-            "recorded_text": tg::take_length::length_text(t + self.held_s()),
+            // With the sound held while the take's tones are found; an
+            // opened take's sound read so far while it is read whole.
+            "recorded_s": self.reading.unwrap_or(t + self.held_s()),
+            "recorded_text": tg::take_length::length_text(self.reading.unwrap_or(t + self.held_s())),
             "sample_rate": self.live.sample_rate(),
             "average_s": self.average_s,
             "settle_s": self.settle_s,
@@ -3161,7 +3366,7 @@ impl Session {
                 .into_iter()
                 .filter_map(|b| {
                     let from = b.time - before_s - SCOPE_LEAD_S;
-                    let sound = self.live.sound(from, before_s + SCOPE_LEAD_S + after_s)?;
+                    let sound = self.sound(from, before_s + SCOPE_LEAD_S + after_s)?;
                     let mut x = sound.to_vec();
                     tg::filter::highpass4(&mut x, fs, SCOPE_HIGHPASS_HZ);
                     (x.len() > lead).then(|| x.split_off(lead))
