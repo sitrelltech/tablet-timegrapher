@@ -2264,3 +2264,11 @@ Tests: `MicrophoneTakeTest` (device, the emulator's own microphone): a
 picked microphone that is not there is said and nothing starts, and a
 microphone's take can still be saved after Listen To is switched to the
 demo; both failed before. `ClockRowTest` (unit) holds the row's words.
+
+With `MicrophoneTakeTest` in the device suite, `OpenWhileKeepingTest`
+failed: it keeps an hour as FLAC by calling the bridge directly, and a take
+heard leaves keeping stopped (`FlacKeeper.hold`) until the keeper next runs
+and allows it again before converting. An earlier test had always run the
+keeper before it; the new one, which hears a take, now ran between them.
+The test now allows keeping first, as the keeper does. The app keeps only
+through the keeper, so nothing in it changes.

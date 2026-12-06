@@ -58,6 +58,9 @@ class OpenWhileKeepingTest {
             )
             writeWav(File(dir, "audio-001.wav"), 600.0)
             recordOf("audio-001.wav", seconds = 600.0)
+            // Kept here as the keeper keeps an hour: allowed first, as it allows it before each. A take
+            // heard by an earlier test leaves keeping stopped, as every take does until the keeper next runs.
+            Native.stopKeepingAsFlac(false)
             Native.keepAsFlac(dir.absolutePath)
             assertTrue("the first hour is FLAC", File(dir, "audio-001.flac").isFile)
             // Its last hour left a WAV by Stop.
