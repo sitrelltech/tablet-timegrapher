@@ -45,8 +45,10 @@ are taken from other parts of Open Timegrapher: its desktop app
 (`crates/timegrapher-cli`), both GPL-3.0-or-later, by Peter Hudson and its
 contributors. Each was taken on 2026-12-04 from that project's commit
 `736b0295b3d80578ed1f7bae638ccc6c24e420c0`, the one the core was pinned at
-until it moved to 1.2.0, and changed for this app on that day or since; this
-repository's history says when. Each file says so at its head.
+until it moved to 1.2.0, or, where the tables below say so, on 2026-12-06
+from its 1.2.0 release (`44c99eb7dd6fff809d306f2fc238f94fc99a6519`), and
+changed for this app on that day or since; this repository's history says
+when. Each file says so at its head.
 
 Taken in part word for word, the rest changed to fit:
 
@@ -57,12 +59,14 @@ Taken in part word for word, the rest changed to fit:
 | `bridge/src/session.rs`: the Scope's spans, their windows, grid and words (`ScopeSpan`, the desktop's `Zoom` under another name); which caveats are said on a card, in the status line or nowhere (`said_elsewhere`, `limits`, `unheard`); what the Beat Error figure says it is timed from, and its angle (`be_angle_words`); the strip's anchor set and moved as the beats are renumbered, and the trend kept while listening; the Tick Tock Profile's dB scale. About a twelfth of its lines are theirs. | `crates/timegrapher-app/src/scope.rs`, `app/readouts.rs` (`said_elsewhere`, `take_limits`, `cards_state`, `beat_error_card`, `be_angle_words`), `profiles.rs`; `crates/timegrapher-cli/src/record_cmd.rs` (`Feed`) |
 | `app/src/main/java/com/sitrelltech/tablettimegrapher/ui/bench/Help.kt`: what each "?" says. About a fifth of the lines are word for word; most of the rest are the same lines cut or reworded, a press standing in for a hover. The Positions Test's and Takes' are this app's own. | `crates/timegrapher-app/src/help.rs` |
 | `app/src/main/java/com/sitrelltech/tablettimegrapher/ui/widgets/Widgets.kt`: how a caveat's short words are written on a chip (`chipWords`), in Kotlin. | `crates/timegrapher-app/src/app.rs` (`chip_words`) |
+| `app/src/main/java/com/sitrelltech/tablettimegrapher/ui/settings/SettingsSheet.kt`: Stop With No Beat's two captions, word for word. | `crates/timegrapher-app/src/app/settings_pane.rs` (`no_beat_words`), at 1.2.0 |
 
 Followed closely, written again:
 
 | In this repository | From Open Timegrapher |
 |---|---|
 | `bridge/src/session.rs`: the trend read again in the background, the Positions Test moved on with the sound, the readings handed over to be drawn over the strip, the lost-sound notice's words. | `crates/timegrapher-app/src/app/take_reads.rs` (`refresh_trend_shown`), `app/positions_test.rs` (`guided_tick`), `app/paper_strip.rs`; `crates/timegrapher-cli/src/record_cmd.rs` |
+| `bridge/src/session.rs`: Stop With No Beat followed as the sound comes, its beats read at one held rate, and when it applies (`follow_no_beat`, `NoBeat`). | `crates/timegrapher-app/src/app/no_beat_stop.rs` (`Watch`, `no_beat_applies`, `no_beat_follow`), at 1.2.0 |
 | `app/src/main/java/com/sitrelltech/tablettimegrapher/ui/bench/PaperStrip.kt`: a lead folded into the strip's width (`wrap`), and how a settle is written as the band narrows. | `crates/timegrapher-app/src/strip.rs` (`wrap`, `settle_word_for`) |
 
 Numbers and lists typed in here as the desktop app has them:

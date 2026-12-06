@@ -470,6 +470,23 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setLif
     })
 }
 
+/// Stop With No Beat for the take (#1934): after `minutes` with no beat
+/// heard, kept within core's least and most; 0 or less is off.
+#[no_mangle]
+pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setNoBeatStop<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    handle: jlong,
+    minutes: jint,
+) {
+    guard(&mut env, (), |_| {
+        let s = unsafe { session(handle) }?;
+        let min = (minutes > 0).then_some(minutes as u32);
+        s.change(|session| session.set_no_beat_stop(min));
+        Ok(())
+    })
+}
+
 #[no_mangle]
 pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setAverage<'l>(
     mut env: JNIEnv<'l>,

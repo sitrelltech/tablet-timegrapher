@@ -172,6 +172,9 @@ pub struct Shared {
     /// Whether the input has ended, as the session last said: for the app's
     /// poll, which no longer fetches a snapshot while the app is off screen.
     ended: AtomicBool,
+    /// Whether the take is to stop for Stop With No Beat, as the session
+    /// last said (#1934): read by the same poll, on screen or off.
+    no_beat: AtomicBool,
     worker: Mutex<Option<JoinHandle<()>>>,
     feeder: Mutex<Option<JoinHandle<()>>>,
     /// What went wrong on the worker's thread, if it failed.
@@ -198,6 +201,7 @@ impl Shared {
             stop: AtomicBool::new(false),
             passes: AtomicU64::new(0),
             ended: AtomicBool::new(false),
+            no_beat: AtomicBool::new(false),
             steady: Steady::start(),
             worker: Mutex::new(None),
             feeder: Mutex::new(None),
@@ -497,12 +501,13 @@ impl Shared {
         let fed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut s = lock(&self.session);
             s.feed(ev);
-            (s.passes(), s.ended())
+            (s.passes(), s.ended(), s.no_beat_due())
         }));
         match fed {
-            Ok((passes, ended)) => {
+            Ok((passes, ended, no_beat)) => {
                 self.passes.store(passes, Ordering::Relaxed);
                 self.ended.store(ended, Ordering::Relaxed);
+                self.no_beat.store(no_beat, Ordering::Relaxed);
                 true
             }
             Err(panic) => {
@@ -546,18 +551,22 @@ impl Shared {
         self.change(|s| s.reroute(name, plugs_in, keeps_clock));
     }
 
-    /// Passes run, seconds of sound taken in, and the level over the last
-    /// second: cheap, for a meter drawn many times a second.
-    pub fn meter(&self) -> [f64; 6] {
+    /// Passes run, seconds of sound taken in, the level over the last
+    /// second, whether the input has ended, and whether the take is to stop
+    /// for Stop With No Beat: cheap, for a meter drawn many times a second
+    /// and the poll that goes on off screen.
+    pub fn meter(&self) -> [f64; 7] {
         let m = lock(&self.meter);
         let (peak, rms, clipped) = m.read();
+        let flag = |b: &AtomicBool| if b.load(Ordering::Relaxed) { 1.0 } else { 0.0 };
         [
             self.passes.load(Ordering::Relaxed) as f64,
             m.frames as f64 / m.rate,
             peak,
             rms,
             clipped,
-            if self.ended.load(Ordering::Relaxed) { 1.0 } else { 0.0 },
+            flag(&self.ended),
+            flag(&self.no_beat),
         ]
     }
 
@@ -819,4 +828,61 @@ fn play_demo(shared: &Shared, demo: &Demo, rate: u32, tx: &SyncSender<Event>) {
         }
     }
     let _ = tx.send(Event::End);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The meter the app's poll reads every second, on screen or off, says
+    /// a take is to stop for Stop With No Beat (#1934) once its session
+    /// says so, from the sound the worker gives it. Given here as the
+    /// worker gives it, faster than it could be heard: core's own queue
+    /// refuses a microphone that runs ahead of the wall clock.
+    #[test]
+    fn the_meter_says_a_take_is_to_stop_for_no_beat() {
+        let rate = tg::capture::PREFERRED_RATE;
+        let cfg = Config {
+            sample_rate: rate,
+            device: "Test Microphone".into(),
+            no_beat_stop_min: Some(tg::power_reserve::NO_BEAT_STOP_DEFAULT_MIN),
+            ..Config::default()
+        };
+        let shared = Shared::microphone(&cfg).expect("a microphone's session starts");
+        let start = std::time::SystemTime::now();
+        let mut fed = 0u64;
+        let mut give = |samples: &[f32]| {
+            for b in samples.chunks((rate / 10) as usize) {
+                fed += b.len() as u64;
+                let at = start + Duration::from_secs_f64(fed as f64 / f64::from(rate));
+                assert!(shared.give(Event::Audio(Block { samples: b.to_vec(), at })));
+            }
+        };
+        // A watch heard for 30 s, then the faint hiss of one stopped.
+        let watch = tg::synth::generate(
+            &tg::synth::SynthConfig {
+                sample_rate: rate,
+                duration_s: 30.0,
+                bph: 28_800,
+                ..Default::default()
+            },
+            |_| 270.0,
+            |_| 0.0,
+        );
+        give(&watch.samples);
+        let mut seed = 0x5eed_u64;
+        let mut hiss = |seconds: u32| -> Vec<f32> {
+            (0..rate * seconds)
+                .map(|_| {
+                    seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                    ((seed >> 40) as f32 / (1u64 << 24) as f32 - 0.5) * 0.002
+                })
+                .collect()
+        };
+        give(&hiss(590));
+        assert_eq!(shared.meter()[6], 0.0, "nine minutes and fifty seconds after its last beat");
+        give(&hiss(15));
+        assert_eq!(shared.meter()[6], 1.0, "ten minutes after");
+        shared.stop();
+    }
 }

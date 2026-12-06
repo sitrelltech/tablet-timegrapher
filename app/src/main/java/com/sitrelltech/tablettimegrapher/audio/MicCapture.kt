@@ -33,7 +33,7 @@ class MicCapture(
     private val device: InputDevice?,
     private val source: Int,
     private val wantedRate: Int,
-) {
+) : SoundCapture {
     /** What was opened: Android may give another source or depth than asked. */
     data class Opened(
         val sampleRate: Int,
@@ -144,7 +144,7 @@ class MicCapture(
     }
 
     /** Open the microphone. Throws with the reason when it cannot be opened. */
-    fun open(): Opened {
+    override fun open(): Opened {
         check(record == null) { "the microphone is already open" }
         // Floating point first, then 16-bit; the asked source first, then
         // the ones every tablet has.
@@ -189,12 +189,12 @@ class MicCapture(
      * pulled, or come back), [onRerouted] is told the same of that one, on
      * the main thread (DECISIONS 69).
      */
-    fun start(
+    override fun start(
         onBlock: (FloatArray, Int) -> Unit,
         onShortBlock: (ShortArray, Int) -> Unit,
         onError: (String) -> Unit,
-        onRouted: (String, String, Boolean) -> Unit = { _, _, _ -> },
-        onRerouted: (String, String, Boolean) -> Unit = { _, _, _ -> },
+        onRouted: (String, String, Boolean) -> Unit,
+        onRerouted: (String, String, Boolean) -> Unit,
     ) {
         val rec = checkNotNull(record) { "open the microphone first" }
         check(reader == null) { "the microphone is already being read" }
@@ -261,7 +261,7 @@ class MicCapture(
     fun routedName(): String? = record?.routedDevice?.let(Inputs::describe)?.name
 
     /** Stop reading and let the microphone go. Waits for the reader's last block. */
-    fun stop() {
+    override fun stop() {
         running = false
         reader?.join(2_000)
         reader = null

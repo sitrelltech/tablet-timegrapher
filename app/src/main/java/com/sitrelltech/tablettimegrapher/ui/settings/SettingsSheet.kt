@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Stop With No Beat's captions are Open Timegrapher's desktop app's
+// (`crates/timegrapher-app/src/app/settings_pane.rs`, `no_beat_words`, at its
+// 1.2.0 release; GPL-3.0-or-later, by Peter Hudson and its contributors),
+// taken on 2026-12-06. NOTICE.md lists what was taken.
 
 package com.sitrelltech.tablettimegrapher.ui.settings
 
@@ -275,6 +280,7 @@ private fun TestPeriodSection(vm: BenchViewModel, settings: AppSettings) {
             onPick = { v -> vm.update { it.copy(testLengthS = v) } },
             first = true,
         )
+        NoBeatRow(vm, settings)
         val settles = listOf(0.0, 5.0, 10.0, 20.0, 30.0, 60.0)
         val settleWords = { s: Double ->
             when {
@@ -291,6 +297,44 @@ private fun TestPeriodSection(vm: BenchViewModel, settings: AppSettings) {
             current = vm.settleS,
             onPick = vm::setSettle,
         )
+    }
+}
+
+/**
+ * Stop With No Beat (#1934): its switch, then its minutes, dimmed while it is off, as the desktop
+ * app's Settings has them. The least, the most and the minutes it starts at are core's; the words
+ * are the desktop app's (`no_beat_words`).
+ */
+@Composable
+private fun NoBeatRow(vm: BenchViewModel, settings: AppSettings) {
+    val range = vm.core.noBeatStopMin
+    val minutes = settings.noBeatStopMin ?: range.default
+    val offered = listOf(range.least, 15, 20, 30, 45, range.most).filter { it in range.least..range.most }.distinct()
+    var open by remember { mutableStateOf(false) }
+    SettingsRow(
+        "Stop With No Beat",
+        if (settings.noBeatStop) {
+            "Listening stops by itself $minutes min after the last beat heard, never before the first."
+        } else {
+            "Off: listening goes on until you press Stop."
+        },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Switch(settings.noBeatStop, { v -> vm.update { it.copy(noBeatStop = v) } })
+            Box {
+                MenuField("$minutes min", { open = true }, Modifier.width(110.dp), enabled = settings.noBeatStop)
+                if (open) {
+                    PopupMenu(
+                        offered.map { MenuItem(it, "$it min") },
+                        minutes,
+                        { v -> vm.update { it.copy(noBeatStopMin = v) } },
+                        { open = false },
+                        below(Dimens.control + 4.dp),
+                        minWidth = 110.dp,
+                    )
+                }
+            }
+        }
     }
 }
 

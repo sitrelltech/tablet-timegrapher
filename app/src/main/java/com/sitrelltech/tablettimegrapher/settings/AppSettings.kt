@@ -69,6 +69,13 @@ data class AppSettings(
     val averageS: Double? = null,
     /** How long a test runs, seconds; 0 runs until stopped. */
     val testLengthS: Int = 0,
+    /**
+     * Stop With No Beat (#1934): a microphone's take stops by itself, as Stop stops it, once no beat
+     * has been heard for [noBeatStopMin] minutes. On to begin with, as on the desktop.
+     */
+    val noBeatStop: Boolean = true,
+    /** Its minutes; null is core's own starting minutes. */
+    val noBeatStopMin: Int? = null,
     /** Settle after a change of position, seconds; null is core's default. */
     val settleS: Double? = null,
 

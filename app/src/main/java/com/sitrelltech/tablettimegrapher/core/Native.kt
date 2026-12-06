@@ -86,6 +86,9 @@ object Native {
     /** A lift angle set for the take, NaN for its calibre's or the default: its calibre and rate stay its own. */
     @JvmStatic external fun setLift(handle: Long, liftDeg: Double)
 
+    /** Stop With No Beat for the take: after [minutes] with no beat heard; 0 is off (#1934). */
+    @JvmStatic external fun setNoBeatStop(handle: Long, minutes: Int)
+
     @JvmStatic external fun setAverage(handle: Long, seconds: Double)
     @JvmStatic external fun setSettle(handle: Long, seconds: Double)
 

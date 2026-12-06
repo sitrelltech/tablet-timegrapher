@@ -18,6 +18,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import com.sitrelltech.tablettimegrapher.audio.InputDevice
 import com.sitrelltech.tablettimegrapher.audio.Inputs
@@ -110,6 +112,10 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         // Where the strip's rows are set is a setting the bridge needs with each snapshot.
         viewModelScope.launch {
             settings.collect { engine.setRowsAtUnlock(it.stripRowsAtUnlock) }
+        }
+        // Stop With No Beat switched or set while a take listens applies to that take (#1934).
+        viewModelScope.launch {
+            settings.map(::noBeatMinutes).distinctUntilChanged().collect { engine.setNoBeatStop(it) }
         }
         // A take that is to be kept moves into Takes once core has finished its files: done by the
         // engine itself, so it is done even if this screen has gone by then.
@@ -536,6 +542,13 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     fun setTestMeasure(seconds: Double) = update { it.copy(testMeasureS = seconds) }
 
     /** Start a take with the settings as they stand; with [test], a Positions Test on it. */
+    /**
+     * Stop With No Beat's minutes as Settings has them, core's starting minutes where none were
+     * picked; null while it is switched off (#1934).
+     */
+    private fun noBeatMinutes(s: AppSettings): Int? =
+        if (s.noBeatStop) s.noBeatStopMin ?: core.noBeatStopMin.default else null
+
     fun listen(test: Boolean = false) {
         val s = settings.value
         val app = getApplication<Application>()
@@ -599,6 +612,8 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             software = software,
             testMeasureS = if (test) testMeasureS else null,
             testAfter = if (test && _testAfter.value) _compareWith.value?.dir else null,
+            // Only a microphone's take is stopped by it: the bridge leaves any other alone.
+            noBeatStopMin = noBeatMinutes(s),
         )
         engine.setStripSeconds(stripSeconds(s))
         val roomWarning = if (stopsAtMin < ROOM_TO_WARN_MIN) {

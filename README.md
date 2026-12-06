@@ -169,6 +169,12 @@ icon in the top row) shows its level and what Android opened.
   tone has come up that the take on the bench is not read without.
   Settings > Microphone has the switch (Find Steady Tones), the tones
   remembered, and Notch Out for typing frequencies in.
+- **Stop With No Beat:** a microphone's take stops by itself, as Stop
+  stops it, once no beat has been heard for ten minutes (ten to sixty, in
+  Settings > Test Period), so a take left running after the watch has
+  stopped doesn't record hours of nothing. Never before a first beat; a
+  Positions Test keeps its own rules. The status line says when the last
+  beat was heard, in core's words (DECISIONS 108).
 - **A microphone that keeps cutting out is said to.** Sound that stops and
   comes back is a break, as core finds it. When that has happened three
   times in half a minute the status line says so under a warning mark,
@@ -218,7 +224,10 @@ changed while a watch is heard; and the status line drawn at a tablet's
 width, where a notice must not be cut short. It runs on every device
 connected and uninstalls the app from each afterwards, so the app's
 settings and takes there go: disconnect a tablet whose takes you want to
-keep before running it.
+keep before running it. One test, a watch that stops heard to Stop With
+No Beat's stop at a microphone's pace, takes ten and a half minutes and
+runs only when asked for, with
+`-Pandroid.testInstrumentationRunnerArguments.long=true`.
 
 ```
 ./gradlew :app:testDebugUnitTest
@@ -313,7 +322,10 @@ in Settings, reads it again with that one changed (DECISIONS 85).
 A take the app could not stop (the app closed or killed while it listened,
 or the tablet run flat) is kept at the next start, up to where its sound
 ends, when it was to be kept; Back asks first while a take is heard
-(DECISIONS 45).
+(DECISIONS 45). Updating from a build before commit 66c663d: a take that
+build is still hearing is best stopped first, as Stop keeps it; one it
+could not stop has no mark that it is to be kept, and goes at the next
+Listen, so copy its folder out of `files/scratch` before then to keep it.
 
 A take read without steady tones says so among its notes
 (`notch 9000,10000,13510`, or `notch none`): give the same to

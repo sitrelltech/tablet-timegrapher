@@ -2901,3 +2901,57 @@ once while this PC was building the bridge for those checks: its blocks
 come at a microphone's pace on the wall clock, and blocks sent late
 shortened its two-second stall to 1.9 s. It passed alone, and in the whole
 suite run again with nothing else running.
+
+### 108. Stop With No Beat
+
+Open Timegrapher 1.2's Stop With No Beat (#1934), as its desktop app has
+it: a microphone's take stops by itself, as Stop stops it, once no beat has
+been heard for the minutes set, so a take left running after the watch has
+stopped doesn't record hours of nothing. It is on to begin with, at ten
+minutes, and can be set from ten to sixty: core's
+`power_reserve::NO_BEAT_STOP_DEFAULT_MIN` and `NO_BEAT_STOP_MIN`, a pick
+kept within them by its `no_beat_stop_min`. The rule is core's, the Power
+Reserve Test's own (`Heard::stopped_after`), its beats read at one held
+rate (`TestRate`), so Auto letting go of its lock as the watch stops
+doesn't read them afresh at another rate. It never stops a take before a
+first beat, and its silence is of sound listened to: a break is not
+counted.
+
+The bridge follows it as the desktop's `no_beat_follow` does, once a
+second of sound, and only for a microphone's take with no Positions Test;
+a file played, the demo watch and a take opened are never stopped. It says
+so in two places: in the meter, which the engine reads every second on
+screen or off, and in core's words (`no_beat_stop_text`, with `ago_words`
+for when the last beat was heard, by the tablet's clock and time zone),
+"Stopped listening. No beat heard since 6 Dec 12:42." The engine then
+stops the take as Stop does: its files finished, kept as asked, the
+foreground service let go. The status line gives the words after whether
+the take was kept, in the place of the facts about what was heard, with
+no failure's mark, and a tap puts them away. Settings > Test Period has
+its switch and minutes, under Test Length, with the desktop's captions.
+Changed while a take listens, it applies to that take.
+
+So a test can stand in for the microphone, the engine reads one through
+`SoundCapture`, which `MicCapture` implements, made by
+`Engine.microphoneOf`.
+
+Also in the README: a take that a build from before 66c663d could not
+stop has no mark saying it is to be kept, and goes at the next Listen.
+The tablet's 9 h 22 m take of 2026-12-06 was one; its mark was written by
+hand before the bench build was installed, and the app kept it at start.
+
+Tests: bridge `no_beat` (fails with `follow_no_beat` taken out). A watch
+heard for 30 s, then the faint hiss of one stopped: the take is to stop
+between 599.9 and 601.1 s after the watch stopped, never while it beats,
+with core's sentence. No first beat: no stop in eleven minutes. Three
+minutes asked: ten. Off, then switched on part way: it stops at once. A
+Positions Test and a file: never. Bridge unit test
+`sources::the_meter_says_a_take_is_to_stop_for_no_beat`. Device:
+`NoBeatStopTest` (core's minutes and the default; the setting reaching a
+microphone's session through JNI), `StatusBarTest.aTakeStoppedForNoBeatSaysWhyInFull`,
+and `NoBeatStopTest.aWatchThatStopsHasItsTakeStoppedAndKept`: a stand-in
+microphone plays the demo watch for 30 s and then a hiss, through the
+engine's whole microphone path. Core refuses a microphone faster than real
+time (`capture::FAST_INPUT_AHEAD_S`), so that test takes ten and a half
+minutes and runs only when asked for (`-e long true`). Run on the
+emulator on 2026-12-06, it passed in 633 s.

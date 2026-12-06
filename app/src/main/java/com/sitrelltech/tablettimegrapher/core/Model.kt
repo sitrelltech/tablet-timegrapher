@@ -144,6 +144,11 @@ data class Status(
     val tones: Tones = Tones(),
     /** Null while the sound holds, and once a take has stopped. */
     @SerialName("cutting_out") val cuttingOut: CuttingOut? = null,
+    /**
+     * Why the take stopped by itself, in core's words: no beat heard for the minutes Stop With No
+     * Beat is set to (#1934). Null for any other take.
+     */
+    @SerialName("no_beat_stop") val noBeatStop: String? = null,
 )
 
 /** The strip's beats, flat: each beat's time (s), lead (ms, positive early) and side (0 Tick, 1 Tock). */
@@ -730,6 +735,10 @@ data class IconsDoc(
 @Serializable
 data class Timed(val s: Double, val text: String)
 
+/** Whole minutes from [least] to [most], starting at [default]. */
+@Serializable
+data class MinuteRange(val least: Int, val most: Int, val default: Int)
+
 @Serializable
 data class CoreInfo(
     val core: CoreId,
@@ -744,6 +753,8 @@ data class CoreInfo(
     @SerialName("lift_range_deg") val liftRangeDeg: List<Double>,
     @SerialName("lift_range_text") val liftRangeText: String,
     @SerialName("settle_s") val settleS: Double,
+    /** Stop With No Beat's minutes, core's: the least and most it takes, and what it starts at. */
+    @SerialName("no_beat_stop_min") val noBeatStopMin: MinuteRange,
     @SerialName("preferred_sample_rate") val preferredSampleRate: Int,
     val positions: List<PositionDoc>,
     @SerialName("positions_ten") val positionsTen: List<PositionDoc> = emptyList(),
@@ -836,6 +847,11 @@ data class SessionConfig(
     @SerialName("test_measure_s") val testMeasureS: Double? = null,
     /** For a test run 24 hours after winding: the take folder holding the full-wind test's results. */
     @SerialName("test_after") val testAfter: String? = null,
+    /**
+     * Stop With No Beat (#1934): a microphone's take stops by itself, as Stop stops it, once no beat
+     * has been heard for this many minutes. Null is off.
+     */
+    @SerialName("no_beat_stop_min") val noBeatStopMin: Int? = null,
 )
 
 /** Core's synthetic watch, for the demo input (bridge/src/sources.rs, `Demo`). */
@@ -860,6 +876,11 @@ data class Meter(
     val clippedFraction: Double = 0.0,
     /** The input has ended: a file or a timed demo at its end, or a failed input. */
     val ended: Boolean = false,
+    /**
+     * The take is to stop, as Stop stops it: no beat heard for the minutes Stop With No Beat is set
+     * to (#1934). Read off screen too, where no snapshot is fetched.
+     */
+    val noBeat: Boolean = false,
 )
 
 fun calibreSearch(query: String, limit: Int = 60): CalibreHits =

@@ -21,6 +21,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import com.sitrelltech.tablettimegrapher.audio.InputDevice
 import com.sitrelltech.tablettimegrapher.audio.MicCapture
+import com.sitrelltech.tablettimegrapher.audio.SoundCapture
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Where a take is in its life. */
@@ -66,6 +67,7 @@ class Engine {
     private val _meter = MutableStateFlow(Meter())
     private val _phase = MutableStateFlow(Phase.Idle)
     private val _problem = MutableStateFlow<String?>(null)
+    private val _note = MutableStateFlow<String?>(null)
     private val _opened = MutableStateFlow<MicCapture.Opened?>(null)
 
     private val _profiles = MutableStateFlow<Profiles?>(null)
@@ -88,11 +90,24 @@ class Engine {
     /** What went wrong, in words for the status line; null when nothing has. */
     val problem: StateFlow<String?> = _problem.asStateFlow()
 
+    /**
+     * Why the take on the bench stopped by itself, in core's words for the status line: no beat heard
+     * for the minutes Stop With No Beat is set to (#1934). Not a failure; null otherwise, and gone
+     * when it is dismissed or the next take starts.
+     */
+    val note: StateFlow<String?> = _note.asStateFlow()
+
     /** What Android gave when the microphone was opened. */
     val opened: StateFlow<MicCapture.Opened?> = _opened.asStateFlow()
 
     @Volatile private var session: Session? = null
-    private var mic: MicCapture? = null
+    private var mic: SoundCapture? = null
+
+    /**
+     * What a microphone's take is read from: Android's microphone. A test stands in for it, to play a
+     * watch at a microphone's pace through every step a microphone's take goes through.
+     */
+    internal var microphoneOf: (Input.Microphone) -> SoundCapture = { MicCapture(it.device, it.source, it.sampleRate) }
     private var poll: Job? = null
     @Volatile private var stripSeconds = 30.0
     @Volatile private var rowsAtUnlock = false
@@ -243,6 +258,7 @@ class Engine {
         if (_phase.value == Phase.Listening || _phase.value == Phase.Starting) return
         _phase.value = Phase.Starting
         _problem.value = null
+        _note.value = null
         // The new take's own seconds from the start: the room it needs is reckoned from them, and
         // the last take's, if it ran 55 minutes or more, stopped it at once (DECISIONS 77).
         _meter.value = Meter()
@@ -256,7 +272,7 @@ class Engine {
             beforeStart()
             when (input) {
                 is Input.Microphone -> {
-                    val capture = MicCapture(input.device, input.source, input.sampleRate)
+                    val capture = microphoneOf(input)
                     val got = capture.open()
                     _opened.value = got
                     val s = try {
@@ -361,6 +377,9 @@ class Engine {
                 val s = session ?: break
                 val m = s.meter() ?: break
                 _meter.value = m
+                // Stop With No Beat: the watch has stopped and no beat has been heard for the minutes
+                // set, so the take is stopped as Stop stops it, on screen or off (#1934).
+                if (recording && m.noBeat && _phase.value == Phase.Listening) stop()
                 // A microphone whose sound has stopped coming, with no error: said, and unsaid once it
                 // comes again (DECISIONS 70).
                 if (recording && _phase.value == Phase.Listening) {
@@ -467,6 +486,8 @@ class Engine {
             last?.let { _snapshot.value = it }
             // An input that failed says why, whether or not the screen saw it end.
             last?.error?.let { if (last.ended) _problem.value = it }
+            // A take stopped for Stop With No Beat says so, whether or not the screen saw it stop.
+            last?.status?.noBeatStop?.let { _note.value = it }
             try {
                 afterStop?.invoke(last)
             } catch (e: Exception) {
@@ -536,6 +557,14 @@ class Engine {
     fun setCalibre(calibre: String) = change { it.setCalibre(calibre) }
     fun setBph(bph: Int?) = change { it.setBph(bph) }
     fun setLift(liftDeg: Double?) = change { it.setLift(liftDeg) }
+
+    /** Stop With No Beat for the take listening: after [minutes] with no beat heard; null is off. */
+    fun setNoBeatStop(minutes: Int?) = change { it.setNoBeatStop(minutes) }
+
+    /** The status line's note, read and put away. */
+    fun dismissNote() {
+        _note.value = null
+    }
     fun setAverage(seconds: Double) = change { it.setAverage(seconds) }
     fun setSettle(seconds: Double) = change { it.setSettle(seconds) }
     fun setClockPpm(ppm: Double?) = change { it.setClockPpm(ppm) }

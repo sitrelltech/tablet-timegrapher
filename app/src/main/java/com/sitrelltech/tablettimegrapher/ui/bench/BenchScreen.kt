@@ -93,6 +93,7 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
     val snapshot by vm.engine.snapshot.collectAsStateWithLifecycle()
     val phase by vm.engine.phase.collectAsStateWithLifecycle()
     val problem by vm.engine.problem.collectAsStateWithLifecycle()
+    val note by vm.engine.note.collectAsStateWithLifecycle()
     val opened by vm.engine.opened.collectAsStateWithLifecycle()
     val kept by vm.kept.collectAsStateWithLifecycle()
     val profiles by vm.engine.profiles.collectAsStateWithLifecycle()
@@ -198,6 +199,8 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
             onDismissProblem = { vm.engine.clearProblem() },
             openingOf = opening?.lengthText,
             keptFigures = opening?.figures,
+            note = note,
+            onDismissNote = { vm.engine.dismissNote() },
         )
     }
 

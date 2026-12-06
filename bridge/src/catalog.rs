@@ -69,6 +69,13 @@ pub fn core_info() -> Value {
         "lift_range_deg": [tg::input_domain::LIFT_RANGE_DEG.start(), tg::input_domain::LIFT_RANGE_DEG.end()],
         "lift_range_text": tg::input_domain::LIFT_RANGE_TEXT,
         "settle_s": tg::take::SETTLE_S,
+        // Stop With No Beat's minutes, core's (#1934): the least and most it
+        // can be set to, and what it starts at.
+        "no_beat_stop_min": {
+            "least": tg::power_reserve::NO_BEAT_STOP_MIN.start(),
+            "most": tg::power_reserve::NO_BEAT_STOP_MIN.end(),
+            "default": tg::power_reserve::NO_BEAT_STOP_DEFAULT_MIN,
+        },
         "preferred_sample_rate": tg::capture::PREFERRED_RATE,
         "positions": Position::ALL.iter().map(|p| position_doc(*p)).collect::<Vec<_>>(),
         "positions_ten": Position::TEN.iter().map(|p| position_doc(*p)).collect::<Vec<_>>(),

@@ -50,6 +50,7 @@ class Session private constructor(handle: Long) : AutoCloseable {
             rmsDbfs = m[3],
             clippedFraction = m[4],
             ended = m.getOrNull(5) == 1.0,
+            noBeat = m.getOrNull(6) == 1.0,
         )
     }
 
@@ -86,6 +87,11 @@ class Session private constructor(handle: Long) : AutoCloseable {
     /** A beat rate set for the take, null for its calibre's or Auto: its calibre and lift stay its own. */
     fun setBph(bph: Int?) {
         use { Native.setBph(it, bph ?: 0) }
+    }
+
+    /** Stop With No Beat for the take: after [minutes] with no beat heard; null is off (#1934). */
+    fun setNoBeatStop(minutes: Int?) {
+        use { Native.setNoBeatStop(it, minutes ?: 0) }
     }
 
     /** A lift angle set for the take, null for its calibre's or the default: its calibre and rate stay its own. */

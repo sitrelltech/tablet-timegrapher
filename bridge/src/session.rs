@@ -12,7 +12,9 @@
 //! `app/readouts.rs`), the Tick Tock Profile's dB scale (`profiles.rs`),
 //! and the anchor and the kept trend (the CLI's `record_cmd.rs`), from
 //! Open Timegrapher at commit 736b0295b3d8 (GPL-3.0-or-later, by Peter
-//! Hudson and its contributors), changed for this app from 2026-12-04.
+//! Hudson and its contributors), changed for this app from 2026-12-04; and
+//! Stop With No Beat followed as its desktop app follows it
+//! (`app/no_beat_stop.rs`), from its 1.2.0 release, on 2026-12-06.
 //! NOTICE.md lists what was taken.
 
 use std::collections::VecDeque;
@@ -200,6 +202,9 @@ pub struct Config {
     /// For a Positions Test run 24 hours after winding: the take folder
     /// that holds the full-wind test's results it is set against.
     pub test_after: Option<String>,
+    /// Stop With No Beat (#1934): the minutes with no beat heard after
+    /// which a microphone's take is to stop, as Stop stops it. None is off.
+    pub no_beat_stop_min: Option<u32>,
 }
 
 impl Default for Config {
@@ -224,6 +229,7 @@ impl Default for Config {
             software: String::new(),
             test_measure_s: None,
             test_after: None,
+            no_beat_stop_min: None,
         }
     }
 }
@@ -681,6 +687,32 @@ pub struct Session {
     /// A beat rate or escapement was picked for the take read whole that
     /// its read was not made at: it is to be read whole again.
     read_again_whole: bool,
+
+    /// Stop With No Beat (#1934): the minutes with no beat heard after
+    /// which the take is to stop, within core's least and most; None while
+    /// it is off.
+    no_beat_min: Option<u32>,
+    /// The beats read for it: a microphone's take's only, as a file or the
+    /// demo watch is never stopped.
+    no_beat: Option<NoBeat>,
+    /// What the take says once it is to stop for it, in core's words. Set
+    /// once; the app then stops the take as its Stop does
+    /// ([`Self::no_beat_due`]).
+    no_beat_stop: Option<String>,
+}
+
+/// The beats a microphone's take has heard, read for Stop With No Beat
+/// (#1934) as the desktop app reads them (its `no_beat_stop::Watch`): at
+/// one held rate, as core's Power Reserve Test reads its beats
+/// ([`tg::power_reserve::TestRate`]), so Auto letting go of its lock as the
+/// watch stops doesn't read them afresh at another rate and lose them.
+#[derive(Default)]
+struct NoBeat {
+    rate: tg::power_reserve::TestRate,
+    /// The rate held.
+    bph: Option<u32>,
+    /// The second of sound they were last read to: once a second.
+    read_s: f64,
 }
 
 /// The take's own table of positions, to be built off the session's lock
@@ -977,6 +1009,9 @@ impl Session {
             tail: None,
             whole: false,
             read_again_whole: false,
+            no_beat_min: cfg.no_beat_stop_min.map(tg::power_reserve::no_beat_stop_min),
+            no_beat: live_input.then(NoBeat::default),
+            no_beat_stop: None,
         };
         // Whether it plugs in is not known until Android has routed to it.
         session.set_input(&cfg.input_key, &cfg.device, false);
@@ -1256,10 +1291,60 @@ impl Session {
         for l in came {
             self.take(l);
         }
+        self.follow_no_beat();
         if self.ended {
             // Nothing more comes: what is held is all there is to read.
             self.release();
         }
+    }
+
+    /// Stop With No Beat (#1934), followed as the desktop app follows it
+    /// (`no_beat_follow`): a microphone's take listening, with no Positions
+    /// Test, that has heard no beat for the minutes set is to stop as Stop
+    /// stops it, and says why in core's words. Never before a first beat;
+    /// the silence is of sound listened to, a break in it not counted. Read
+    /// once a second of sound; the app stops the take ([`Self::no_beat_due`]).
+    fn follow_no_beat(&mut self) {
+        let Some(min) = self.no_beat_min else {
+            return;
+        };
+        if self.state != State::Listening || self.test.is_some() || self.no_beat_stop.is_some() {
+            return;
+        }
+        let Some(nb) = self.no_beat.as_mut() else {
+            return;
+        };
+        let now = self.live.duration_s();
+        if now - nb.read_s < 1.0 {
+            return;
+        }
+        nb.read_s = now;
+        let (_, heard) = nb.rate.hold(&mut nb.bph, self.live.bph(), self.live.beats());
+        if !heard.stopped_after(now, f64::from(min) * 60.0, None) {
+            return;
+        }
+        let Some(last) = heard.last_s else {
+            return;
+        };
+        // When the last beat was heard, by the tablet's clock and time zone.
+        let since = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .and_then(|d| tg::power_reserve::ago_words(d.as_secs_f64(), now - last));
+        self.no_beat_stop = Some(tg::power_reserve::no_beat_stop_text(since.as_deref(), min));
+        self.passes += 1;
+    }
+
+    /// Whether the take is to stop now, as Stop stops it: no beat heard for
+    /// the minutes Stop With No Beat is set to ([`Self::follow_no_beat`]).
+    pub fn no_beat_due(&self) -> bool {
+        self.no_beat_stop.is_some()
+    }
+
+    /// Stop With No Beat switched on at `min` minutes, kept within core's
+    /// least and most, or off (None), for the take listening (#1934).
+    pub fn set_no_beat_stop(&mut self, min: Option<u32>) {
+        self.no_beat_min = min.map(tg::power_reserve::no_beat_stop_min);
     }
 
     /// Take what the input gave: written to the take as it comes, heard
@@ -2648,6 +2733,9 @@ impl Session {
                 "record_error": self.rec_error,
                 "tones": self.tones_doc(),
                 "cutting_out": self.cutting_out(),
+                // Why the take stopped by itself: no beat heard for the
+                // minutes Stop With No Beat is set to (#1934).
+                "no_beat_stop": self.no_beat_stop,
             },
             "strip": {
                 "span_s": span,

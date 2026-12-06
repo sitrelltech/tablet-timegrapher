@@ -54,6 +54,9 @@ fun StatusBar(
     openingOf: String? = null,
     /** And the readings kept at its Stop, in core's words, shown at once. */
     keptFigures: String? = null,
+    /** Why the take stopped by itself, in core's words (Stop With No Beat): no failure. */
+    note: String? = null,
+    onDismissNote: () -> Unit = {},
 ) {
     val p = LocalPalette.current
     Row(
@@ -119,6 +122,17 @@ fun StatusBar(
                     Type.small(),
                     maxLines = 1,
                 )
+            }
+            // Why the take stopped by itself, in the place of the facts about what was heard, until it
+            // is put away with a tap: no failure, so no mark.
+            if (note != null && phase != Phase.Listening) {
+                Txt(
+                    note,
+                    Type.small(),
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, indication = null, onClick = onDismissNote),
+                )
+                return@Row
             }
             // An opened take's readings as kept at its Stop, at once: hearing it again takes a while.
             if (snapshot.source?.kind == "take" && !keptFigures.isNullOrBlank()) {

@@ -5,10 +5,14 @@ package com.sitrelltech.tablettimegrapher
 import android.media.MediaRecorder
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
@@ -166,6 +170,39 @@ class StatusBarTest {
         }
         compose.onNodeWithText("No Calibre", substring = true).assertExists()
         compose.onNodeWithText("Omega 2500", substring = true).assertDoesNotExist()
+    }
+
+    /**
+     * A take stopped by Stop With No Beat says why, in core's words, after whether it was kept: whole,
+     * in the place of the facts about what was heard, with no failure's mark; a tap puts it away
+     * (#1934). While a take listens there is nothing of it to say.
+     */
+    @Test
+    fun aTakeStoppedForNoBeatSaysWhyInFull() {
+        val words = "Stopped listening. No beat heard since 6 Dec 12:42."
+        val stopped = listening(Tones(text = notched), emptyList()).copy(state = "stopped")
+        var phase by mutableStateOf(Phase.Stopped)
+        var dismissed = false
+        compose.setContent {
+            TimegrapherTheme(dark = false, textScale = 1f) {
+                Box(Modifier.requiredWidth(1280.dp)) {
+                    StatusBar(
+                        AppSettings(), stopped, phase, problem = null, opened = null, kept = true, onDismissProblem = {},
+                        note = words,
+                        onDismissNote = { dismissed = true },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("Take Kept").assertExists()
+        assertFalse(cutShort(words))
+        compose.onNodeWithText("signal", substring = true).assertDoesNotExist()
+        compose.onNodeWithText(words).performClick()
+        assertTrue("a tap puts it away", dismissed)
+        phase = Phase.Listening
+        compose.waitForIdle()
+        compose.onNodeWithText(words).assertDoesNotExist()
+        compose.onNodeWithText("signal", substring = true).assertExists()
     }
 
     @Test
