@@ -2,6 +2,7 @@
 
 package com.sitrelltech.tablettimegrapher.ui.widgets
 
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -13,12 +14,14 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -36,16 +39,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.sitrelltech.tablettimegrapher.ui.theme.Dimens
 import com.sitrelltech.tablettimegrapher.ui.theme.LocalPalette
@@ -76,9 +85,83 @@ private fun PopupSurface(modifier: Modifier = Modifier, content: @Composable Col
     )
 }
 
+/** How far a pop-up keeps from the system bars and the edges of its window. */
+private val PopupMargin = 8.dp
+
 /**
- * A pop-up menu under the control that opened it. It marks the current
- * item with a ✓ and closes on a pick or a press outside it.
+ * Where a pop-up goes, in its window's pixels. First where [alignment] and [offset] put it against
+ * the [anchor] that opened it, as Compose's own pop-up does. Where that runs past the foot of
+ * [visible], the part of the window it can be seen and pressed in, it goes as far above the anchor
+ * as it was below; where that runs past the top too, its foot meets the foot of [visible]. It keeps
+ * inside the sides. Android 9 moves a pop-up that runs past the screen only as far as the screen's
+ * edge, under the navigation bar of a window drawn behind it, as this app's are (DECISIONS 123).
+ */
+internal fun placePopup(
+    anchor: IntRect,
+    alignment: Alignment,
+    offset: IntOffset,
+    layoutDirection: LayoutDirection,
+    size: IntSize,
+    visible: IntRect,
+): IntOffset {
+    val inAnchor = alignment.align(IntSize.Zero, anchor.size, layoutDirection)
+    val inPopup = alignment.align(IntSize.Zero, size, layoutDirection)
+    val x = anchor.left + inAnchor.x - inPopup.x + if (layoutDirection == LayoutDirection.Ltr) offset.x else -offset.x
+    val y = anchor.top + inAnchor.y - inPopup.y + offset.y
+    val above = anchor.top + anchor.bottom - y - size.height
+    val placed = when {
+        y + size.height <= visible.bottom -> y
+        above >= visible.top && above + size.height <= visible.bottom -> above
+        else -> visible.bottom - size.height
+    }
+    return IntOffset(
+        x.coerceAtMost(visible.right - size.width).coerceAtLeast(visible.left),
+        placed.coerceAtLeast(visible.top),
+    )
+}
+
+/**
+ * [placePopup] against what of [view]'s window is not under the system bars, a cutout or the
+ * keyboard. The insets are read as the pop-up is placed, so it moves when they change; the margin
+ * is in the window's own dp, not an enlarged card's.
+ */
+private class KeptInside(
+    private val alignment: Alignment,
+    private val offset: IntOffset,
+    private val view: View,
+    private val safe: WindowInsets,
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val window = view.rootView
+        val density = Density(view.context)
+        val margin = with(density) { PopupMargin.roundToPx() }
+        val visible = IntRect(
+            safe.getLeft(density, layoutDirection) + margin,
+            safe.getTop(density) + margin,
+            window.width - safe.getRight(density, layoutDirection) - margin,
+            window.height - safe.getBottom(density) - margin,
+        )
+        return placePopup(anchorBounds, alignment, offset, layoutDirection, popupContentSize, visible)
+    }
+}
+
+/** Compose's placing by [alignment] and [offset], kept where the pop-up can be seen and pressed. */
+@Composable
+private fun keptInside(alignment: Alignment, offset: IntOffset): PopupPositionProvider {
+    val view = LocalView.current
+    val safe = WindowInsets.safeDrawing
+    return remember(alignment, offset, view, safe) { KeptInside(alignment, offset, view, safe) }
+}
+
+/**
+ * A pop-up menu under the control that opened it, or above it where
+ * there is no room under it. It marks the current item with a ✓ and
+ * closes on a pick or a press outside it.
  */
 @Composable
 fun <T> PopupMenu(
@@ -92,8 +175,7 @@ fun <T> PopupMenu(
     header: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     Popup(
-        alignment = alignment,
-        offset = offset,
+        popupPositionProvider = keptInside(alignment, offset),
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
     ) {
@@ -168,8 +250,7 @@ fun Popover(
     alignment: Alignment = Alignment.TopStart,
 ) {
     Popup(
-        alignment = alignment,
-        offset = offset,
+        popupPositionProvider = keptInside(alignment, offset),
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
     ) {
@@ -199,8 +280,7 @@ fun HelpPopover(
 ) {
     val p = LocalPalette.current
     Popup(
-        alignment = alignment,
-        offset = offset,
+        popupPositionProvider = keptInside(alignment, offset),
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
     ) {

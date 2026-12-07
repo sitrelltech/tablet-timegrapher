@@ -3319,3 +3319,32 @@ Test: `ClockRowTest.captionPutsOneCommaBeforeTheUnits` (unit): the
 caption's first sentence in each of its three cases (an input picked, the
 microphone Android picked last, none heard yet), and no ",," in any;
 before, it failed at the second comma.
+
+### 123. A pop-up kept clear of the navigation bar
+
+On the Fire a menu opened low in Settings ran under Android's navigation
+bar, so that its last line could hardly be pressed (seen in a test build,
+2026-12-06). Each pop-up was put where Compose puts one, against the
+control that opened it and an offset from it, under it in every use here,
+and nothing kept it on the screen but Android. Android 9 moves a pop-up
+that runs past the screen only as far as the screen's edge, and for a
+window drawn behind the bars, as this app's are, that edge is under the
+navigation bar. Newer Android keeps a pop-up clear of the bars itself, as
+the emulator's Android 16 does, which is why the emulator never showed it.
+
+Now the menus, the words a press opens and the help of a "?" are placed
+by the app. Each goes where it went before when it fits in the part of
+its window that is not under the system bars, a cutout or the keyboard,
+less 8 dp; when it does not, it opens as far above its control as it
+would have been under it, and where there is no room there either, its
+foot meets the foot of that part. It keeps inside the sides too. The
+insets are read as it is placed, so it moves when they change.
+
+Tests: `PopupPlacingTest` (unit): the rules, in the Fire's pixels.
+`MenuOnScreenTest` (device): a menu of six lines opened from a control at
+the foot of the bench's window, and at the foot of a sheet, asks for a
+place wholly above its control and the navigation bar, and lies there on
+the screen; one with room under its control opens where it always did.
+Before, the two at the foot asked for a place running about 500 px past
+the foot of what is visible, which the emulator moved back itself, and
+they failed. Still to see on the Fire, with the owner's OK.
