@@ -55,9 +55,9 @@ android {
         applicationId = appId
         minSdk = 26
         targetSdk = 36
-        // The first release (DECISIONS 121): each release after it a higher versionCode.
-        versionCode = 1
-        versionName = "1.0.0"
+        // 1.0.1, the second release (DECISIONS 124): each release a higher versionCode than the one before (121).
+        versionCode = 2
+        versionName = "1.0.1"
         buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
         buildConfigField("boolean", "GIT_DIRTY", "$gitDirty")
         buildConfigField("String", "SOURCE_URL", "\"$sourceUrl\"")

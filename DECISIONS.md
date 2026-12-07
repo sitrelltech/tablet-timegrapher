@@ -3354,3 +3354,15 @@ Settings the Position menu, which would have run 74 px under the bar,
 opened above its control and ended just over it; the Beat Rate menu, too
 tall for either side, ended 12 px above the bar; and the bench's Average
 Over menu, with room under its control, opened under it as before.
+
+### 124. Release 1.0.1
+
+The second release, 1.0.1 with versionCode 2, is 1.0.0 with 122 and 123:
+one comma before the Clock Error's units, and pop-ups kept clear of the
+navigation bar. Each release needs a higher versionCode than the one
+before (121), and only the last number of the version rises, as it
+brings fixes and nothing new. The version is read by About, and written
+under a report and into each take's record of the software that made it.
+
+Nothing to test beyond what 122 and 123 test: the release is checked
+on the Fire, with the owner's key's certificate.
