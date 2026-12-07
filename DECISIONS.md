@@ -3305,3 +3305,17 @@ Checked: with no `keystore.properties`, `assembleRelease` gives
 (1), shrunk, which `apksigner` finds unsigned. The signed build is
 checked once the owner's key exists. No secret is in the tree: the
 signing config holds only the names of what the file gives.
+
+### 122. One comma before the Clock Error's units
+
+Before any microphone had been heard, the caption under Settings >
+Microphone > Input Clock > Clock Error read "How fast the clock of the
+microphone Android picks runs, kept for the first one it picks,, in parts
+per million": the words for that case ended in a comma, and the words
+after them begin with one (seen on the Fire, 2026-12-06). The caption is
+now made in `clockCaption`, and those words end without it.
+
+Test: `ClockRowTest.captionPutsOneCommaBeforeTheUnits` (unit): the
+caption's first sentence in each of its three cases (an input picked, the
+microphone Android picked last, none heard yet), and no ",," in any;
+before, it failed at the second comma.

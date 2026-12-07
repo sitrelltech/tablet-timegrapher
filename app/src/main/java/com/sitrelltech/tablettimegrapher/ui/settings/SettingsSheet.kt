@@ -537,6 +537,23 @@ internal fun clockRow(typed: String, checked: Checked?, inUse: Double?): ClockRo
     }
 }
 
+/**
+ * The line under Clock Error: whose clock it is, then what to type. That is the microphone picked
+ * ([deviceKey]), else the one Android routed the last take to ([heardName]), else the first it
+ * routes one to (DECISIONS 68).
+ */
+internal fun clockCaption(deviceKey: String, heardName: String): String {
+    val whose = when {
+        deviceKey.isNotEmpty() -> "How fast this input's own clock runs"
+        heardName.isNotEmpty() -> "How fast the clock of $heardName, the microphone Android picked last, runs"
+        else -> "How fast the clock of the microphone Android picks runs, kept for the first one it picks"
+    }
+    return "$whose, in parts per million (negative if slow). Empty leaves the rate on the input's clock; the Rate " +
+        "card says which, and for which microphone a correction was typed. Two USB microphones of one model " +
+        "share one correction, as the tablet cannot tell them apart, though each has its own clock: type the " +
+        "one in use. A tablet's own clock is not steady enough to measure it."
+}
+
 /** The input clock's known error: typed, checked by core, and said in core's words. */
 @Composable
 private fun ClockGroup(vm: BenchViewModel, settings: AppSettings) {
@@ -546,18 +563,10 @@ private fun ClockGroup(vm: BenchViewModel, settings: AppSettings) {
     val saved = settings.clockPpm[key]
     var text by remember(key) { mutableStateOf(saved?.toString().orEmpty()) }
     val checked = remember(text) { text.trim().toDoubleOrNull()?.let(::checkClockPpm) }
-    val whose = when {
-        settings.deviceKey.isNotEmpty() -> "How fast this input's own clock runs"
-        settings.heardName.isNotEmpty() -> "How fast the clock of ${settings.heardName}, the microphone Android picked last, runs"
-        else -> "How fast the clock of the microphone Android picks runs, kept for the first one it picks,"
-    }
     SettingsGroup("Input Clock") {
         SettingsRow(
             "Clock Error",
-            "$whose, in parts per million (negative if slow). Empty leaves the rate on the input's clock; the Rate " +
-                "card says which, and for which microphone a correction was typed. Two USB microphones of one model " +
-                "share one correction, as the tablet cannot tell them apart, though each has its own clock: type the " +
-                "one in use. A tablet's own clock is not steady enough to measure it.",
+            clockCaption(settings.deviceKey, settings.heardName),
             first = true,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
