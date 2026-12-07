@@ -3347,4 +3347,10 @@ place wholly above its control and the navigation bar, and lies there on
 the screen; one with room under its control opens where it always did.
 Before, the two at the foot asked for a place running about 500 px past
 the foot of what is visible, which the emulator moved back itself, and
-they failed. Still to see on the Fire, with the owner's OK.
+they failed.
+
+Seen on the Fire the same night, in a test copy of this build. In
+Settings the Position menu, which would have run 74 px under the bar,
+opened above its control and ended just over it; the Beat Rate menu, too
+tall for either side, ended 12 px above the bar; and the bench's Average
+Over menu, with room under its control, opened under it as before.
