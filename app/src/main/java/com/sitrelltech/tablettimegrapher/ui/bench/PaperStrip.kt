@@ -536,10 +536,20 @@ private fun DrawScope.drawTrackAndWash(g: Geometry, strip: Strip, p: Palette, me
                 fillAlong(g, within, max(fadeFrom, s.settled + TRACK_FADE_S), b, c, c)
             }
         }
+        val whole = g.span(a, b, g.track)
+        // A thin line marks each change, where the piece begins with it, across the track and the
+        // paper whichever way the paper runs. It was drawn only on a strip lying across, and one
+        // running down showed none (DECISIONS 166).
+        if (a == s.from && s.from > g.time.oldest) {
+            if (g.across) {
+                drawLine(p.axis, Offset(whole.left, g.track.top), Offset(whole.left, g.plot.bottom), 1.dp.toPx())
+            } else {
+                drawLine(p.axis, Offset(g.track.left, whole.top), Offset(g.plot.right, whole.top), 1.dp.toPx())
+            }
+        }
         if (!g.across) continue
         // The settle band is named by a word that fits it; the position's
         // name starts after the band, on a plate of the card's colour.
-        val whole = g.span(a, b, g.track)
         val settleEnd = min(s.settled, b)
         // With the settle over before this piece begins, the band is nothing at its start.
         val band = if (settleEnd > a) g.span(a, settleEnd, g.track) else Rect(whole.left, whole.top, whole.left, whole.bottom)
@@ -560,10 +570,6 @@ private fun DrawScope.drawTrackAndWash(g: Geometry, strip: Strip, p: Palette, me
             val plate = Rect(x, g.track.top + 1.dp.toPx(), x + name.size.width + 8.dp.toPx(), g.track.bottom - 1.dp.toPx())
             drawRoundRect(p.card, plate.topLeft, plate.size, CornerRadius(3.dp.toPx()))
             drawText(name, topLeft = Offset(plate.left + 4.dp.toPx(), plate.center.y - name.size.height / 2))
-        }
-        // A thin line marks each change, where the piece begins with it.
-        if (a == s.from && s.from > g.time.oldest) {
-            drawLine(p.axis, Offset(whole.left, g.track.top), Offset(whole.left, g.plot.bottom), 1.dp.toPx())
         }
     }
 }

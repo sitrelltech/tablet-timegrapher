@@ -18,7 +18,9 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.sitrelltech.tablettimegrapher.core.CoreInfo
 import com.sitrelltech.tablettimegrapher.core.DemoWatch
+import com.sitrelltech.tablettimegrapher.core.Move
 import com.sitrelltech.tablettimegrapher.core.Session
 import com.sitrelltech.tablettimegrapher.core.SessionConfig
 import com.sitrelltech.tablettimegrapher.core.Snapshot
@@ -26,12 +28,14 @@ import com.sitrelltech.tablettimegrapher.core.TestSummary
 import com.sitrelltech.tablettimegrapher.core.Unused
 import com.sitrelltech.tablettimegrapher.ui.bench.PaperStrip
 import com.sitrelltech.tablettimegrapher.ui.theme.TimegrapherTheme
+import com.sitrelltech.tablettimegrapher.ui.theme.paletteOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * The strip drawn smaller than one of its time labels. Its labels were
@@ -127,6 +131,17 @@ class PaperStripTest {
         return n
     }
 
+    /** [top] laid over [under], as the screen lays a colour seen through. */
+    private fun over(top: Color, under: Color) = Color(
+        red = top.red * top.alpha + under.red * (1 - top.alpha),
+        green = top.green * top.alpha + under.green * (1 - top.alpha),
+        blue = top.blue * top.alpha + under.blue * (1 - top.alpha),
+    )
+
+    /** Whether [a] and [b] differ by more than [by] in any of red, green and blue. */
+    private fun far(a: Color, b: Color, by: Float) =
+        abs(a.red - b.red) > by || abs(a.green - b.green) > by || abs(a.blue - b.blue) > by
+
     /** Draw the strip in a box this size, and take a picture of it, so it is drawn for certain. */
     private fun drawn(snapshot: Snapshot?, across: Boolean, width: Dp, height: Dp, overlays: Set<String> = emptySet()) {
         compose.setContent {
@@ -193,6 +208,29 @@ class PaperStripTest {
         // Nor in the room above its plot, which with no track is 8 dp.
         val room = with(compose.density) { 6.dp.roundToPx() }
         assertEquals("pixels drawn above its plot", 0, marked("strip", 0 until room))
+    }
+
+    /** A change of position is marked by a line across the track on a strip running down, as across (DECISIONS 166). */
+    @Test
+    fun aChangeOfPositionIsALineAcrossTheTrackDrawnDown() {
+        val snap = heard()
+        // Moved to Crown Down half way along the paper's 30 s.
+        val at = snap.recordedS - 15.0
+        val moved = snap.copy(strip = snap.strip.copy(moves = snap.strip.moves + Move(at, "CD", "Crown Down")))
+        val height = 400.dp
+        drawnUnderBand(moved, across = false, width = 600.dp, height = height)
+        val image = compose.onNodeWithTag("strip").captureToImage().toPixelMap()
+        // Down, with the scale and the track, the paper runs from 22 dp below the strip's top to
+        // 6 dp above its foot, and the track is the 18 dp from 56 dp in: the move is half way down it.
+        val x = with(compose.density) { 65.dp.roundToPx() }
+        val y = with(compose.density) { (22.dp.toPx() + (height - 28.dp).toPx() / 2).roundToInt() }
+        val axis = paletteOf(CoreInfo.instance, dark = false).axis
+        // The track a little either side of the move, and a line of the axis colour over each.
+        val grounds = listOf(image[x, y - 8], image[x, y + 8])
+        val lines = grounds.map { over(axis, it) }
+        for ((ground, line) in grounds.zip(lines)) assertTrue("a line would show: $line on $ground", far(line, ground, 0.1f))
+        val rows = (y - 3..y + 3).map { image[x, it] }
+        assertTrue("a row of the track at the move is the axis colour: $rows, not $lines", rows.any { r -> lines.any { !far(r, it, 0.04f) } })
     }
 
     @Test

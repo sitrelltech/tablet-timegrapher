@@ -4105,3 +4105,19 @@ Test: `PaperStripTest.timeATestDidNotUseIsNotNamedWhereThereIsNoTrack`
 bench draws its strip, under a band of a colour the strip never draws
 in: nothing is drawn on the band nor above the plot. Before the change
 76 of the band's pixels were.
+
+### 166. A change of position is marked on a strip running down
+
+The outside review of 2026-12-06 (D07) found that the thin line marking
+each change of position, across the track and the paper, was drawn only
+on a strip lying across: the drawing of the track's words, which a strip
+running down leaves out, was skipped before it was reached. In Direction
+Down a move showed only where the track's shade changed. The line is now
+drawn first, whichever way the paper runs: across, upright at the move
+as before; down, level at the move, from the track's left edge to the
+paper's right.
+
+Test: `PaperStripTest.aChangeOfPositionIsALineAcrossTheTrackDrawnDown`
+(device): a move half way along the paper, drawn down: a pixel row of
+the track at the move is the axis colour laid over the track. Before the
+change every row there was the track's own colour.
