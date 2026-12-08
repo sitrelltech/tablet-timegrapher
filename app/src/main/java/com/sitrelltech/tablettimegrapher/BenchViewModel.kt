@@ -498,15 +498,25 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Save a copy of [take] as one zip where the user picked, [to]: written there straight, with no
      * copy in the cache, which stayed for up to an hour (DECISIONS 93). One take is packed at a time.
+     * A copy not begun, another take being packed or the take no longer in Takes, takes away the empty
+     * file the picker made, and says why (DECISIONS 199).
      */
     fun saveCopy(take: TakeDoc, to: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             if (!_packing.compareAndSet(expect = false, update = true)) {
+                takeAway(to)
                 engine.report("Another take is being packed: save the copy once it is done.")
                 return@launch
             }
             try {
-                val dir = kept(take) ?: return@launch
+                // Deleted from Takes while its place was picked: said, and the picker's empty file taken
+                // away. It went unsaid, the file left there (DECISIONS 199).
+                val dir = kept(take)
+                if (dir == null) {
+                    takeAway(to)
+                    engine.report("Nothing was saved there: the take is no longer in Takes.")
+                    return@launch
+                }
                 val resolver = getApplication<Application>().contentResolver
                 // Not while one of its hours is being kept as FLAC (DECISIONS 49).
                 FlacKeeper.whileStill(takesDir) {
@@ -515,10 +525,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
                         if (out == null) engine.report("The copy could not be written there.") else TakeZips.write(dir, out)
                     } catch (e: IOException) {
                         // A copy part written is taken away again, where the place allows it.
-                        try {
-                            DocumentsContract.deleteDocument(resolver, to)
-                        } catch (_: Exception) {
-                        }
+                        takeAway(to)
                         engine.report("The copy could not be written: ${e.message ?: "no reason given"}.")
                     } catch (e: SecurityException) {
                         engine.report("The copy could not be written: ${e.message ?: "no reason given"}.")
@@ -537,11 +544,20 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun copyWithoutTake(to: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
-            try {
-                DocumentsContract.deleteDocument(getApplication<Application>().contentResolver, to)
-            } catch (_: Exception) {
-            }
+            takeAway(to)
             engine.report("Nothing was saved there: the take to copy was lost while the place was picked. Press Save a Copy again.")
+        }
+    }
+
+    /**
+     * The file at [to], made by the picker for Save a Copy, taken away again, where the place allows
+     * it: Android deletes only a document its provider gave, and a place may refuse. A refusal is let
+     * be. On a thread that may wait.
+     */
+    private fun takeAway(to: Uri) {
+        try {
+            DocumentsContract.deleteDocument(getApplication<Application>().contentResolver, to)
+        } catch (_: Exception) {
         }
     }
 

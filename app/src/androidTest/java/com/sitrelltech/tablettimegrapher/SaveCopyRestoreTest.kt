@@ -23,6 +23,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.sitrelltech.tablettimegrapher.core.Phase
+import com.sitrelltech.tablettimegrapher.core.TakeDoc
 import com.sitrelltech.tablettimegrapher.settings.AppSettings
 import com.sitrelltech.tablettimegrapher.ui.bench.TakesPane
 import com.sitrelltech.tablettimegrapher.ui.theme.TimegrapherTheme
@@ -39,7 +40,8 @@ import java.util.zip.ZipFile
 
 /**
  * Save a Copy with the screen made again while Android's picker is open, as Android makes it when it
- * has ended the app meanwhile, or for a change the app does not handle itself (DECISIONS 194).
+ * has ended the app meanwhile, or for a change the app does not handle itself (DECISIONS 194); and
+ * with the take gone from Takes while its place was picked (DECISIONS 199).
  */
 @RunWith(AndroidJUnit4::class)
 class SaveCopyRestoreTest {
@@ -108,6 +110,43 @@ class SaveCopyRestoreTest {
         } finally {
             InstrumentationRegistry.getInstrumentation().runOnMainSync { store.clear() }
             dir.deleteRecursively()
+            copy.delete()
+        }
+    }
+
+    /**
+     * A copy of a take no longer in Takes, deleted while its place was picked, says nothing was saved
+     * there. It said nothing, and left the empty file the picker made. That the file goes too has no
+     * test: the place here is a file of the test's own, given as a file:// address, and Android
+     * deletes only a document its provider gave, so the file stays whatever the app does.
+     */
+    @Test
+    fun aCopyOfATakeNoLongerInTakesIsSaidNotToBeSaved() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        val store = ViewModelStore()
+        var made: BenchViewModel? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            made = ViewModelProvider(store, ViewModelProvider.AndroidViewModelFactory.getInstance(app))[BenchViewModel::class.java]
+        }
+        val vm = made!!
+        runBlocking { withTimeout(30_000) { vm.startUp.join() } }
+        val gone = File(vm.takesDir, "2026-01-08T00-00-00_DU-copy-gone").apply { deleteRecursively() }
+        // The empty file the picker made in the place picked.
+        val copy = File(app.cacheDir, "gone-copy.zip").apply {
+            delete()
+            createNewFile()
+        }
+        try {
+            vm.engine.clearProblem()
+            vm.saveCopy(TakeDoc(dir = gone.absolutePath, name = gone.name), Uri.fromFile(copy))
+            val until = System.currentTimeMillis() + 10_000
+            while (vm.engine.problem.value == null) {
+                assertTrue("said", System.currentTimeMillis() < until)
+                Thread.sleep(20)
+            }
+            assertEquals("Nothing was saved there: the take is no longer in Takes.", vm.engine.problem.value)
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { store.clear() }
             copy.delete()
         }
     }

@@ -4838,3 +4838,23 @@ back (by the snapshot alone), each gave the last take's words.
 demo begun after a microphone's take is noted as the demo as it begins,
 the microphone's snapshot still on the bench, and the note goes with the
 demo's first snapshot; with no note set at the start, it failed.
+
+### 199. Save a Copy that saves nothing takes the picker's empty file away
+
+The review of the fixes in 191 to 197 (2026-12-08) found that two of
+Save a Copy's early returns left the empty file the picker made in the
+place picked. One, another take being packed, was said; the other, the
+take no longer in Takes, deleted while the place was picked, said
+nothing. A place picked with no take waiting for it (194) already has
+its file taken away, and says so.
+
+Both now take the file away as 194 does, where the place allows it, and
+the second says "Nothing was saved there: the take is no longer in
+Takes." The first keeps its words.
+
+Test: `SaveCopyRestoreTest.aCopyOfATakeNoLongerInTakesIsSaidNotToBeSaved`
+(device): a copy asked for of a take not in Takes is said not to be
+saved; before the change nothing was said. That the file goes has no
+test: the test's place is a file of its own, given as a file:// address
+as the restore test gives one, and Android deletes only a document its
+provider gave, so the file stays whatever the app does.
