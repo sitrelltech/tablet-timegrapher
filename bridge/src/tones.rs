@@ -271,17 +271,20 @@ fn look(x: &[f32], rate: u32, highpass_hz: f64) -> Option<Look> {
 }
 
 /// The level around each bin of `quiet`: the middle of the bins `half`
-/// either side of it.
-fn around(quiet: &[f64], half: usize) -> Vec<f64> {
-    let last = quiet.len() - 1;
-    let mut near = Vec::with_capacity(2 * half + 1);
+/// either side of it, of those from `first` to `last` alone. What is under
+/// core's high-pass, which takes it out, is no part of it: a rumble there
+/// lifted the level over the bins above the corner (DECISIONS 172).
+fn around(quiet: &[f64], first: usize, last: usize, half: usize) -> Vec<f64> {
+    let width = (2 * half).min(last - first);
+    let mut near = Vec::with_capacity(width + 1);
     (0..quiet.len())
         .map(|k| {
+            // Near either end, the bins nearest it there, so the ends'
+            // middles are of as many bins as the rest.
+            let from = k.saturating_sub(half).clamp(first, last - width);
             near.clear();
-            // Past either end, the end's own level, so the ends' middles
-            // are of as many bins as the rest.
-            near.extend((0..=2 * half).map(|i| quiet[(k + i).saturating_sub(half).min(last)]));
-            let (_, mid, _) = near.select_nth_unstable_by(half, f64::total_cmp);
+            near.extend_from_slice(&quiet[from..=from + width]);
+            let (_, mid, _) = near.select_nth_unstable_by(width / 2, f64::total_cmp);
             *mid
         })
         .collect()
@@ -312,7 +315,7 @@ impl Look {
         if !(total > 0.0) {
             return Vec::new();
         }
-        let level = around(&self.quiet, (AROUND_HZ / self.step).round().max(1.0) as usize);
+        let level = around(&self.quiet, self.first, self.last, (AROUND_HZ / self.step).round().max(1.0) as usize);
         let enough = self.ticks * 10f64.powf(-UNDER_TICKS_DB / 10.0);
         // A notch's centre stays clear of both ends of what is looked in.
         let lowest = self.first as f64 * self.step + 200.0;
@@ -947,6 +950,31 @@ mod tests {
         let found = find(&y, RATE, 1500.0);
         assert!(found.len() >= 2, "{found:?}");
         assert!(found.iter().all(|t| (t.hz - 2200.0).abs() < 200.0), "{found:?}");
+    }
+
+    /// What is under core's high-pass, which takes it out, has no part in
+    /// the level a tone over it is reckoned against: a tone at 2 kHz is
+    /// found where it was, its share of the quiet the same to a millionth,
+    /// with a loud rumble from 750 to 1,220 Hz as without it. The rumble's
+    /// lines are at the bins' own frequencies, so the frames' window
+    /// spreads none of them over the corner (DECISIONS 172).
+    #[test]
+    fn a_rumble_under_the_high_pass_leaves_a_tone_over_it_as_it_was() {
+        let step = f64::from(RATE) / frame_len(RATE) as f64;
+        let mut x = watch(LOOK_S);
+        add_tone(&mut x, 2000.0, 0.003);
+        // Six bins and more under the corner, 30 dB over the quiet.
+        let mut y = x.clone();
+        for k in 16..=26 {
+            add_tone(&mut y, f64::from(k) * step, 0.01);
+        }
+        let (without, with) = (find(&x, RATE, 1500.0), find(&y, RATE, 1500.0));
+        assert_eq!(without.len(), 1, "{without:?}");
+        assert_eq!(with.len(), without.len(), "{with:?} against {without:?}");
+        for (a, b) in with.iter().zip(&without) {
+            assert_eq!(a.hz, b.hz, "{with:?} against {without:?}");
+            assert!((a.share - b.share).abs() <= 1e-6 * b.share, "{with:?} against {without:?}");
+        }
     }
 
     /// A sound that passes is no steady tone: one in the look's first

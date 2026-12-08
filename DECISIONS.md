@@ -4233,3 +4233,26 @@ to 2.4 kHz, then a hump of noise about 2.2 kHz. Before the change the
 1,700 Hz tone was found twice, at 1,710 Hz both times (75% and 13% of the
 quiet); now each tone is found once, within 10 Hz of it, and the hump
 is given two notches or more.
+
+### 172. The level a tone stands over is of the bins over core's high-pass
+
+A notch is picked by what it takes of the power standing over the level
+around it: the middle of the bins 1 kHz either side (37). The outside
+review of 2026-12-06 (T03-6) found that the middle was taken over the
+whole spectrum of the sound, though core's high-pass takes out what is
+under its corner, 1.5 kHz, before anything is read. About a tone under
+2.5 kHz, the bins reached under the corner, where a room's rumble that
+core never hears could stand over the quiet and lift the level: the tone
+then held less of the quiet than it did, and a faint hump just over the
+corner could be missed.
+
+The middle is now of the bins looked in alone, from the corner up. By
+either end it is of as many bins as elsewhere, the nearest there, where
+the end bin's own level was counted again for each bin past it.
+
+Test: `tones::tests::a_rumble_under_the_high_pass_leaves_a_tone_over_it_as_it_was`
+(bridge): a tone at 2 kHz on the module's synthetic watch, with and
+without a rumble of lines from 750 to 1,220 Hz, 30 dB over the quiet.
+Before the change its share of the quiet fell with the rumble, from
+21.63% to 21.62%, a two-thousandth of itself; now it is the same to a
+millionth.
