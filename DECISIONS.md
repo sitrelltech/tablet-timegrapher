@@ -4088,3 +4088,20 @@ Test: `PaperStripTest.aReadingsScaleBesideTheStripIsDrawnWithinIt`
 (device): Rate drawn over the plain bench's strip at Larger, under a
 band of a colour the strip never draws in: nothing is drawn on the band.
 Before the change 782 of its pixels were.
+
+### 165. Time a test did not use is named only on a track
+
+The outside review of 2026-12-06 (D05) found that the strip named time a
+Positions Test did not use ("Not Used", or what it was) on the position
+track whether or not the strip had one. The plain bench's strip has
+none: its track is of no height, 2 dp below the strip's top, and the
+name was written across it, over the top edge of the strip and the
+toolbar above. It is now written only on a track there is. The time is
+still hatched over the paper: whether the plain bench's bare strip
+should hatch it is the owner's to say, and is left.
+
+Test: `PaperStripTest.timeATestDidNotUseIsNotNamedWhereThereIsNoTrack`
+(device): a snapshot with 10 s a test did not use, drawn as the plain
+bench draws its strip, under a band of a colour the strip never draws
+in: nothing is drawn on the band nor above the plot. Before the change
+76 of the band's pixels were.

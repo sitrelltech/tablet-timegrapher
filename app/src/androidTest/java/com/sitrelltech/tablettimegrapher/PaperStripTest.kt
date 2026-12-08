@@ -22,6 +22,8 @@ import com.sitrelltech.tablettimegrapher.core.DemoWatch
 import com.sitrelltech.tablettimegrapher.core.Session
 import com.sitrelltech.tablettimegrapher.core.SessionConfig
 import com.sitrelltech.tablettimegrapher.core.Snapshot
+import com.sitrelltech.tablettimegrapher.core.TestSummary
+import com.sitrelltech.tablettimegrapher.core.Unused
 import com.sitrelltech.tablettimegrapher.ui.bench.PaperStrip
 import com.sitrelltech.tablettimegrapher.ui.theme.TimegrapherTheme
 import org.junit.Assert.assertEquals
@@ -178,6 +180,19 @@ class PaperStripTest {
         assertTrue(heard().strip.overlays.any { it.key == "rate" })
         drawnUnderBand(heard(), across = true, width = 600.dp, height = 200.dp, textScale = 1.3f, track = false, scale = false, overlays = setOf("rate"))
         assertEquals("pixels drawn above the strip", 0, marked("band"))
+    }
+
+    /** Time a Positions Test did not use is named on the track, and not where there is none (DECISIONS 165). */
+    @Test
+    fun timeATestDidNotUseIsNotNamedWhereThereIsNoTrack() {
+        val snap = heard()
+        // 10 s of the paper's 30 that a Positions Test did not use, on the plain bench's strip.
+        val unused = snap.copy(test = TestSummary(unused = listOf(Unused(snap.recordedS - 20.0, snap.recordedS - 10.0, "Not Used"))))
+        drawnUnderBand(unused, across = true, width = 600.dp, height = 200.dp, track = false, scale = false)
+        assertEquals("pixels drawn above the strip", 0, marked("band"))
+        // Nor in the room above its plot, which with no track is 8 dp.
+        val room = with(compose.density) { 6.dp.roundToPx() }
+        assertEquals("pixels drawn above its plot", 0, marked("strip", 0 until room))
     }
 
     @Test

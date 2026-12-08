@@ -756,7 +756,8 @@ private fun DrawScope.drawOverlayLine(g: Geometry, s: OverlayScale) {
 /**
  * The time a Positions Test did not use (waiting to be turned, a
  * measurement given up, before the test): hatched over the plot, and
- * named on the track, as the desktop's strip marks it.
+ * named on the track where the strip has one, as the desktop's strip
+ * marks it.
  */
 private fun DrawScope.drawUnused(g: Geometry, unused: List<Unused>, p: Palette, measurer: TextMeasurer, small: TextStyle) {
     for (u in unused) for ((a, b) in g.time.pieces(u.fromS, u.toS)) {
@@ -772,7 +773,9 @@ private fun DrawScope.drawUnused(g: Geometry, unused: List<Unused>, p: Palette, 
                 x += step
             }
         }
-        if (!g.across) continue
+        // Named on the track, where there is one: with none it was written over the top of the
+        // paper (DECISIONS 165).
+        if (!g.across || g.trackThick == 0f) continue
         val on = g.span(a, b, g.track)
         drawRect(p.control, on.topLeft, on.size)
         val name = listOf(u.label, "Not Used")
