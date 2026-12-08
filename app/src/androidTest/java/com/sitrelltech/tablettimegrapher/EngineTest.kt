@@ -73,31 +73,37 @@ class EngineTest {
     /**
      * Changes reach the take in the order they were made. Each was a coroutine of its own on the
      * shared pool, so two close together could reach the session either way round, and the take
-     * was left with one before the last (DECISIONS 63).
+     * was left with one before the last (DECISIONS 63). Each round ends on the value the round
+     * before did not: ending each on the same, a round whose changes never landed passed on the
+     * value the round before left (DECISIONS 135).
      */
     @Test
     fun changesReachTheTakeInTheOrderTheyWereMade() {
         val engine = Engine()
-        engine.start(Input.Demo(DemoWatch(bph = 21_600, seconds = 120.0, speed = 1.0)), SessionConfig(averageS = 20.0), 0)
-        await("sound taken in", 10_000) { engine.phase.value == Phase.Listening && engine.meter.value.seconds > 1.0 }
-        repeat(5) { round ->
-            for (i in 0 until 400) engine.setAverage(if (i % 2 == 0) 10.0 else 30.0)
-            // Once every change has landed, the snapshot holds still on the take's Average Over.
-            var last: Double? = null
-            var since = System.currentTimeMillis()
-            val until = since + 20_000
-            while (System.currentTimeMillis() - since < 1_000) {
-                assertTrue("the changes land", System.currentTimeMillis() < until)
-                val now = engine.snapshot.value?.averageS
-                if (now != last) {
-                    last = now
-                    since = System.currentTimeMillis()
+        try {
+            engine.start(Input.Demo(DemoWatch(bph = 21_600, seconds = 120.0, speed = 1.0)), SessionConfig(averageS = 20.0), 0)
+            await("sound taken in", 10_000) { engine.phase.value == Phase.Listening && engine.meter.value.seconds > 1.0 }
+            repeat(5) { round ->
+                val made = List(400) { i -> if ((i + round) % 2 == 0) 10.0 else 30.0 }
+                for (seconds in made) engine.setAverage(seconds)
+                // Once every change has landed, the snapshot holds still on the take's Average Over.
+                var last: Double? = null
+                var since = System.currentTimeMillis()
+                val until = since + 20_000
+                while (System.currentTimeMillis() - since < 1_000) {
+                    assertTrue("the changes land", System.currentTimeMillis() < until)
+                    val now = engine.snapshot.value?.averageS
+                    if (now != last) {
+                        last = now
+                        since = System.currentTimeMillis()
+                    }
+                    Thread.sleep(20)
                 }
-                Thread.sleep(20)
+                assertEquals("round $round: the last change made", made.last(), last ?: Double.NaN, 0.0)
             }
-            assertEquals("round $round: the last change made", 30.0, last ?: Double.NaN, 0.0)
+        } finally {
+            engine.close()
         }
-        engine.close()
     }
 
     /**

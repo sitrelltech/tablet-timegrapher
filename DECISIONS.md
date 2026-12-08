@@ -3524,3 +3524,19 @@ with one function, which writes zero with no sign.
 
 Test: `DemoRateTest` (unit): 0 gives "0 s/d", 5 gives "+5 s/d" and −5
 gives "−5 s/d"; before the change the field gave "+0 s/d".
+
+### 135. The test of the order of changes ends each round on a value of its own
+
+The outside review of 2026-12-06 (T10-08) found that
+`EngineTest.changesReachTheTakeInTheOrderTheyWereMade` (63) ended each
+of its five rounds on 30 s, the value the round before left, and took a
+second with no new snapshot as a round's end. A round none of whose
+changes reached the take still found 30 s, and passed. The rounds now
+end on 30 s and 10 s in turn, so the value left from the round before is
+never the one looked for; and the engine is closed in a `finally`, where
+a failed round left it running.
+
+Test: the test itself (device), run against an engine made to drop
+every change of Average Over after its first 400: before the change it
+passed; it now fails at round 1, finding 30 s where 10 s was the last
+change made.
