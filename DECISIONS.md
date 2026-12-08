@@ -3500,3 +3500,17 @@ been seen. The reader now waits 5 ms before it reads again.
 
 No test: a read of Android's cannot be made to give nothing on cue, and
 a stand-in for the microphone has no read of Android's.
+
+### 133. An effect Android leaves on is said to be on
+
+The outside review of 2026-12-06 (t06-effects-off-unchecked) found that
+the microphone's automatic gain, noise suppression and echo cancelling
+were listed as switched off whatever Android answered when asked to
+switch them off, and the Signal pane said so under Switched Off. An
+effect is now listed there only where Android answered that it was
+switched off and says it is off. One it leaves on is named on the pane
+under Still On, and Switched Off then says Nothing rather than that
+there was nothing to switch off.
+
+No test: no tablet or emulator tried refuses to switch an effect off,
+and a stand-in for Android's effects would hold only itself.

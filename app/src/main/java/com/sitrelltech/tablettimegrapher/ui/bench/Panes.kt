@@ -362,10 +362,21 @@ private fun SignalPane(
                             "Processing found on this input and turned off, so it can't reshape a tick.",
                         ) {
                             Txt(
-                                opened.effectsOff.joinToString(", ").replaceFirstChar { it.uppercase() }.ifEmpty { "Nothing to switch off" },
+                                opened.effectsOff.joinToString(", ").replaceFirstChar { it.uppercase() }.ifEmpty {
+                                    if (opened.effectsOn.isEmpty()) "Nothing to switch off" else "Nothing"
+                                },
                                 Type.body(),
                                 maxLines = 2,
                             )
+                        }
+                        // Processing Android would not turn off is said, not left out (DECISIONS 133).
+                        if (opened.effectsOn.isNotEmpty()) {
+                            SettingsRow(
+                                "Still On",
+                                "Processing found on this input that Android would not turn off, so it may reshape a tick.",
+                            ) {
+                                Txt(opened.effectsOn.joinToString(", ").replaceFirstChar { it.uppercase() }, Type.body(), maxLines = 2)
+                            }
                         }
                     }
                 }

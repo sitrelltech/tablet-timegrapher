@@ -43,6 +43,8 @@ class MicCapture(
         val float: Boolean,
         /** The effects found on the input and switched off. */
         val effectsOff: List<String>,
+        /** The effects found on the input that Android would not switch off (DECISIONS 133). */
+        val effectsOn: List<String> = emptyList(),
     )
 
     @Volatile
@@ -131,13 +133,20 @@ class MicCapture(
         }
     }
 
-    private fun switchOff(name: String, available: Boolean, create: () -> AudioEffect?, off: MutableList<String>) {
+    private fun switchOff(
+        name: String,
+        available: Boolean,
+        create: () -> AudioEffect?,
+        off: MutableList<String>,
+        on: MutableList<String>,
+    ) {
         if (!available) return
         try {
             val e = create() ?: return
-            e.enabled = false
             effects += e
-            off += name
+            // Listed as off only where Android answers that it switched it off and it reads off; one
+            // left on is said to be on (DECISIONS 133).
+            if (e.setEnabled(false) == AudioEffect.SUCCESS && !e.enabled) off += name else on += name
         } catch (_: RuntimeException) {
             // An effect the tablet lists but will not hand over: nothing to switch off.
         }
@@ -163,10 +172,11 @@ class MicCapture(
             ?: throw IllegalStateException("The microphone could not be opened at $wantedRate Hz.")
         device?.let { rec.preferredDevice = it.info }
         val off = mutableListOf<String>()
+        val on = mutableListOf<String>()
         val id = rec.audioSessionId
-        switchOff("automatic gain", AutomaticGainControl.isAvailable(), { AutomaticGainControl.create(id) }, off)
-        switchOff("noise suppression", NoiseSuppressor.isAvailable(), { NoiseSuppressor.create(id) }, off)
-        switchOff("echo cancelling", AcousticEchoCanceler.isAvailable(), { AcousticEchoCanceler.create(id) }, off)
+        switchOff("automatic gain", AutomaticGainControl.isAvailable(), { AutomaticGainControl.create(id) }, off, on)
+        switchOff("noise suppression", NoiseSuppressor.isAvailable(), { NoiseSuppressor.create(id) }, off, on)
+        switchOff("echo cancelling", AcousticEchoCanceler.isAvailable(), { AcousticEchoCanceler.create(id) }, off, on)
         record = rec
         float = asFloat
         return Opened(
@@ -176,6 +186,7 @@ class MicCapture(
             source = usedSource,
             float = asFloat,
             effectsOff = off,
+            effectsOn = on,
         )
     }
 
