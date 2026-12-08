@@ -503,6 +503,9 @@ class Engine {
                 recording = false
                 open.decrementAndGet()
             }
+            // The microphone's silence is said only while the take listens: once it has stopped, the
+            // line goes back to the take's own words, not that it goes on (DECISIONS 128).
+            if (_problem.value == StallWatch.TEXT) _problem.value = null
             dirty = true
             _phase.value = Phase.Stopped
         }

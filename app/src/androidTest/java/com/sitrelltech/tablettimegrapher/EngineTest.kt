@@ -3,13 +3,19 @@
 package com.sitrelltech.tablettimegrapher
 
 import android.app.Application
+import android.media.MediaRecorder
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.sitrelltech.tablettimegrapher.audio.MicCapture
+import com.sitrelltech.tablettimegrapher.audio.SoundCapture
+import com.sitrelltech.tablettimegrapher.core.BridgeJson
 import com.sitrelltech.tablettimegrapher.core.DemoWatch
 import com.sitrelltech.tablettimegrapher.core.Engine
 import com.sitrelltech.tablettimegrapher.core.Input
+import com.sitrelltech.tablettimegrapher.core.Native
 import com.sitrelltech.tablettimegrapher.core.Phase
 import com.sitrelltech.tablettimegrapher.core.SessionConfig
+import com.sitrelltech.tablettimegrapher.core.StallWatch
 import com.sitrelltech.tablettimegrapher.settings.AppSettings
 import com.sitrelltech.tablettimegrapher.settings.InputKind
 import org.junit.Assert.assertEquals
@@ -19,6 +25,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.concurrent.thread
 
 /**
  * The engine with the app off screen. Its poll fetched and read a snapshot (and the profile, the
@@ -216,5 +223,71 @@ class EngineTest {
         await("stopped, nearly full", 10_000) { engine.phase.value == Phase.Stopped }
         assertTrue("said why: ${engine.problem.value}", engine.problem.value?.contains("nearly full") == true)
         engine.close()
+    }
+
+    /**
+     * A take stopped while its microphone sends no sound no longer says that the take goes on when
+     * the sound comes back. That was taken back only while the take listened, so it stayed on the
+     * status line in place of the stopped take's own words (DECISIONS 128).
+     */
+    @Test
+    fun aMicrophonesSilenceIsNotSaidOnceItsTakeHasStopped() {
+        val engine = Engine()
+        engine.microphoneOf = { TestMicrophone(soundS = 1.0) }
+        try {
+            engine.start(Input.Microphone(null, MediaRecorder.AudioSource.MIC, 48_000), SessionConfig(averageS = 20.0), 0)
+            await("listening", 10_000) { engine.phase.value == Phase.Listening }
+            // A second of sound, then 5 s of none.
+            await("the silence said", 20_000) { engine.problem.value == StallWatch.TEXT }
+            engine.stop()
+            await("stopped", 10_000) { engine.phase.value == Phase.Stopped }
+            assertNull("the status line once stopped", engine.problem.value)
+        } finally {
+            engine.close()
+        }
+    }
+
+    /**
+     * A microphone heard at a microphone's pace, as core takes one no faster: core's synthetic watch
+     * for [soundS] seconds, a tenth of a second a block, then nothing, as a microphone that stops
+     * sending with no error.
+     */
+    private class TestMicrophone(private val soundS: Double) : SoundCapture {
+        @Volatile private var running = false
+        private var reader: Thread? = null
+
+        override fun open() = MicCapture.Opened(48_000, 16, "Test Microphone", MediaRecorder.AudioSource.MIC, true, emptyList())
+
+        override fun start(
+            onBlock: (FloatArray, Int) -> Unit,
+            onShortBlock: (ShortArray, Int) -> Unit,
+            onError: (String) -> Unit,
+            onRouted: (String, String, Boolean) -> Unit,
+            onRerouted: (String, String, Boolean) -> Unit,
+        ) {
+            val watch = Native.demoSound(BridgeJson.encodeToString(DemoWatch.serializer(), DemoWatch()), 48_000, soundS)
+            running = true
+            reader = thread(name = "test-microphone", isDaemon = true) {
+                onRouted("test:microphone", "Test Microphone", false)
+                val frames = 4_800
+                val block = FloatArray(frames)
+                val started = System.nanoTime()
+                var sent = 0
+                while (running && (sent + 1) * frames <= watch.size) {
+                    System.arraycopy(watch, sent * frames, block, 0, frames)
+                    onBlock(block, frames)
+                    sent++
+                    val wait = (started + sent * 100_000_000L - System.nanoTime()) / 1_000_000
+                    if (wait > 0) Thread.sleep(wait)
+                }
+                while (running) Thread.sleep(20)
+            }
+        }
+
+        override fun stop() {
+            running = false
+            reader?.join(2_000)
+            reader = null
+        }
     }
 }

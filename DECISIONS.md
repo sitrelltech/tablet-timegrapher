@@ -3423,3 +3423,19 @@ came. Closing the take ends the job, as it ended the fetch (84).
 No test: the window is the moment between the fetch's last look and its
 end, which no test can land in at will. `EngineTest` and the positions
 device tests pass as before.
+
+### 128. A microphone's silence is not said once its take has stopped
+
+The outside review of 2026-12-06 (T05-17) found that the line saying a
+microphone has sent no sound (70) was taken back only while the take
+listened. A take stopped while it showed kept "The take goes on when it
+comes back." after Stop, in place of the stopped take's own words (Take
+Kept or Not Kept, its signal and source), until the line was tapped or
+the next take started. Stop now takes it back as the take ends; any
+other problem on the line stays.
+
+Test: `EngineTest.aMicrophonesSilenceIsNotSaidOnceItsTakeHasStopped`
+(device): a stand-in microphone gives a second of core's synthetic
+watch, then nothing; once the silence is said, the take is stopped.
+Before the change the line still said it once stopped; it now says
+nothing of it.
