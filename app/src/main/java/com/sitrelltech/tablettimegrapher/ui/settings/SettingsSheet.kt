@@ -599,6 +599,10 @@ private fun ClockGroup(vm: BenchViewModel, settings: AppSettings) {
     }
 }
 
+/** The synthetic watch's rate as its field and its menu write it: zero with no sign (DECISIONS 134). */
+internal fun demoRateText(sPerDay: Double): String =
+    String.format(Locale.ROOT, "%+.0f s/d", sPerDay).replace('-', '−').replace("+0", "0")
+
 /** The synthetic watch: what it is set to, which is what the cards should then read. */
 @Composable
 private fun DemoGroup(vm: BenchViewModel, settings: AppSettings) {
@@ -622,10 +626,8 @@ private fun DemoGroup(vm: BenchViewModel, settings: AppSettings) {
         MenuRow(
             label = "Rate",
             caption = null,
-            value = String.format(Locale.ROOT, "%+.0f s/d", demo.rateSPerDay).replace('-', '−'),
-            items = listOf(-60.0, -20.0, -5.0, 0.0, 5.0, 20.0, 60.0).map {
-                MenuItem(it, String.format(Locale.ROOT, "%+.0f s/d", it).replace('-', '−').replace("+0", "0"))
-            },
+            value = demoRateText(demo.rateSPerDay),
+            items = listOf(-60.0, -20.0, -5.0, 0.0, 5.0, 20.0, 60.0).map { MenuItem(it, demoRateText(it)) },
             current = demo.rateSPerDay,
             onPick = { v -> vm.update { it.copy(demo = it.demo.copy(rateSPerDay = v)) } },
             width = 170.dp,

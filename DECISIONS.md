@@ -3514,3 +3514,13 @@ there was nothing to switch off.
 
 No test: no tablet or emulator tried refuses to switch an effect off,
 and a stand-in for Android's effects would hold only itself.
+
+### 134. The Demo Watch's Rate says 0 s/d for none
+
+The outside review of 2026-12-06 (t06-demo-zero-rate-sign) found that
+the Demo Watch's Rate in Settings showed "+0 s/d" once zero was picked,
+while its menu said "0 s/d". The field and its menu now write the rate
+with one function, which writes zero with no sign.
+
+Test: `DemoRateTest` (unit): 0 gives "0 s/d", 5 gives "+5 s/d" and −5
+gives "−5 s/d"; before the change the field gave "+0 s/d".
