@@ -243,6 +243,9 @@ class MicCapture(
                             if (running) onError("The microphone stopped (Android error $n).")
                             break
                         }
+                        // Nothing read, which Android gives only as the recording is stopped: not read
+                        // again at once, over and over, at this thread's priority (DECISIONS 132).
+                        n == 0 && running -> Thread.sleep(5)
                     }
                 }
             } catch (e: IllegalStateException) {

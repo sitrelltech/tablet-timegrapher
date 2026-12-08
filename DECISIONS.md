@@ -3487,3 +3487,16 @@ pressed, the same test.
 No test: it needs a take that first sees a tone in the sound it finishes
 with at Stop, which no stand-in gives on cue, for a change of when two
 lines run.
+
+### 132. A read of the microphone that gives nothing is not tried again at once
+
+The outside review of 2026-12-06 (t06-read-zero-urgent-spin) found that
+the microphone's reader, on a thread at Android's most urgent priority
+for sound, had no case for a read that gives nothing: it read again at
+once, and would have held a core of the tablet had Android gone on
+giving nothing. Android gives nothing from a read that waits only as the
+recording is stopped, which Stop now does first (129), so it has not
+been seen. The reader now waits 5 ms before it reads again.
+
+No test: a read of Android's cannot be made to give nothing on cue, and
+a stand-in for the microphone has no read of Android's.
