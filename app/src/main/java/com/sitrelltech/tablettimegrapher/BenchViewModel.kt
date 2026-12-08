@@ -492,6 +492,21 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * A place picked for Save a Copy with no take waiting to be copied there, lost from the screen while
+     * the picker was open: the empty file the picker made there goes again, where the place allows it,
+     * and it is said. It was left, unsaid (DECISIONS 194).
+     */
+    fun copyWithoutTake(to: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                DocumentsContract.deleteDocument(getApplication<Application>().contentResolver, to)
+            } catch (_: Exception) {
+            }
+            engine.report("Nothing was saved there: the take to copy was lost while the place was picked. Press Save a Copy again.")
+        }
+    }
+
     private val _transfer = MutableStateFlow<TakeTransfer?>(null)
 
     /** Save Every Take or Import Takes under way, and how far it has got; null when neither is. */

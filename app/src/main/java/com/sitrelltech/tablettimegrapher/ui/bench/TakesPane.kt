@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,7 +81,11 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
     val takes by vm.takes.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var deleting by remember { mutableStateOf<TakeDoc?>(null) }
-    var copying by remember { mutableStateOf<TakeDoc?>(null) }
+    // The folder of the take Save a Copy is picking a place for, kept with the screen's saved state:
+    // remembered only while the screen lasted, it was lost when Android ended the app, or made the
+    // screen again, while the picker was open, and the picker's empty file was left, unsaid
+    // (DECISIONS 194).
+    var copying by rememberSaveable { mutableStateOf<String?>(null) }
     val busy = phase == Phase.Listening || phase == Phase.Starting || phase == Phase.Stopping
     // One take is packed at a time, and a long one takes a while: said, and the buttons wait.
     val packing by vm.packing.collectAsStateWithLifecycle()
@@ -93,9 +98,15 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
 
     // The copy is packed straight into the place picked: nothing waits in the cache (DECISIONS 93).
     val saveCopy = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { to ->
-        val take = copying
+        val dir = copying
         copying = null
-        if (to != null && take != null) vm.saveCopy(take, to)
+        when {
+            to == null -> {}
+            // The take found again by its folder, the list perhaps not read again yet.
+            dir != null -> vm.saveCopy(TakeDoc(dir = dir, name = File(dir).name), to)
+            // A place picked with no take waiting for it: the empty file the picker made goes again.
+            else -> vm.copyWithoutTake(to)
+        }
     }
     // Every take, each as a zip of its own, into a folder picked through Android's own picker.
     val saveEvery = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
@@ -204,7 +215,7 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
                         Icons.save,
                         "Save a Copy: the take as one zip file, where you choose",
                         {
-                            copying = take
+                            copying = take.dir
                             saveCopy.launch("${File(take.dir).name}.zip")
                         },
                         enabled = !packing && !going,

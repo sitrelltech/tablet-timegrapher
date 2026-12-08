@@ -4680,3 +4680,27 @@ same turn, before its read.
 No test: the slip needs one read held up between reading the folder and
 showing it while another runs whole, which a test cannot bring about
 from outside the code.
+
+### 194. Save a Copy keeps its take while Android makes the screen again
+
+The outside review of 2026-12-06 (T08-05) found that Save a Copy kept
+the take it was copying only for as long as the Takes pane lasted.
+Turning the tablet does not make the screen again (the app handles that
+itself), but Android ending the app while its picker was open, or a
+change the app does not handle, such as the tablet's language, did: the
+place picked then held the empty file the picker made, and nothing was
+said.
+
+The take's folder is now kept with the screen's saved state, and the take
+is found again by it when the picker returns. A place picked with no take
+waiting for it has its empty file taken away again, where the place
+allows it, and the app says nothing was saved there. The review's other
+half is left: Share packs in the pane's own scope, so leaving Takes while
+a take is packed drops the chooser, as the user has moved on, and its zip
+goes at a later packing.
+
+Test: `SaveCopyRestoreTest` (device): Save a Copy pressed, the screen
+made again as Android makes it (`StateRestorationTester`), and a place
+picked through a stand-in for Android's picker: the zip is written there,
+where before the change nothing was. A place with no take waiting has no
+test: the pane cannot be brought to one from outside.
