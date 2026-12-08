@@ -45,7 +45,8 @@ internal class PaperTime(recordedS: Double, val spanS: Double, val still: Boolea
     /** Whether [t] is on the paper. */
     fun shows(t: Double): Boolean = t >= oldest && t <= newest
 
-    private fun alongOn(t: Double, old: Boolean): Float = ((t - page) / spanS + if (old) 1.0 else 0.0).toFloat()
+    /** How far along the paper [t] lies, on the page before if [old], else on the page being drawn. */
+    fun alongOn(t: Double, old: Boolean): Float = ((t - page) / spanS + if (old) 1.0 else 0.0).toFloat()
 
     /** How far along the paper [t] lies: 0 at the edge the trace starts from, 1 at the far edge. */
     fun along(t: Double): Float = alongOn(t, old(t))

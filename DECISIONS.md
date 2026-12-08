@@ -3960,3 +3960,28 @@ slower look could miss it. No code changed.
 
 Tests: `OpenWhileKeepingTest` and `WhileStillTest` (device), each run
 alone and each after `ClockByMicrophoneTest`: they pass.
+### 159. The rate line is drawn as its straight pieces
+
+The outside review of 2026-12-06 (D02) found that the rate line was drawn
+in steps 3 dp apart, each joined to the one before unless the two lay
+more than half the paper's width apart, where the line folds over an
+edge. Where one step went further than that, as for a watch far off its
+rate on a long, narrow paper (Down at ±1 ms and Length 5 min, past about
+38 s/d), the pieces drawn ran the wrong way, or none were. The desktop
+app's strip draws its line the same way, and does the same.
+
+The line is now cut where it reaches an edge and, on a still paper, at
+the turn of the page, and drawn as one straight piece between each two
+cuts (`foldedLine`), the pieces of one strength in one call. It is fixed
+though the desktop's is not: where the desktop's line is right this one
+looks the same, and a handful of pieces take the place of up to about
+380 calls to draw a line on every move of the pen, where a call for each
+beat had been most of a frame's cost on the Fire (35). A line that would
+cross the paper more often than the paper has pixels along it is left
+out: it could only be a hatch.
+
+Test: `RateLineTest` (unit): at 60 s/d on a paper of Length 5 min, 400 dp
+long and ±1 ms wide, where a step of 3 dp passes half the width, every
+piece runs the slope's way and together they cover the line from end to
+end. With the steps put back, a piece ran down from +1.00 to +0.51 ms on
+a rising line.

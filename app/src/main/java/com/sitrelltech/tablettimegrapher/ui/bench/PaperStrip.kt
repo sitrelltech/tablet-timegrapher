@@ -146,7 +146,7 @@ private val TimeSteps = doubleArrayOf(
 )
 
 /** A lead folded into the strip's width: a beat that runs off one edge comes back at the other. */
-private fun wrap(x: Double, half: Double): Double {
+internal fun wrap(x: Double, half: Double): Double {
     val w = 2 * half
     return ((x + half) % w + w) % w - half
 }
@@ -302,7 +302,7 @@ fun PaperStrip(
                 drawBeats(g, rows, ink, strip.periodS, p, lines)
                 // Over the beats, as the desktop's strip draws them: the overlays, then the rate line.
                 for (s in scales) drawOverlayLine(g, s)
-                if (rateLine && rate != null) drawRateLine(g, strip, rate, p)
+                if (rateLine && rate != null) drawRateLine(g, strip, rate, ink, p)
             }
             drawKey(g, p, measurer, small)
         }
@@ -422,6 +422,9 @@ private class Geometry(
     }
 
     fun point(t: Double, ms: Double): Offset = at(time.along(t), ms)
+
+    /** The point at [t], [ms] early, on the page before if [old], else on the page being drawn. */
+    fun pointOn(t: Double, ms: Double, old: Boolean): Offset = at(time.alongOn(t, old), ms)
 
     /** The point [a] of the way along the paper, from its first edge (0) to its far one (1), [ms] early. */
     fun at(a: Float, ms: Double): Offset {
@@ -757,12 +760,15 @@ private class Dots(most: Int) {
     }
 }
 
-/** The pieces of one row's line of one strength, to be drawn in one go: each its two ends, x and y by turns. */
+/** The pieces of one line of one strength, to be drawn in one go: each its two ends, x and y by turns. */
 private class Segments(most: Int) {
-    val xy = FloatArray(4 * most)
+    var xy = FloatArray(4 * most)
+        private set
     var count = 0
 
     fun add(from: Offset, to: Offset) {
+        // More pieces than there is room for (the rate line's, which no beat count bounds): twice the room.
+        if (count + 4 > xy.size) xy = xy.copyOf(max(2 * xy.size, 64))
         xy[count++] = from.x
         xy[count++] = from.y
         xy[count++] = to.x
@@ -777,6 +783,9 @@ private class BeatInk(most: Int) {
 
     /** By side, then whether on the page before. */
     val lines = Array(4) { Segments(most) }
+
+    /** The rate line's pieces: on the page being drawn, then on the page before. */
+    val rate = Array(2) { Segments(0) }
     val paint = android.graphics.Paint().apply {
         isAntiAlias = true
         style = android.graphics.Paint.Style.STROKE
@@ -882,9 +891,10 @@ private fun DrawScope.drawRowLines(g: Geometry, rows: StripRows, ink: BeatInk, p
 
 /**
  * The line a watch at the reading's rate draws: core's rate as a slope,
- * laid through the newest stretch's beats.
+ * laid through the newest stretch's beats. It goes to the screen as its
+ * straight pieces ([foldedLine]), those of one strength in one call.
  */
-private fun DrawScope.drawRateLine(g: Geometry, strip: Strip, rateSPerDay: Double, p: Palette) {
+private fun DrawScope.drawRateLine(g: Geometry, strip: Strip, rateSPerDay: Double, ink: BeatInk, p: Palette) {
     val beats = strip.beats
     if (beats.size < 8) return
     // The stretch being read: since the latest break, move or settle's end.
@@ -906,23 +916,26 @@ private fun DrawScope.drawRateLine(g: Geometry, strip: Strip, rateSPerDay: Doubl
     // Through the beats it was laid on, and no further: not into time still to come.
     val to = min(beats.time[beats.size - 1], g.time.newest)
     if (to <= from) return
-    val steps = max((g.alongLength / 3.dp.toPx()).toInt(), 2)
-    var last: Offset? = null
-    var lastWrapped = 0.0
-    var lastOld = false
-    for (k in 0..steps) {
-        val t = from + (to - from) * k / steps
-        val wrapped = wrap(offset + slope * t, g.half)
-        val at = g.point(t, wrapped)
-        val old = g.time.old(t)
-        // Where the line folds over an edge, or a still paper's page turns, it starts again:
-        // never drawn across the paper.
-        if (last != null && abs(wrapped - lastWrapped) < g.half && old == lastOld) {
-            drawLine(if (old) p.rate.copy(alpha = p.rate.alpha * OLD_PAGE) else p.rate, last, at, 1.25.dp.toPx())
+    // A line that would cross the paper more often than the paper has pixels along it is a
+    // hatch, not a line, and is left out.
+    if (abs(slope) * (to - from) / (2 * g.half) > g.alongLength) return
+    for (s in ink.rate) s.count = 0
+    // Where the line folds over an edge, or a still paper's page turns, it starts again:
+    // never drawn across the paper.
+    foldedLine(from, to, offset, slope, g.half, if (g.time.still) g.time.page else Double.NaN) { t0, lead0, t1, lead1 ->
+        val old = g.time.old((t0 + t1) / 2)
+        ink.rate[if (old) 1 else 0].add(g.pointOn(t0, lead0, old), g.pointOn(t1, lead1, old))
+    }
+    drawIntoCanvas { canvas ->
+        ink.paint.strokeWidth = 1.25.dp.toPx()
+        ink.paint.strokeCap = android.graphics.Paint.Cap.BUTT
+        for (which in ink.rate.indices) {
+            val s = ink.rate[which]
+            if (s.count == 0) continue
+            ink.paint.color = (if (which == 1) p.rate.copy(alpha = p.rate.alpha * OLD_PAGE) else p.rate).toArgb()
+            canvas.nativeCanvas.drawLines(s.xy, 0, s.count, ink.paint)
         }
-        last = at
-        lastWrapped = wrapped
-        lastOld = old
+        ink.paint.strokeCap = android.graphics.Paint.Cap.ROUND
     }
 }
 
