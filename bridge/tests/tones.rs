@@ -666,13 +666,21 @@ fn a_tone_typed_near_half_the_rate_is_not_notched() {
 /// nothing ticks over the quiet there, and a look was taking faint lines,
 /// notching them out of the input's next takes and remembering them for
 /// 30 days (DECISIONS 55). With the watch on, the same tone is (as above).
+/// One there from the start is notched by the take's first look, and so
+/// never comes up; one that starts at 15 s, after it, would have
+/// (DECISIONS 174).
 #[test]
 fn with_no_watch_on_the_stand_no_tone_is_taken() {
     let folder = scratch("no-watch");
     let file = folder.join("tones.json");
-    let n = (45.0 * f64::from(RATE)) as usize;
+    let n = (60.0 * f64::from(RATE)) as usize;
+    let later = 15 * RATE as usize;
     let quiet: Vec<f32> = (0..n)
-        .map(|i| 0.02 * (2.0 * std::f64::consts::PI * 13_330.0 * i as f64 / f64::from(RATE)).sin() as f32)
+        .map(|i| {
+            let at = 2.0 * std::f64::consts::PI * i as f64 / f64::from(RATE);
+            let second = if i < later { 0.0 } else { 0.02 * (9000.0 * at).sin() };
+            (0.02 * (13_330.0 * at).sin() + second) as f32
+        })
         .collect();
     let cfg = Config {
         find_tones: true,

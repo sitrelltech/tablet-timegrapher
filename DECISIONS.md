@@ -4283,3 +4283,22 @@ full-wind test began at 2026-12-03T05:30:00.000Z and that it is 24.2
 hours after; its text's Date is its start in the computer's own time, in
 the form core reads from a take's name. Before the change none of these
 lines was there.
+
+### 174. The test that no tone is taken with no watch on the stand checks what comes up
+
+With no watch on the stand nothing ticks and core hears no watch, and no
+look after a take's first takes a tone (55). The outside review of
+2026-12-06 (T10-09) found that the bridge's test of this could not fail
+at its first check, that no tone came up: its one tone was there from
+the start, the take's first look notched it, and a tone notched is never
+said to come up. With the rule taken out of the look-out, the test failed
+only at its second, that nothing was remembered.
+
+The take is now 60 s of quiet, and a second tone starts in it at 15 s,
+after the first look; both checks hold for it.
+
+Test: `tones::with_no_watch_on_the_stand_no_tone_is_taken` (bridge), with
+the rule taken out (`if false &&` before it). Before the change the test
+got past its check that nothing came up and failed at the 13.33 kHz tone
+remembered for the microphone; now it fails at the first check, the
+9 kHz tone from 15 s having come up at 42.3 s.
