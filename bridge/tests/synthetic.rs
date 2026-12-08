@@ -1634,6 +1634,29 @@ fn a_rate_picked_on_an_opened_take_reads_it_again_at_that_rate() {
     assert!((rate - 5.0).abs() < 0.3, "{rate}");
 }
 
+/// A take read whole is made the session's at the settings its read was
+/// made at, its beats found at them, whatever was picked as it was read: a
+/// beat rate picked then reads it again (DECISIONS 106), and until then the
+/// take on show is the read made (DECISIONS 185).
+#[test]
+fn a_take_read_whole_is_made_at_the_settings_it_was_read_at() {
+    let dir = common::Scratch::new("made-as-read");
+    let take = heard_at_a_wrong_rate(&dir);
+    let kept = catalog::read_take(&take).expect("the take reads");
+    let mut opened = Session::new(&Config { sample_rate: 48_000, bph: Some(28_800), ..Default::default() }, false)
+        .expect("a session");
+    opened.begin_reading();
+    let settings = opened.whole_settings();
+    let read = tg::take::open_files(&kept.sound, None, &settings, |_| Ok(None), |_| Ok(None), |_, _| {})
+        .expect("read whole");
+    // Picked as it is read.
+    opened.set_bph(Some(21_600));
+    opened.read_whole(read, &kept, &settings.stream, None);
+    opened.opened();
+    let snap = opened.snapshot(30.0);
+    assert_eq!(snap["reading"]["bph_set"], 28_800, "made at the rate it was read at");
+}
+
 /// While a take on show is read whole again, the strip, the charts and
 /// the take's length go by the take on show, read before; how far the
 /// read again has got is given beside it, for the Listen card. The length

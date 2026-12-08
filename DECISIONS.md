@@ -4503,3 +4503,17 @@ Test: `synthetic::a_take_with_a_long_break_opens_with_a_reading_at_every_second_
 again. With no stretches given, the opened trend counted the whole 640 s
 of its clock and kept a reading every other second; with them, every
 second heard has its reading.
+
+### 185. A test that a take read whole is made at the settings it was read at
+
+The review of 33b29e1 (106) found nothing that tested that a take read
+whole is made the session's at the settings its read was made at, not
+those picked as it was read: with that taken out, every test passed. A
+beat rate picked during the read reads the take again (106), but until
+then its engine would be set to the rate picked over beats found at
+another. A test now covers it; the code is unchanged.
+
+Test: `synthetic::a_take_read_whole_is_made_at_the_settings_it_was_read_at`
+(bridge): a take read at 28,800 bph, with 21,600 picked as it was read.
+With the read's settings taken out, its reading said 21,600 was set; with
+them it says 28,800, the rate it was read at.
