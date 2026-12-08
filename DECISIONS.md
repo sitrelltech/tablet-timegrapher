@@ -4475,3 +4475,17 @@ Test: `synthetic::a_take_whose_microphone_is_named_late_is_listed_by_that_name`
 in. Before the change it was listed as Microphone; it is now listed by
 the name given. `a_take_moved_to_another_microphone_breaks_there` still
 lists a take moved part way by the microphone it began on.
+
+### 183. The test of a take let go as it is read sees its read stop
+
+The review of 1e475e7 (105) found that the test of a take let go while it
+is read whole passed with the read's stop taken out: Stop does not wait
+for the read's thread, so the test timed Stop alone, and a read of four
+hours let run on for minutes would have gone unseen. The session now
+counts, for a test, each look the read takes at how far it has got once
+the take is let go, the first of which stops it; the test waits for the
+read's thread to end and finds one look at most. The read is unchanged.
+
+Test: `synthetic::a_take_read_whole_says_how_far_it_has_got_and_stops_when_let_go`
+(bridge): with the read's stop taken out it now fails, the read looking
+13 times on a desktop before it ended; with it, once at most.

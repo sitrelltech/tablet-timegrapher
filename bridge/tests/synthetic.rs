@@ -1932,6 +1932,16 @@ fn a_take_read_whole_says_how_far_it_has_got_and_stops_when_let_go() {
     println!("let go in {took:?}");
     assert!(took.as_secs_f64() < 0.5, "the read stopped when let go, in {took:?}");
     assert!(!lock(&again.session).ended(), "never opened");
+    // Stop does not wait for the read: it is waited for here, and it read
+    // no further than its next look at how far it had got. Let read on to
+    // its end, it looked again at each part read (DECISIONS 183).
+    let started = std::time::Instant::now();
+    while again.reading_whole() {
+        assert!(started.elapsed().as_secs() < 120, "the read never ended");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let read_on = again.read_on_after_let_go();
+    assert!(read_on <= 1, "it read on once let go: {read_on} looks at how far it had got");
 }
 
 /// A take of more than an hour is kept an hour to a file. Opened again,

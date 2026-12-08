@@ -190,6 +190,9 @@ pub struct Shared {
     take_dir: Mutex<Option<std::path::PathBuf>>,
     /// Whether a thread is reading the take whole ([`Shared::read_whole`]).
     reader: AtomicBool,
+    /// How many times a read of the take whole said how far it had got once
+    /// the take was let go: for a test ([`Shared::read_on_after_let_go`]).
+    read_on: AtomicU64,
 }
 
 impl Shared {
@@ -213,6 +216,7 @@ impl Shared {
             gone: AtomicBool::new(false),
             take_dir: Mutex::new(None),
             reader: AtomicBool::new(false),
+            read_on: AtomicU64::new(0),
         }))
     }
 
@@ -332,6 +336,14 @@ impl Shared {
         self.reader.load(Ordering::Acquire)
     }
 
+    /// How many times a read of the take whole said how far it had got once
+    /// the take was let go: once at most, as the read stops there. For a
+    /// test, as Stop does not wait for the read (DECISIONS 183).
+    #[doc(hidden)]
+    pub fn read_on_after_let_go(&self) -> u64 {
+        self.read_on.load(Ordering::Relaxed)
+    }
+
     /// Read the take `kept` whole and make it the session's; its last
     /// seconds of sound, for the Scope, read beside it. On the take's own
     /// thread.
@@ -358,6 +370,7 @@ impl Shared {
             tg::take::open_files(&kept.sound, None, &settings, |_| Ok(None), |_| Ok(None), |done_s, _| {
                 // Let go: the read stops here, and nothing is made of it.
                 if self.let_go_already() {
+                    self.read_on.fetch_add(1, Ordering::Relaxed);
                     std::panic::resume_unwind(Box::new(LetGo));
                 }
                 if said.elapsed() >= READ_SAID_EVERY {
