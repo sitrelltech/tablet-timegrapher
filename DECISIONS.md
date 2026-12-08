@@ -3588,3 +3588,22 @@ theirs.
 Test: `ClockByMicrophoneTest` (device), on the emulator, where it passed
 before the change and passes after it; a device routed to a USB
 microphone, where it failed, is not run here.
+
+### 139. A microphone's test waits for its first figure, and leaves no files
+
+The outside review of 2026-12-06 (T10-10) found that
+`BridgeTest.aMicrophonesBlocksReadAndAStallIsABreak` read the Rate card
+once, straight after 14 s of sound pushed at a microphone's pace. The
+first figure comes after about 10 s of sound and may trail it by a read
+or two, so the margin was a few seconds on the emulator and might be
+none on a slower device. The figure is now waited for, up to 1.5 s,
+inside the two-second stall that follows, and the rest of the stall then
+passes, so the sound stops for as long as before. And the files the
+microphone tests write in the app's cache were left behind: that test's
+takes when it failed, and the steady-tone test's takes and file of tones
+always. Each is now taken away in a finally block, as well as cleared
+before the test.
+
+Test: `BridgeTest` (device), on the emulator, where it passed before the
+change and passes after it; a device slow enough to fail it is not run
+here.

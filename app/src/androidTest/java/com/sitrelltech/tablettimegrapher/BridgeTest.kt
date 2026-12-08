@@ -244,103 +244,112 @@ class BridgeTest {
             deleteRecursively()
             mkdirs()
         }
-        val rate = 48_000
-        val sound = Native.demoSound(BridgeJson.encodeToString(DemoWatch.serializer(), DemoWatch()), rate, 10.0)
-        assertTrue("about ten seconds of sound: ${sound.size}", sound.size in rate * 9..rate * 11)
-        val config = SessionConfig(
-            sampleRate = rate,
-            device = "Test Microphone",
-            watch = "Bridge Test",
-            saveDir = takes.absolutePath,
-            software = "BridgeTest",
-        )
-        val frames = rate / 10
-        val block = FloatArray(frames)
-        var at = 0
-        Session.microphone(config).use { s ->
-            val started = System.nanoTime()
-            var sent = 0
-            fun pushFor(seconds: Double, offsetS: Double) {
-                val until = sent + (seconds * 10).toInt()
-                while (sent < until) {
-                    for (i in 0 until frames) block[i] = sound[(at + i) % sound.size]
-                    at = (at + frames) % sound.size
-                    s.push(block, frames)
-                    sent++
-                    // Each block is due a tenth of a second after the last, as a microphone brings them.
-                    val due = started + ((sent / 10.0 + offsetS) * 1e9).toLong()
-                    val wait = (due - System.nanoTime()) / 1_000_000
-                    if (wait > 0) Thread.sleep(wait)
+        try {
+            val rate = 48_000
+            val sound = Native.demoSound(BridgeJson.encodeToString(DemoWatch.serializer(), DemoWatch()), rate, 10.0)
+            assertTrue("about ten seconds of sound: ${sound.size}", sound.size in rate * 9..rate * 11)
+            val config = SessionConfig(
+                sampleRate = rate,
+                device = "Test Microphone",
+                watch = "Bridge Test",
+                saveDir = takes.absolutePath,
+                software = "BridgeTest",
+            )
+            val frames = rate / 10
+            val block = FloatArray(frames)
+            var at = 0
+            Session.microphone(config).use { s ->
+                val started = System.nanoTime()
+                var sent = 0
+                fun pushFor(seconds: Double, offsetS: Double) {
+                    val until = sent + (seconds * 10).toInt()
+                    while (sent < until) {
+                        for (i in 0 until frames) block[i] = sound[(at + i) % sound.size]
+                        at = (at + frames) % sound.size
+                        s.push(block, frames)
+                        sent++
+                        // Each block is due a tenth of a second after the last, as a microphone brings them.
+                        val due = started + ((sent / 10.0 + offsetS) * 1e9).toLong()
+                        val wait = (due - System.nanoTime()) / 1_000_000
+                        if (wait > 0) Thread.sleep(wait)
+                    }
+                }
+                pushFor(14.0, 0.0)
+                // The input stalls: two seconds pass with no sound. In them the first figure is waited
+                // for: it comes after about ten seconds of sound, and may trail the sound by a read or
+                // two, more on a slower device (DECISIONS 139).
+                val stalled = System.nanoTime()
+                await("the first figure", 1_500) { s.snapshot(30.0)?.cards?.rate?.figure != null }
+                val before = s.snapshot(30.0)!!
+                assertEquals("microphone", before.source?.kind)
+                // A ten-second reading of a +5.0 s/d watch, its first or a few seconds after: near it, not to the tenth.
+                assertEquals(5.0, figure(before.cards.rate.figure), 0.5)
+                // The rest of the two seconds.
+                val rest = 2_000 - (System.nanoTime() - stalled) / 1_000_000
+                if (rest > 0) Thread.sleep(rest)
+                pushFor(16.0, 2.0)
+                s.stop()
+                val snap = s.snapshot(60.0)!!
+                assertEquals("stopped", snap.state)
+                val said = snap.status.notices.map { it.text }
+                assertTrue("the stall is said: $said", said.any { it.startsWith("The sound stopped for 2.") })
+                // Thirty seconds of sound and two lost.
+                assertEquals(32.0, snap.recordedS, 0.3)
+                assertEquals(5.0, figure(snap.cards.rate.figure), 0.5)
+                assertEquals(270.0, figure(snap.cards.amplitude.figure), 3.0)
+                // The take: core's recorder wrote it, with the break listed and no clock log.
+                val dir = File(assertNotNullValue(snap.status.takeDir))
+                // Stop closes its hour as a WAV at once; kept, it is kept as FLAC after.
+                assertTrue("its sound as a WAV at Stop: ${dir.list()!!.toList()}", dir.list()!!.any { it.endsWith(".wav") })
+                // Allowed first, as the keeper allows it before each: a take heard or opened by an earlier
+                // test leaves keeping stopped until the keeper next runs.
+                Native.stopKeepingAsFlac(false)
+                Native.keepAsFlac(dir.absolutePath)
+                val files = dir.list()!!.toList()
+                assertTrue("its sound as FLAC: $files", files.any { it.endsWith(".flac") })
+                assertTrue(files.contains("session.json"))
+                assertFalse("no clock log: $files", files.contains("clock.csv"))
+                val record = BridgeJson.parseToJsonElement(File(dir, "session.json").readText()).jsonObject
+                assertEquals("\"Bridge Test\"", record["watch"].toString())
+                assertEquals("\"Test Microphone\"", record["device"].toString())
+                // Core lists the stall, and may cut again just after it where the
+                // first late block came later still: between them, two seconds lost.
+                val breaks = record["breaks"]!!.jsonArray
+                assertTrue("the stall is listed: $breaks", breaks.size in 1..2)
+                val lost = breaks.sumOf { it.jsonObject["gap_s"].toString().toDouble() }
+                assertEquals(2.0, lost, 0.4)
+
+                // The Takes pane's list of the folder: this take, as its session.json records it.
+                val listed = takesIn(takes.absolutePath)
+                assertEquals(1, listed.size)
+                val kept = listed.single()
+                assertEquals(dir.absolutePath, kept.dir)
+                assertEquals("Bridge Test", kept.watch)
+                assertEquals(listOf("DU"), kept.positions)
+                assertEquals("0:30", kept.lengthText)
+                assertTrue("its figures in core's words: ${kept.figures}", kept.figures!!.startsWith("rate +5."))
+                assertEquals(listOf("audio-001.flac", "session.json"), kept.files.map { it.name })
+                assertTrue(kept.breaks in 1..2)
+
+                // Opened again: its own watch, its sound, and the figures it was kept with.
+                Session.take(SessionConfig(watch = "Another Watch", position = "CR"), kept.dir).use { again ->
+                    await("the take's end", 60_000) { again.snapshot(30.0)?.ended == true }
+                    again.stop()
+                    val opened = again.snapshot(30.0)!!
+                    assertEquals("take", opened.source?.kind)
+                    assertEquals("Bridge Test", opened.watch)
+                    assertEquals("DU", opened.position.code)
+                    assertNull("not recorded again", opened.status.takeDir)
+                    // Its thirty seconds of sound and the two lost, as it was heard (DECISIONS 64).
+                    assertEquals(snap.recordedS, opened.recordedS, 0.3)
+                    assertTrue("the stall is said again: ${opened.status.notices}", opened.status.notices.any { it.text.startsWith("The sound stopped for 2.") })
+                    assertEquals(5.0, figure(opened.cards.rate.figure), 0.5)
+                    assertEquals(270.0, figure(opened.cards.amplitude.figure), 3.0)
                 }
             }
-            pushFor(14.0, 0.0)
-            val before = s.snapshot(30.0)!!
-            assertEquals("microphone", before.source?.kind)
-            // A ten-second reading of a +5.0 s/d watch, a few seconds after its first: near it, not to the tenth.
-            assertEquals(5.0, figure(before.cards.rate.figure), 0.5)
-            // The input stalls: two seconds pass with no sound.
-            Thread.sleep(2_000)
-            pushFor(16.0, 2.0)
-            s.stop()
-            val snap = s.snapshot(60.0)!!
-            assertEquals("stopped", snap.state)
-            val said = snap.status.notices.map { it.text }
-            assertTrue("the stall is said: $said", said.any { it.startsWith("The sound stopped for 2.") })
-            // Thirty seconds of sound and two lost.
-            assertEquals(32.0, snap.recordedS, 0.3)
-            assertEquals(5.0, figure(snap.cards.rate.figure), 0.5)
-            assertEquals(270.0, figure(snap.cards.amplitude.figure), 3.0)
-            // The take: core's recorder wrote it, with the break listed and no clock log.
-            val dir = File(assertNotNullValue(snap.status.takeDir))
-            // Stop closes its hour as a WAV at once; kept, it is kept as FLAC after.
-            assertTrue("its sound as a WAV at Stop: ${dir.list()!!.toList()}", dir.list()!!.any { it.endsWith(".wav") })
-            // Allowed first, as the keeper allows it before each: a take heard or opened by an earlier
-            // test leaves keeping stopped until the keeper next runs.
-            Native.stopKeepingAsFlac(false)
-            Native.keepAsFlac(dir.absolutePath)
-            val files = dir.list()!!.toList()
-            assertTrue("its sound as FLAC: $files", files.any { it.endsWith(".flac") })
-            assertTrue(files.contains("session.json"))
-            assertFalse("no clock log: $files", files.contains("clock.csv"))
-            val record = BridgeJson.parseToJsonElement(File(dir, "session.json").readText()).jsonObject
-            assertEquals("\"Bridge Test\"", record["watch"].toString())
-            assertEquals("\"Test Microphone\"", record["device"].toString())
-            // Core lists the stall, and may cut again just after it where the
-            // first late block came later still: between them, two seconds lost.
-            val breaks = record["breaks"]!!.jsonArray
-            assertTrue("the stall is listed: $breaks", breaks.size in 1..2)
-            val lost = breaks.sumOf { it.jsonObject["gap_s"].toString().toDouble() }
-            assertEquals(2.0, lost, 0.4)
-
-            // The Takes pane's list of the folder: this take, as its session.json records it.
-            val listed = takesIn(takes.absolutePath)
-            assertEquals(1, listed.size)
-            val kept = listed.single()
-            assertEquals(dir.absolutePath, kept.dir)
-            assertEquals("Bridge Test", kept.watch)
-            assertEquals(listOf("DU"), kept.positions)
-            assertEquals("0:30", kept.lengthText)
-            assertTrue("its figures in core's words: ${kept.figures}", kept.figures!!.startsWith("rate +5."))
-            assertEquals(listOf("audio-001.flac", "session.json"), kept.files.map { it.name })
-            assertTrue(kept.breaks in 1..2)
-
-            // Opened again: its own watch, its sound, and the figures it was kept with.
-            Session.take(SessionConfig(watch = "Another Watch", position = "CR"), kept.dir).use { again ->
-                await("the take's end", 60_000) { again.snapshot(30.0)?.ended == true }
-                again.stop()
-                val opened = again.snapshot(30.0)!!
-                assertEquals("take", opened.source?.kind)
-                assertEquals("Bridge Test", opened.watch)
-                assertEquals("DU", opened.position.code)
-                assertNull("not recorded again", opened.status.takeDir)
-                // Its thirty seconds of sound and the two lost, as it was heard (DECISIONS 64).
-                assertEquals(snap.recordedS, opened.recordedS, 0.3)
-                assertTrue("the stall is said again: ${opened.status.notices}", opened.status.notices.any { it.text.startsWith("The sound stopped for 2.") })
-                assertEquals(5.0, figure(opened.cards.rate.figure), 0.5)
-                assertEquals(270.0, figure(opened.cards.amplitude.figure), 3.0)
-            }
+        } finally {
+            takes.deleteRecursively()
         }
-        takes.deleteRecursively()
     }
 
     /**
@@ -467,52 +476,57 @@ class BridgeTest {
             mkdirs()
         }
         val remembered = File(context.cacheDir, "tones-test.json").apply { delete() }
-        val rate = 48_000
-        val sound = Native.demoSound(BridgeJson.encodeToString(DemoWatch.serializer(), DemoWatch()), rate, 10.0)
-        val config = SessionConfig(
-            sampleRate = rate,
-            device = "Test Microphone",
-            saveDir = takes.absolutePath,
-            software = "BridgeTest",
-            findTones = true,
-            tonesFile = remembered.absolutePath,
-        )
-        val frames = rate / 10
-        val block = FloatArray(frames)
-        Session.microphone(config).use { s ->
-            // As the reader's thread names the microphone Android routed to, before its first block.
-            s.setInput("test:usb", "Test USB Microphone", true)
-            val started = System.nanoTime()
-            var n = 0L
-            // 25 s: a tone is remembered once three looks running, ten seconds apart, have found it.
-            for (sent in 1..250) {
-                for (i in 0 until frames) {
-                    val tone = 0.02 * kotlin.math.sin(2.0 * Math.PI * 9000.0 * (n + i) / rate)
-                    block[i] = sound[((n + i) % sound.size).toInt()] + tone.toFloat()
+        try {
+            val rate = 48_000
+            val sound = Native.demoSound(BridgeJson.encodeToString(DemoWatch.serializer(), DemoWatch()), rate, 10.0)
+            val config = SessionConfig(
+                sampleRate = rate,
+                device = "Test Microphone",
+                saveDir = takes.absolutePath,
+                software = "BridgeTest",
+                findTones = true,
+                tonesFile = remembered.absolutePath,
+            )
+            val frames = rate / 10
+            val block = FloatArray(frames)
+            Session.microphone(config).use { s ->
+                // As the reader's thread names the microphone Android routed to, before its first block.
+                s.setInput("test:usb", "Test USB Microphone", true)
+                val started = System.nanoTime()
+                var n = 0L
+                // 25 s: a tone is remembered once three looks running, ten seconds apart, have found it.
+                for (sent in 1..250) {
+                    for (i in 0 until frames) {
+                        val tone = 0.02 * kotlin.math.sin(2.0 * Math.PI * 9000.0 * (n + i) / rate)
+                        block[i] = sound[((n + i) % sound.size).toInt()] + tone.toFloat()
+                    }
+                    n += frames
+                    s.push(block, frames)
+                    val wait = (started + (sent / 10.0 * 1e9).toLong() - System.nanoTime()) / 1_000_000
+                    if (wait > 0) Thread.sleep(wait)
                 }
-                n += frames
-                s.push(block, frames)
-                val wait = (started + (sent / 10.0 * 1e9).toLong() - System.nanoTime()) / 1_000_000
-                if (wait > 0) Thread.sleep(wait)
+                s.stop()
+                val snap = s.snapshot(30.0)!!
+                val tones = snap.status.tones
+                assertEquals(listOf(9000.0), tones.notchedHz)
+                assertEquals(listOf(9000.0), tones.foundHz)
+                assertEquals("Notched out 9 kHz", tones.text)
+                assertFalse(tones.finding)
+                assertNull("it was notched from the start: ${tones.cameUpText}", tones.cameUpText)
+                assertEquals(5.0, figure(snap.cards.rate.figure), 0.5)
+                // The take notes it, as the CLI's --notch would be given it.
+                val record = File(assertNotNullValue(snap.status.takeDir), "session.json").readText()
+                assertTrue("the take's note of its notch: $record", record.contains("\"notch 9000\""))
             }
-            s.stop()
-            val snap = s.snapshot(30.0)!!
-            val tones = snap.status.tones
-            assertEquals(listOf(9000.0), tones.notchedHz)
-            assertEquals(listOf(9000.0), tones.foundHz)
-            assertEquals("Notched out 9 kHz", tones.text)
-            assertFalse(tones.finding)
-            assertNull("it was notched from the start: ${tones.cameUpText}", tones.cameUpText)
-            assertEquals(5.0, figure(snap.cards.rate.figure), 0.5)
-            // The take notes it, as the CLI's --notch would be given it.
-            val record = File(assertNotNullValue(snap.status.takeDir), "session.json").readText()
-            assertTrue("the take's note of its notch: $record", record.contains("\"notch 9000\""))
+            val known = tonesKnownIn(remembered.absolutePath)
+            assertEquals(listOf("Test USB Microphone"), known.inputs.map { it.name })
+            assertEquals(listOf(9000.0), known.inputs[0].hz)
+            assertEquals("9 kHz", known.inputs[0].text)
+            // A file that is not there remembers nothing, and says so without failing.
+            assertTrue(tonesKnownIn(File(context.cacheDir, "no-such-tones.json").absolutePath).inputs.isEmpty())
+        } finally {
+            takes.deleteRecursively()
+            remembered.delete()
         }
-        val known = tonesKnownIn(remembered.absolutePath)
-        assertEquals(listOf("Test USB Microphone"), known.inputs.map { it.name })
-        assertEquals(listOf(9000.0), known.inputs[0].hz)
-        assertEquals("9 kHz", known.inputs[0].text)
-        // A file that is not there remembers nothing, and says so without failing.
-        assertTrue(tonesKnownIn(File(context.cacheDir, "no-such-tones.json").absolutePath).inputs.isEmpty())
     }
 }
