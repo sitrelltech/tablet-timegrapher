@@ -3857,3 +3857,15 @@ Test: `ScratchTakesTest.aTakeKeptAtListenIsSaid` (device): a take to keep
 left in the scratch folder once the start has tidied, then a microphone
 Listen. It is kept and said; before the change it was kept, and nothing
 said.
+
+### 153. Save says a folder it can't mark or read, rather than end the app
+
+The outside review of 2026-12-06 (T05-06) found that Save's mark beside
+the take's folder, and its look at where the folder is, could throw an
+IOException that nothing caught, and the app would end. (The finding's
+other half, a start that failed any other way, was 83.) Save now catches
+it, says why on the status line, and leaves the take on the bench
+unkept, so Save can be pressed again.
+
+No test: the scratch folder is made again each time it is asked for, so a
+test cannot make the mark or the look fail where Save makes them.
