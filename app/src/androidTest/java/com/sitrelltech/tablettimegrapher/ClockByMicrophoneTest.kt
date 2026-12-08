@@ -18,8 +18,9 @@ import org.junit.runner.RunWith
 
 /**
  * A microphone's take is read with the clock correction of the microphone Android routed it to,
- * here the emulator's own, with Whichever Android Picks (DECISIONS 68). It was read with the one
- * figure kept for "whichever Android picks", whichever microphone that was.
+ * with Whichever Android Picks (DECISIONS 68): on the emulator its own, on a tablet perhaps a USB
+ * one, as the test holds for any (DECISIONS 138). It was read with the one figure kept for
+ * "whichever Android picks", whichever microphone that was.
  */
 @RunWith(AndroidJUnit4::class)
 class ClockByMicrophoneTest {
@@ -47,7 +48,6 @@ class ClockByMicrophoneTest {
             await("listening", 15_000) { vm.engine.phase.value == Phase.Listening }
             await("the microphone routed to", 15_000) { vm.settings.value.heardKey.isNotEmpty() }
             val heard = vm.settings.value
-            assertTrue("a microphone of the tablet's own: ${heard.heardKey}", heard.heardKey.startsWith("15:"))
             assertEquals("the correction is that microphone's", mapOf(heard.heardKey to 12.0), heard.clockPpm)
             await("the take read with it", 15_000) { vm.engine.snapshot.value?.clockPpm == 12.0 }
             // Clock Error changed during the take: the take is read with the new figure, and a move to
@@ -64,6 +64,7 @@ class ClockByMicrophoneTest {
         } finally {
             vm.stop()
             await("stopped", 30_000) { vm.engine.phase.value != Phase.Listening && vm.engine.phase.value != Phase.Stopping }
+            vm.engine.close()
             vm.update { AppSettings() }
         }
     }

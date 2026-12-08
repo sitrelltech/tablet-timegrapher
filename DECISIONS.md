@@ -3572,3 +3572,19 @@ No test: the file is written by `./gradlew :app:thirdPartyNotices`, and
 the check each build makes holds it to the lock file and the classpath,
 not to its words. Of the 78 crates it lists, 11 are marked build only:
 67 are in the library, as it now says.
+
+### 138. The clock test holds for whichever microphone Android routes to
+
+The outside review of 2026-12-06 (T10-06) found that
+`ClockByMicrophoneTest` checked that its take was routed to the device's
+own microphone (a key starting "15:"), so on a device routed to a USB
+microphone, whose key starts "11:" or "22:", it failed though the app was
+right; and that it never let go of the engine it made. What it
+tests holds for any microphone: a correction typed before any microphone
+was known moves to the one routed, whichever it is. That check is gone,
+and the engine is closed once the take has stopped, as other tests close
+theirs.
+
+Test: `ClockByMicrophoneTest` (device), on the emulator, where it passed
+before the change and passes after it; a device routed to a USB
+microphone, where it failed, is not run here.
