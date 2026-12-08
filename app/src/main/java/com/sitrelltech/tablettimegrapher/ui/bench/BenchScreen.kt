@@ -60,12 +60,19 @@ import com.sitrelltech.tablettimegrapher.ui.widgets.ToolSeparator
 import com.sitrelltech.tablettimegrapher.ui.widgets.Txt
 import com.sitrelltech.tablettimegrapher.ui.widgets.WordButton
 
-/** A lift angle as it is written: whole degrees without a decimal. */
+/** An angle as it is written: whole degrees without a decimal. */
 internal fun degrees(v: Double): String =
     (if (v % 1.0 == 0.0) v.toInt().toString() else v.toString()) + "°"
 
-/** The lift angles offered beside a typed one, as the desktop app offers them. */
-private val LiftPresets = listOf(44.0, 49.0, 50.0, 52.0, 53.0, 55.0)
+/** The usual lift angles the lift menus offer, on the Calibre card and in Settings, as the desktop app offers them. */
+internal val LiftPresets = listOf(44.0, 49.0, 50.0, 52.0, 53.0, 55.0)
+
+/** The beat rate menus' first item where the calibre has a rate of its own: the card's and Settings' (DECISIONS 98). */
+internal fun calibreRateLabel(bph: Int): String = "The Calibre's, $bph bph"
+
+/** The lift menus' first item: the calibre's own lift, or core's default where it has none. */
+internal fun calibreLiftLabel(own: Double?, defaultDeg: Double): String =
+    if (own != null) "The Calibre's, ${degrees(own)}" else "Default, ${degrees(defaultDeg)}"
 
 /** The most the plain bench's readings are enlarged by, where the width has room for more. */
 private const val PLAIN_READINGS = 1.5f
@@ -374,7 +381,7 @@ internal fun rateMenuItems(
         // None set: with a calibre that has a rate of its own, its rate, named as Settings names it.
         // It said "Auto" there, and gave the calibre's rate, never one heard (DECISIONS 98).
         if (table != null) {
-            add(MenuItem<Int?>(null, "The Calibre's, $table bph", "The rate of the calibre picked."))
+            add(MenuItem<Int?>(null, calibreRateLabel(table), "The rate of the calibre picked."))
         } else {
             add(MenuItem<Int?>(null, "Auto", autoText ?: "The beat rate is heard from the watch."))
         }
@@ -462,8 +469,7 @@ private fun ReadingsCards(
         liftMenu = {
             if (menu == Menu.Lift) {
                 // The calibre's own lift, or core's default, comes first; then the usual angles.
-                val own = detail?.liftDeg
-                val first = if (own != null) "The Calibre's, ${degrees(own)}" else "Default, ${degrees(core.defaultLiftDeg)}"
+                val first = calibreLiftLabel(detail?.liftDeg, core.defaultLiftDeg)
                 val items = listOf(MenuItem<Double?>(null, first, detail?.liftDefaultWhy?.replaceFirstChar { it.uppercase() })) +
                     LiftPresets.map { MenuItem<Double?>(it, degrees(it)) } +
                     MenuItem<Double?>(Double.NaN, "Other…", separated = true)

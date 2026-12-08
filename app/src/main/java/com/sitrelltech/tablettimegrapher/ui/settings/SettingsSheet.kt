@@ -67,7 +67,11 @@ import com.sitrelltech.tablettimegrapher.settings.ThemeChoice
 import com.sitrelltech.tablettimegrapher.settings.clockKey
 import com.sitrelltech.tablettimegrapher.settings.typedNotches
 import com.sitrelltech.tablettimegrapher.ui.bench.LevelMeter
+import com.sitrelltech.tablettimegrapher.ui.bench.LiftPresets
 import com.sitrelltech.tablettimegrapher.ui.bench.below
+import com.sitrelltech.tablettimegrapher.ui.bench.calibreLiftLabel
+import com.sitrelltech.tablettimegrapher.ui.bench.calibreRateLabel
+import com.sitrelltech.tablettimegrapher.ui.bench.degrees
 import com.sitrelltech.tablettimegrapher.ui.theme.Dimens
 import com.sitrelltech.tablettimegrapher.ui.theme.LocalPalette
 import com.sitrelltech.tablettimegrapher.ui.theme.Type
@@ -98,8 +102,6 @@ private enum class Section(val title: String, val icon: TgIcon) {
     Takes("Takes", Icons.takes),
     About("About", Icons.about),
 }
-
-private fun degreesText(v: Double): String = (if (v % 1.0 == 0.0) v.toInt().toString() else v.toString()) + "°"
 
 /**
  * Settings: its sections down the left, and the one picked to their right
@@ -216,7 +218,7 @@ private fun WatchSection(vm: BenchViewModel, settings: AppSettings) {
             caption = detail?.bphSetAside?.replaceFirstChar { it.uppercase() }
                 ?: "Auto hears the rate from the watch. A rate set here is held.",
             value = settings.bph?.let { "$it bph" } ?: table?.let { "$it bph (Calibre)" } ?: "Auto",
-            items = listOf(MenuItem<Int?>(null, if (table != null) "The Calibre's, $table bph" else "Auto")) +
+            items = listOf(MenuItem<Int?>(null, if (table != null) calibreRateLabel(table) else "Auto")) +
                 core.standardBph.mapIndexed { i, b -> MenuItem<Int?>(b, "$b bph", separated = i == 0) },
             current = settings.bph,
             onPick = vm::setBph,
@@ -227,17 +229,11 @@ private fun WatchSection(vm: BenchViewModel, settings: AppSettings) {
             label = "Lift Angle",
             caption = detail?.liftDefaultWhy?.let { "The default: ${it}." }
                 ?: "Every amplitude is worked out from it. Type another from the Calibre card.",
-            value = settings.liftDeg?.let(::degreesText)
-                ?: own?.let { "${degreesText(it)} (Calibre)" }
-                ?: "${degreesText(core.defaultLiftDeg)} (Default)",
-            items = listOf(
-                MenuItem<Double?>(
-                    null,
-                    if (own != null) "The Calibre's, ${degreesText(own)}" else "Default, ${degreesText(core.defaultLiftDeg)}",
-                ),
-            ) + listOf(44.0, 49.0, 50.0, 52.0, 53.0, 55.0).mapIndexed { i, v ->
-                MenuItem<Double?>(v, degreesText(v), separated = i == 0)
-            },
+            value = settings.liftDeg?.let(::degrees)
+                ?: own?.let { "${degrees(it)} (Calibre)" }
+                ?: "${degrees(core.defaultLiftDeg)} (Default)",
+            items = listOf(MenuItem<Double?>(null, calibreLiftLabel(own, core.defaultLiftDeg))) +
+                LiftPresets.mapIndexed { i, v -> MenuItem<Double?>(v, degrees(v), separated = i == 0) },
             current = settings.liftDeg,
             onPick = vm::setLift,
         )
@@ -635,8 +631,8 @@ private fun DemoGroup(vm: BenchViewModel, settings: AppSettings) {
         MenuRow(
             label = "Amplitude",
             caption = null,
-            value = degreesText(demo.amplitudeDeg),
-            items = listOf(180.0, 220.0, 250.0, 270.0, 290.0, 310.0).map { MenuItem(it, degreesText(it)) },
+            value = degrees(demo.amplitudeDeg),
+            items = listOf(180.0, 220.0, 250.0, 270.0, 290.0, 310.0).map { MenuItem(it, degrees(it)) },
             current = demo.amplitudeDeg,
             onPick = { v -> vm.update { it.copy(demo = it.demo.copy(amplitudeDeg = v)) } },
             width = 170.dp,
