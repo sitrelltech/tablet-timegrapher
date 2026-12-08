@@ -70,6 +70,26 @@ private fun began(take: TakeDoc): String {
 }
 
 /**
+ * The line under a take's name in Takes: its length, its [positions] in the names chosen, its test,
+ * the readings kept at its end, its breaks, the microphone it noted (DECISIONS 68 and 196), and its
+ * [size], or that no sound was kept.
+ */
+internal fun takeFacts(take: TakeDoc, positions: String, size: String): String = listOfNotNull(
+    take.lengthText.takeIf { it.isNotEmpty() },
+    positions.takeIf { it.isNotEmpty() },
+    take.test,
+    take.figures,
+    when (take.breaks) {
+        0 -> null
+        1 -> "1 break"
+        else -> "${take.breaks} breaks"
+    },
+    // A clock correction is a microphone's own (DECISIONS 68): the take says which one heard it.
+    take.device?.takeIf { it.isNotBlank() },
+    if (take.sound.isEmpty()) "no sound kept" else size,
+).joinToString(" · ")
+
+/**
  * The Takes pane: every take kept on the tablet, newest first, each as
  * core's recorder left it (its sound as FLAC and a session.json), to open
  * again on the bench, to share or copy off the tablet, or to delete.
@@ -178,21 +198,13 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
                         val watch = take.watch.orEmpty().ifBlank { "Quick Listen" }
                         val calibre = take.calibre.orEmpty().ifBlank { "No Calibre" }
                         Txt("${began(take)} · $watch · $calibre", Type.bodyStrong(), maxLines = 1)
-                        val facts = listOfNotNull(
-                            take.lengthText.takeIf { it.isNotEmpty() },
+                        val facts = takeFacts(
+                            take,
                             // Its positions in the names chosen; the take keeps their codes (#1994).
-                            take.positions.joinToString(", ") { vm.core.shortIn(it, settings.positionNames) }
-                                .takeIf { it.isNotEmpty() },
-                            take.test,
-                            take.figures,
-                            when (take.breaks) {
-                                0 -> null
-                                1 -> "1 break"
-                                else -> "${take.breaks} breaks"
-                            },
-                            if (take.sound.isEmpty()) "no sound kept" else Formatter.formatShortFileSize(context, take.bytes),
+                            positions = take.positions.joinToString(", ") { vm.core.shortIn(it, settings.positionNames) },
+                            size = Formatter.formatShortFileSize(context, take.bytes),
                         )
-                        Txt(facts.joinToString(" · "), Type.small(), color = p.textSecondary, maxLines = 2)
+                        Txt(facts, Type.small(), color = p.textSecondary, maxLines = 2)
                     }
                     WordButton("Open", { vm.openTake(take) }, enabled = !busy && take.sound.isNotEmpty() && !going)
                     IconButton(

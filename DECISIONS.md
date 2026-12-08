@@ -4723,3 +4723,18 @@ told to press Save.
 Test: `LeaveWordsTest` (unit): with the demo watch's or an opened take's
 reason from Save, the sheet gives that reason and does not say "press
 Save first"; before the change it did.
+
+### 196. The Takes pane names the microphone each take noted
+
+The outside review of 2026-12-06 (F6) found that the Takes pane never
+showed which microphone a take was heard from, though 68 says the Takes
+list names a take by the microphone it noted: only the bridge's list of
+takes did, as 68's test checks. A take's clock correction is that of its
+microphone (68), so the tablet names it with the take, though the
+desktop app's line for a take names none.
+
+The line under each take's name now names the microphone it noted, after
+its breaks and before its size; a take that noted none names none.
+
+Test: `TakeFactsTest` (unit): a take that noted "USB Audio Device (USB)"
+names it in that line, where before the change it was left out.
