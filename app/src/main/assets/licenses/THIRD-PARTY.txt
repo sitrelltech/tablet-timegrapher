@@ -15,7 +15,7 @@ Rust crates
 ========================================================================
 
 The bridge's library, libtgbridge.so, is built from these crates.
-66 are in it; 11, marked "build only", are macros the compiler runs and
+67 are in it; 11, marked "build only", are macros the compiler runs and
 what those use, and are in no copy of the app.
 
 timegrapher-core 1.2.0: GPL-3.0-or-later

@@ -3558,3 +3558,17 @@ can see. With `ANDROID_NDK_HOME` naming NDK 27.0 in the shell, cargo-ndk,
 asked to say what it found (`-v`), found 27.0 before the change and 27.1
 after it, and the library's own note of its NDK read r27 before and r27b
 after.
+
+### 137. The notices count core among the crates in the library
+
+The outside review of 2026-12-06 (F12) found that THIRD-PARTY.txt, which
+goes in every copy of the app, said 66 of the Rust crates it lists are in
+the bridge's library, where 67 are: the count left out timegrapher-core,
+which is listed with them and is in the library too. The count is now
+made over every crate listed, and the file, written again, differs in
+that figure alone.
+
+No test: the file is written by `./gradlew :app:thirdPartyNotices`, and
+the check each build makes holds it to the lock file and the classpath,
+not to its words. Of the 78 crates it lists, 11 are marked build only:
+67 are in the library, as it now says.

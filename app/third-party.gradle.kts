@@ -246,7 +246,8 @@ fun write(): String {
     head("Rust crates")
     val theirs = crates.filterNot { it.ours }
     line("The bridge's library, libtgbridge.so, is built from these crates.")
-    line("${theirs.count { !it.buildOnly }} are in it; ${theirs.count { it.buildOnly }}, marked \"build only\", are macros the compiler runs and")
+    // Counted over every crate listed, core among them, as it is in the library too (DECISIONS 137).
+    line("${crates.count { !it.buildOnly }} are in it; ${crates.count { it.buildOnly }}, marked \"build only\", are macros the compiler runs and")
     line("what those use, and are in no copy of the app.")
     line()
     for (c in crates.filter { it.ours }) {
