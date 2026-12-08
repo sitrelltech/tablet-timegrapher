@@ -155,6 +155,14 @@ class Engine {
      */
     @Volatile var afterStop: ((Snapshot?) -> Unit)? = null
 
+    /**
+     * What is done once a take is over: stopped, or its start given up, and no longer counted as open
+     * ([recordingNow]). Run after [afterStop], which runs while the take still counts as open, so its
+     * folder is not touched as it is kept: what waits for no take to be open is asked for here
+     * (DECISIONS 150).
+     */
+    @Volatile var onOver: (() -> Unit)? = null
+
     /** The folder a microphone's take on the bench is written into, once it is made. */
     @Volatile var takeFolder: String? = null
         private set
@@ -362,6 +370,7 @@ class Engine {
             } catch (e: Exception) {
                 _problem.value = e.message ?: _problem.value
             }
+            over()
             return
         }
         _phase.value = Phase.Listening
@@ -514,6 +523,16 @@ class Engine {
             if (_problem.value == StallWatch.TEXT) _problem.value = null
             dirty = true
             _phase.value = Phase.Stopped
+            over()
+        }
+    }
+
+    /** Tell [onOver] the take is over, once it no longer counts as open (DECISIONS 150). */
+    private fun over() {
+        try {
+            onOver?.invoke()
+        } catch (e: Exception) {
+            _problem.value = e.message ?: _problem.value
         }
     }
 

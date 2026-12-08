@@ -135,9 +135,10 @@ class NoBeatStopTest {
 
     /**
      * A microphone that hears core's synthetic watch for [runsS] seconds, then the faint hiss of a
-     * stopped watch on its stand, a tenth of a second a block at a microphone's pace.
+     * stopped watch on its stand, a tenth of a second a block at a microphone's pace. Other tests stand
+     * it in for the microphone too.
      */
-    private class StoppingWatch(private val runsS: Double) : SoundCapture {
+    internal class StoppingWatch(private val runsS: Double) : SoundCapture {
         @Volatile private var running = false
         private var reader: Thread? = null
 

@@ -3798,3 +3798,20 @@ Auto; 21,600 set, which begins its beats again; the sides then said the
 other way, as readings at that rate might; and Auto again, which puts the
 held beats back. Before the change the sides stayed as said at 21,600;
 they now follow the closing reading's.
+### 150. Keeping as FLAC is asked for once a take is over
+
+The outside review of 2026-12-06 (T05-03 and L02-09) found that a kept
+take's last hour could stay a WAV after its Stop. Keeping as FLAC (49) was
+asked for in what is done after Stop, which runs while the take still
+counts as open, so that its folder is left alone as it moves into Takes;
+and keeping gives up while a take is open. It lost that race only when
+the Stop's own thread was held up there, but then the hour, about 345 MB
+at 48 kHz, stayed a WAV until the next Stop, Share, Save a Copy, Delete
+or start of the app. Keeping is now asked for once the take is over: no
+longer open, and stopped, or its start given up. The move into Takes is
+still made while the take counts as open.
+
+Test: `KeptTakeTest.aTakeKeptAtItsStopHasItsLastHourKeptAsFlac` (device):
+a take from a stand-in microphone, kept by Keep Each Take, its Stop held
+two seconds once the take is kept. Its hour is kept as FLAC; before the
+change it stayed a WAV, every time.

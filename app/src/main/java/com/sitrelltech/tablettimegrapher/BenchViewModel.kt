@@ -152,10 +152,13 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 // Its files finished: no longer heard in the foreground (DECISIONS 91).
                 TakeService.stop()
-                // A kept take's last hour, and any left from before, become FLAC now the take is over.
-                FlacKeeper.release()
-                FlacKeeper.keepPending(takesDir)
             }
+        }
+        // A kept take's last hour, and any left from before, become FLAC once the take is over. Asked
+        // for after Stop, while the take still counted as open, keeping gave up (DECISIONS 150).
+        engine.onOver = {
+            FlacKeeper.release()
+            FlacKeeper.keepPending(takesDir)
         }
         // Whether a take is to be kept is written beside its folder as soon as it is made.
         engine.onRecording = { dir -> if (_kept.value) scratch.markKeep(File(dir)) }
@@ -870,7 +873,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             null
         }
-        // No keeping as FLAC from here to the take's Stop, or to a start that fails (afterStop).
+        // No keeping as FLAC from here to the take's Stop, or to a start that fails (onOver).
         FlacKeeper.hold()
         // A microphone's take is heard in the foreground to its Stop: off screen, Android gave the app
         // silence for its microphone (DECISIONS 91).
