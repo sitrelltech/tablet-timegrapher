@@ -59,8 +59,9 @@ The filtering, the breaks and every reading stay core's.
 - JDK 17.
 - The Android SDK (platform 36, build-tools 36) and NDK 27.1, with
   `ANDROID_HOME` set.
-- Rust (stable), with the Android targets and cargo-ndk 4.0.3 or later,
-  which brings `cargo ndk-test` for the scripts:
+- Rust (stable), with the Android targets and cargo-ndk 4.0.3 or later
+  (the first that takes `-P`, which the build uses; it also brings
+  `cargo ndk-test` for the scripts):
 
   ```
   rustup target add aarch64-linux-android x86_64-linux-android

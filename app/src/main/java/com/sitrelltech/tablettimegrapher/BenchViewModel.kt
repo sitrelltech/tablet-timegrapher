@@ -967,13 +967,13 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** One sound file copied in for Play a File at a time (DECISIONS 126). */
+    private val copyingIn = Mutex()
+
     /**
      * Take a recording picked from the tablet's files as the file to play:
      * core reads a file by its path, so it is copied into the app's cache.
      */
-    /** One sound file copied in for Play a File at a time (DECISIONS 126). */
-    private val copyingIn = Mutex()
-
     fun importFile(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             copyingIn.withLock { copyIn(uri) }
