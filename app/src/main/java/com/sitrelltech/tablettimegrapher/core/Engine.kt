@@ -397,13 +397,16 @@ class Engine {
         }
         poll = work.launch {
             var seen = -1L
-            var roomAsked = 0L
+            // The first look at the room is made at once.
+            var roomAsked = SystemClock.elapsedRealtime() - ROOM_EVERY_MS
             val stall = StallWatch()
             while (isActive) {
                 // The tablet filling up: the take is stopped and kept while there is room to finish it.
+                // Looked at by the clock Android does not set, as the silence below (DECISIONS 154).
                 val room = roomLeft
-                if (room != null && _phase.value == Phase.Listening && System.currentTimeMillis() - roomAsked >= ROOM_EVERY_MS) {
-                    roomAsked = System.currentTimeMillis()
+                val now = SystemClock.elapsedRealtime()
+                if (room != null && _phase.value == Phase.Listening && now - roomAsked >= ROOM_EVERY_MS) {
+                    roomAsked = now
                     if (room() < roomNeeded(_meter.value.seconds, bytesPerSecond)) {
                         _problem.value = "The tablet is nearly full: the take was stopped, and kept as asked."
                         stop()

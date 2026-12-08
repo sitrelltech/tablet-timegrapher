@@ -3869,3 +3869,21 @@ unkept, so Save can be pressed again.
 
 No test: the scratch folder is made again each time it is asked for, so a
 test cannot make the mark or the look fail where Save makes them.
+
+### 154. The room left for a take is looked at by the clock Android does not set
+
+The outside review of 2026-12-06 (T05-10 and LT09) found that the look
+at the room left for a microphone's take, made every 30 s while it is
+heard (53), was timed by the wall clock, which steps when the tablet's
+time is set from the network (9, 51). A step back put the next look off
+by as long as the step, while the take went on filling the tablet. 125
+moved the watch for a silent microphone, in the same loop, to
+`SystemClock.elapsedRealtime`, and left this look; it is now timed by
+that clock too. Its first look is still made as the take begins: the
+time of the last look starts 30 s back, not at 0, which on that clock
+would put the first look off for a take begun in the tablet's first
+30 s.
+
+No test: a test cannot set the tablet's clock (125). The first look made
+at once is held by `EngineTest.aTakeIsStoppedWhenTheTabletIsNearlyFull`,
+which waits only 10 s for the stop.
