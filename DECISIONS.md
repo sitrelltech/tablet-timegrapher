@@ -3759,3 +3759,25 @@ Test: `snapshot_parts::the_last_minutes_read_again_read_nothing_in_a_break`
 trend read again. With the exclusion taken out the last minutes held a
 reading at each second from 31 to 48 s, read from the beats before the
 break; with it they hold none.
+
+### 149. Beats put back from before a change of rate say afresh which side's unlock is the earlier
+
+When a new beat rate starts core's beats again, the bridge lets go of
+what the readings had said of which side's unlock comes the earlier, by
+which the strip's rows at the unlock are moved (102, 118): the new beats'
+readings say it afresh. Core holds the reading from before such a change
+for ten minutes of sound, and puts it back whole when the rate is set
+back to one it stands under. The review of f533ec9 (88) found that the
+bridge kept the sides then. Those are other beats than the ones the
+readings since were read from, which may have said the other way, and a
+stopped take's one closing reading could not turn that round: the rows at
+the unlock would stand the wrong way round. The bridge now lets it go too
+when core puts the held beats back, seen by the number core gives its
+beats, which changes whenever they do (`beats_gen`).
+
+Test: `session::tests::beats_put_back_say_afresh_which_sides_unlock_is_the_earlier`
+(bridge): a watch with one side's unlock a millisecond early, stopped on
+Auto; 21,600 set, which begins its beats again; the sides then said the
+other way, as readings at that rate might; and Auto again, which puts the
+held beats back. Before the change the sides stayed as said at 21,600;
+they now follow the closing reading's.

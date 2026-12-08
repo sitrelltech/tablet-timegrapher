@@ -2074,6 +2074,7 @@ impl Session {
         if read_whole_again {
             self.read_again_whole = true;
         } else if a.bph != was_bph {
+            let beats = self.live.beats_gen();
             let stand = self.live.set_bph(a.bph);
             // A new rate starts the strip again: anchored at once on the
             // beats there are, as a stopped take gets no more sound to
@@ -2082,9 +2083,12 @@ impl Session {
             self.anchor = None;
             self.anchor_from_first_beats();
             self.strip_generation += 1;
-            if !stand {
-                // Core began its beats again: which side's unlock is the
-                // earlier is for the new beats' readings to say.
+            if !stand || self.live.beats_gen() != beats {
+                // Core began its beats again, or put back those it held from
+                // before an earlier change of rate: not the beats the
+                // readings since were read from, which may have said the
+                // other way. Which side's unlock is the earlier is for these
+                // beats' own readings to say (DECISIONS 149).
                 self.sides = 0.0;
                 self.tick_ahead = 0.0;
             }
@@ -3913,6 +3917,52 @@ mod tests {
         s.set_average(20.0);
         assert!(job.stale());
         assert!(job.recent().0.is_empty(), "a stale read reads nothing");
+    }
+
+    /// A beat rate set back to the one before, within the ten minutes core
+    /// holds the reading from before a change of rate, puts that reading's
+    /// beats back: not those the readings since were read from, which may
+    /// have said the other side's unlock is the earlier. Which side's is
+    /// the earlier is for these beats' own readings to say, as when core
+    /// begins its beats again, and a stopped take's one closing reading
+    /// could not turn it round (DECISIONS 118 and 149).
+    #[test]
+    fn beats_put_back_say_afresh_which_sides_unlock_is_the_earlier() {
+        let synth = tg::synth::SynthConfig {
+            duration_s: 40.0,
+            bph: 28_800,
+            beat_error_ms: 0.4,
+            even_unlock_lead_s: 0.001,
+            ..Default::default()
+        };
+        let audio = tg::synth::generate(&synth, |_| 270.0, |_| 0.0);
+        let cfg = Config {
+            sample_rate: audio.sample_rate,
+            ..Config::default()
+        };
+        let mut s = Session::new(&cfg, false).expect("a session starts");
+        for block in audio.samples.chunks((audio.sample_rate / 10) as usize) {
+            s.feed(Event::Audio(tg::capture::Block {
+                samples: block.to_vec(),
+                at: std::time::SystemTime::now(),
+            }));
+        }
+        let _ = s.stop();
+        let closing = |s: &Session| {
+            let r = s.last.as_ref().expect("a closing reading");
+            tick_ahead(r.beat_error_unlock_ms, r.beat_error_ms).expect("it says which")
+        };
+        let says = closing(&s);
+        assert_eq!(s.tick_ahead, says, "as the take stopped on Auto");
+        let heard = s.live.beats().len();
+        s.set_bph(Some(21_600));
+        assert!(s.live.beats().is_empty(), "core began its beats again at 21,600");
+        // What readings at 21,600 might have said since: the other side.
+        s.sides = -says * 100.0;
+        s.tick_ahead = -says;
+        s.set_bph(None);
+        assert_eq!(s.live.beats().len(), heard, "the beats held from before, put back");
+        assert_eq!(s.tick_ahead, closing(&s), "back on Auto, as its own readings say");
     }
 
     /// A position measured at length is read again less often than once a
