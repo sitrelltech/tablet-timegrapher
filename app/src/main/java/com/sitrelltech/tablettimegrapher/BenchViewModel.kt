@@ -674,7 +674,15 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             // Said beside the take's own folder too, so it is kept even if the app can't stop it.
             engine.takeFolder?.let { scratch.markKeep(File(it)) }
-            if (engine.phase.value == Phase.Stopped) keepIfAsked(engine.snapshot.value)
+            // Moved in its turn with the take's Stop, once it has stopped, and kept as FLAC then. Going
+            // by the phase as Save was pressed, a take saved as it stopped stayed behind, and one moved
+            // after its Stop kept its last hour a WAV (DECISIONS 151).
+            engine.inTurn {
+                if (engine.phase.value == Phase.Stopped) {
+                    keepIfAsked(engine.snapshot.value)
+                    FlacKeeper.keepPending(takesDir)
+                }
+            }
         }
     }
 

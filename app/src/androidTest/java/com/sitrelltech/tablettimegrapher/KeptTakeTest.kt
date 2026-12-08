@@ -21,6 +21,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * A microphone's take kept, by Keep Each Take or by Save, moves into Takes once it has stopped, and
@@ -126,5 +128,45 @@ class KeptTakeTest {
         val take = kept(bench, 10_000)
         await("its hour kept as FLAC: ${take.list()?.toList()}", 30_000) { !holdingWav(bench, take) }
         assertTrue("${take.list()?.toList()}", File(take, "audio-001.flac").isFile)
+    }
+
+    /**
+     * A take kept by Save after its Stop has its last hour kept as FLAC too. Keeping ran at the Stop,
+     * while the take was not yet in Takes, and Save never asked for it again (DECISIONS 151).
+     */
+    @Test
+    fun aTakeSavedAfterItsStopHasItsLastHourKeptAsFlac() {
+        val bench = bench(keep = false)
+        hear(bench, 5.0)
+        bench.stop()
+        await("stopped", 30_000) { bench.engine.phase.value == Phase.Stopped }
+        bench.keepTake()
+        val take = kept(bench, 10_000)
+        await("its hour kept as FLAC: ${take.list()?.toList()}", 30_000) { !holdingWav(bench, take) }
+        assertTrue("${take.list()?.toList()}", File(take, "audio-001.flac").isFile)
+    }
+
+    /**
+     * Save pressed while the take is being stopped keeps it once it has stopped. Save went by the phase
+     * as it was pressed, and the Stop had already passed the take over as not kept: it stayed behind,
+     * marked, until the next Listen, while the bench said it was kept (DECISIONS 151).
+     */
+    @Test
+    fun aTakeSavedWhileItStopsIsKept() {
+        val bench = bench(keep = false)
+        // Save comes once the Stop has passed the take over, while the Stop is still finishing.
+        val passedOver = CountDownLatch(1)
+        val own = bench.engine.afterStop
+        bench.engine.afterStop = { snap ->
+            own?.invoke(snap)
+            passedOver.countDown()
+            Thread.sleep(1_500)
+        }
+        hear(bench, 5.0)
+        bench.stop()
+        assertTrue("stopping", passedOver.await(30, TimeUnit.SECONDS))
+        bench.keepTake()
+        await("stopped", 30_000) { bench.engine.phase.value == Phase.Stopped }
+        kept(bench, 10_000)
     }
 }

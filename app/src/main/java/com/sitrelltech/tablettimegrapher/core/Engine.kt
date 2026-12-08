@@ -640,6 +640,13 @@ class Engine {
         }
     }
 
+    /**
+     * Run [block] in its turn with the take's start and Stop, under the engine's own lock: what the
+     * bench does to the take's folder waits for a Stop under way to finish, and a start waits for it
+     * (DECISIONS 151).
+     */
+    suspend fun <T> inTurn(block: () -> T): T = withContext(Dispatchers.IO) { gate.withLock { block() } }
+
     companion object {
         /** How often the room left for a take is looked at while it is heard, ms. */
         const val ROOM_EVERY_MS = 30_000L

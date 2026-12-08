@@ -3815,3 +3815,28 @@ Test: `KeptTakeTest.aTakeKeptAtItsStopHasItsLastHourKeptAsFlac` (device):
 a take from a stand-in microphone, kept by Keep Each Take, its Stop held
 two seconds once the take is kept. Its hour is kept as FLAC; before the
 change it stayed a WAV, every time.
+
+### 151. Save keeps a stopped take in its turn, and as FLAC
+
+The outside review of 2026-12-06 (T05-04, T03-4, LT13 and L02-02) found
+two slips in Save. A take saved after its Stop was moved into Takes, but
+keeping as FLAC was not asked for again: it had run at the Stop, while
+the take was still in the scratch folder, so the take's last hour stayed
+a WAV until something else asked, against 49. And Save moved the take
+outside the engine's turn, by the phase as it was pressed: pressed while
+a Stop finished, once the Stop had passed the take over as not kept, it
+moved nothing, and the take stayed in the scratch folder, marked to keep,
+until the next Listen or start of the app, while the bench said it was
+kept.
+
+Save still marks the take at once. Then, in its turn with the take's
+start and Stop (under the engine's lock), it moves a stopped take into
+Takes and asks for its hours to be kept as FLAC; pressed while the take
+stops, it waits for the Stop to finish.
+
+Tests: `KeptTakeTest` (device), a take from a stand-in microphone with
+Keep Each Take off. `aTakeSavedAfterItsStopHasItsLastHourKeptAsFlac`:
+saved after its Stop, its hour is kept as FLAC; before the change it
+stayed a WAV. `aTakeSavedWhileItStopsIsKept`: saved while its Stop is
+held 1.5 s once it has passed the take over, it is in Takes within 10 s
+of the Stop; before the change it stayed behind.
