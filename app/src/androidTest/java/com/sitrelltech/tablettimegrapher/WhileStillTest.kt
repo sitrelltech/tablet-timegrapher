@@ -31,17 +31,20 @@ import java.util.zip.ZipFile
 class WhileStillTest {
     private val rate = 48_000
     private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
-    private val vm: BenchViewModel by lazy {
+    private val bench = lazy {
         var made: BenchViewModel? = null
         InstrumentationRegistry.getInstrumentation().runOnMainSync { made = BenchViewModel(app) }
         // What the view model keeps as it starts is done before a take is made here.
         Thread.sleep(1_000)
         made!!
     }
+    private val vm: BenchViewModel by bench
     private val made = mutableListOf<File>()
 
     @After
     fun tidyUp() {
+        // The test's engine let go, as the screen's is when it goes (DECISIONS 158).
+        if (bench.isInitialized()) vm.engine.close()
         FlacKeeper.busy = { false }
         made.forEach { it.deleteRecursively() }
     }
@@ -70,6 +73,7 @@ class WhileStillTest {
         FlacKeeper.busy = { false }
         FlacKeeper.release()
         FlacKeeper.keepPending(vm.takesDir)
+        // Looked for as often as this: the hour's FLAC is written and checked in a second or two.
         val until = System.currentTimeMillis() + 30_000
         while (dir.list().orEmpty().none { it.endsWith(".part") }) {
             assertTrue("an hour being kept: ${dir.list()?.toList()}", System.currentTimeMillis() < until)

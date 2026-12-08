@@ -3938,3 +3938,25 @@ asked for again, as after the next Stop. No code changed.
 Test: `FlacKeeperTest.keepingPausedMidHourGoesOnOnlyWhenAskedAgain`
 (device). With the count's two checks taken out, it fails: the second
 take was kept straight after the pause.
+
+### 158. The tests of keeping while a take is opened or shared stand alone
+
+The outside review of 2026-12-06 (T10-04) found that the device tests of
+a take opened, shared or deleted while an hour of it is kept as FLAC (49)
+could lean on what earlier tests in the run left, and held less than they
+said. The test of opening asked for keeping without letting go of a hold
+an earlier take might have left, which would keep nothing; neither test
+let go of its engine; and the test of opening never looked at the hour it
+caught being kept, while its note said core reads each hour as the replay
+reaches it, where core now reads an opened take whole (105).
+
+The test of opening now lets go of keeping before asking for it, as Stop
+does, and once the take has opened waits for the hour under way to be
+finished: its WAV gone, and its FLAC holding all 120 s. Both let go of
+their engines, and of what the bench was busy with, as they end, and the
+note says what core reads. The look every 2 ms for the hour being kept
+stays: the hour is written and checked in a second or two at most, and a
+slower look could miss it. No code changed.
+
+Tests: `OpenWhileKeepingTest` and `WhileStillTest` (device), each run
+alone and each after `ClockByMicrophoneTest`: they pass.
