@@ -3905,3 +3905,22 @@ Test: `NearlyFullTest.aStartRefusedLeavesTheTakeItsRoom` (device): a
 start with no room left, held as it begins, and a second start with no
 room to look at asked for meanwhile. The first take is stopped as nearly
 full; before the change it ran on.
+
+### 156. A take stopped for room is tested as finished and kept
+
+The outside review of 2026-12-06 (T10-07) found that the device test of a
+take stopped as the tablet fills said the take was kept as asked while it
+could be finished, but ran the demo watch, which writes nothing, with
+nothing done after Stop: it held the stop and its words, no more. A new
+test runs a microphone's take, from a stand-in microphone, written into a
+folder of its own with too little room left. It is stopped, says it was
+stopped for room, and its folder, no longer recorded into and its record
+written to its end, is handed to what is done after Stop, which keeps it
+as asked. The older test's note now says what it holds. No code changed.
+
+Listen's own refusal and warning for room (53 and 78) still have no test
+of their own: they read the tablet's free room, which a test cannot set.
+`RoomTest` holds the rule they reckon by.
+
+Test: `NearlyFullTest.aMicrophonesTakeStoppedForRoomIsFinishedAndHandedOnToBeKept`
+(device). It passed before too: it covers what had no test.

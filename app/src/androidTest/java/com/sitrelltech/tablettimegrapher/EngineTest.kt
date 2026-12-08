@@ -217,7 +217,11 @@ class EngineTest {
         engine.close()
     }
 
-    /** A take whose storage is nearly full is stopped, and kept as asked, while it can be finished. */
+    /**
+     * A take whose storage is nearly full is stopped while it can be finished, and says why: a demo,
+     * which writes nothing. That a microphone's take so stopped is finished and handed on to be kept
+     * as asked is held by `NearlyFullTest` (DECISIONS 156).
+     */
     @Test
     fun aTakeIsStoppedWhenTheTabletIsNearlyFull() {
         val engine = Engine()
