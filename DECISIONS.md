@@ -4244,6 +4244,20 @@ picked, the main lobe of the frames' window, now count as taken, and no
 later notch is picked in them. Above 2.8 kHz nothing changes; under it,
 a hump of noise is still taken, a notch to each part of it.
 
+What it trades, at 48 kHz: under 2.8 kHz two tones of one level less
+than two bins (94 Hz) apart are found as one, between them. With
+2,000 Hz, a tone at 2,045, 2,060, 2,075 or 2,090 Hz is found as one at
+2,030 to 2,040 Hz, and 1,700 with 1,760 Hz as one at 1,720 Hz. A notch
+at 2,030 Hz takes about 7 dB off 2,000 Hz and 2.4 dB off 2,090 Hz, as
+core runs it, forward and back (3.5 and 1.2 dB by one pass). A second
+tone just past the bins taken is found 20 to 35 Hz further out than it
+is (2,000 with 2,100 Hz gives 2,000 and 2,120 Hz), where its notch takes
+about 6 to 12 dB off it. Before the change such a pair was given three
+notches, where one tone alone was given two or more. The zeroing stays:
+one tone notched once is the usual case, and the tones found on the
+tablet's own pickup were all over 2.8 kHz (3.8 to 7 kHz), where nothing
+changed.
+
 Test: `tones::tests::a_tone_where_the_notch_is_narrower_than_a_bin_is_found_once`
 (bridge): a tone at 0.02 on the synthetic watch at each 10 Hz from 1.7
 to 2.4 kHz, then a hump of noise about 2.2 kHz. Before the change the
