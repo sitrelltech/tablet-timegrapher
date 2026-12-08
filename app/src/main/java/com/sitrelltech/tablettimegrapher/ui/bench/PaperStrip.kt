@@ -462,12 +462,21 @@ private class Geometry(
 }
 
 /** One position's stretch of the take: its start, its end, where its settle ends, and its name. */
-private class Stretch(val from: Double, val to: Double, val settled: Double, val label: String)
+internal class Stretch(val from: Double, val to: Double, val settled: Double, val label: String)
 
-private fun stretches(strip: Strip, end: Double): List<Stretch> = strip.moves.mapIndexed { i, m ->
+/**
+ * Each position's stretch of the take, settled at the latest end of any settle reaching into it,
+ * as the desktop's track has it (its `settled_from`): one begun at its move, one begun before it
+ * (a move made while the last still settled), and one begun inside it with no move (Restart or
+ * Resume in a Positions Test, which settles the watch again where it is). Only a settle begun at
+ * the move was taken (DECISIONS 161).
+ */
+internal fun stretches(strip: Strip, end: Double): List<Stretch> = strip.moves.mapIndexed { i, m ->
     val to = strip.moves.getOrNull(i + 1)?.atS ?: (end + 1)
-    val settle = strip.settles.firstOrNull { it.size >= 2 && abs(it[0] - m.atS) < 1e-6 }
-    Stretch(m.atS, to, min(settle?.get(1) ?: m.atS, to), m.label)
+    val settled = strip.settles
+        .filter { it.size >= 2 && it[0] < to && it[1] > m.atS }
+        .fold(m.atS) { s, settle -> max(s, min(settle[1], to)) }
+    Stretch(m.atS, to, settled, m.label)
 }
 
 /** How strongly the track shows the position at [t]: solid through the settle, then fading to its floor. */

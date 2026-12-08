@@ -4012,3 +4012,22 @@ runs and the faint beats are as they are with the lines; before the
 change every middle was worked out. The other two are costs only;
 `RateLineTest.theLineLiesThroughTheBeatsFromWhereItIsLaid` checks that
 the sums give the mean each drawing had worked out.
+
+### 161. A settle begun again is drawn on the track
+
+The outside review of 2026-12-06 (D06) found that the position track
+drew a settle only where it began at a move. Restart and Resume in a
+Positions Test settle the watch again where it is, with no move, so
+through that settle the track and the wash behind the beats stayed at
+the position's faded level, where the desktop's track shows it solid.
+The beats in it were still drawn faint and the Positions panel said
+Settling, so nothing was misread.
+
+A stretch is now settled as the desktop's is (its `settled_from`): at
+the latest end of any settle reaching into it. It is solid from its
+start to the end of the Restart's settle, then fades: one band for the
+stretch, not one for each settle.
+
+Test: `StretchesTest.aRestartsSettleIsItsStretchs` (unit): a Restart's
+settle from 30 to 50 s, in a stretch from 0 s, settles the stretch at
+50 s; before the change it was settled at 0 s.
