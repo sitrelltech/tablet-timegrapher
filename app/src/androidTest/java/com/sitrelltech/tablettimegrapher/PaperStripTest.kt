@@ -2,12 +2,18 @@
 
 package com.sitrelltech.tablettimegrapher
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -18,10 +24,12 @@ import com.sitrelltech.tablettimegrapher.core.SessionConfig
 import com.sitrelltech.tablettimegrapher.core.Snapshot
 import com.sitrelltech.tablettimegrapher.ui.bench.PaperStrip
 import com.sitrelltech.tablettimegrapher.ui.theme.TimegrapherTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.math.abs
 
 /**
  * The strip drawn smaller than one of its time labels. Its labels were
@@ -30,6 +38,9 @@ import org.junit.runner.RunWith
  * on All Panes with the Profile pane and the Draw Over switches on, or a
  * smaller tablet, or larger text), and, the settings being kept, at every
  * start after.
+ *
+ * And what the strip draws where, looked at in its picture: nothing above
+ * its own room.
  */
 @RunWith(AndroidJUnit4::class)
 class PaperStripTest {
@@ -59,6 +70,59 @@ class PaperStripTest {
 
         /** Every reading that can be drawn over the strip. */
         private val EVERY = setOf("rate", "amplitude", "beat_error_unlock", "beat_error_drop")
+
+        /** A colour the strip never draws in: what is not this colour in a picture was drawn by the strip. */
+        private val BAND = Color(0xFFFF00FF)
+    }
+
+    /**
+     * Draw the strip on a ground of [BAND]'s colour, under a band of it 40 dp tall (the nodes
+     * "band" and "strip"): what the strip draws above its own top shows on the band, as on the
+     * plain bench it would on the toolbar above it.
+     */
+    private fun drawnUnderBand(
+        snapshot: Snapshot,
+        across: Boolean,
+        width: Dp,
+        height: Dp,
+        textScale: Float = 1f,
+        track: Boolean = true,
+        scale: Boolean = true,
+        overlays: Set<String> = emptySet(),
+    ) {
+        compose.setContent {
+            TimegrapherTheme(dark = false, textScale = textScale) {
+                Column(Modifier.background(BAND)) {
+                    Box(Modifier.requiredSize(width, 40.dp).testTag("band"))
+                    Box(Modifier.requiredSize(width, height).testTag("strip")) {
+                        PaperStrip(
+                            snapshot = snapshot,
+                            halfWidthMs = 10.0,
+                            spanS = 30.0,
+                            across = across,
+                            rateLine = false,
+                            modifier = Modifier.fillMaxSize(),
+                            overlays = overlays,
+                            lines = true,
+                            track = track,
+                            scale = scale,
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    /** How many pixels of the node [tag]'s picture, in its [rows] or all of them, are not [BAND]'s colour. */
+    private fun marked(tag: String, rows: IntRange? = null): Int {
+        val image = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
+        var n = 0
+        for (y in rows ?: 0 until image.height) for (x in 0 until image.width) {
+            val c = image[x, y]
+            if (abs(c.red - BAND.red) > 0.01f || abs(c.green - BAND.green) > 0.01f || abs(c.blue - BAND.blue) > 0.01f) n++
+        }
+        return n
     }
 
     /** Draw the strip in a box this size, and take a picture of it, so it is drawn for certain. */
@@ -103,6 +167,17 @@ class PaperStripTest {
     fun downWithEveryReadingDrawnOverItAndNoRoomForItsPlotIsDrawn() {
         assertTrue(heard().strip.overlays.size >= 3)
         drawn(heard(), across = false, width = 600.dp, height = 90.dp, overlays = EVERY)
+    }
+
+    /**
+     * A reading's scale beside a strip lying across, as on the plain bench (no track, no scale) at
+     * the largest text size: its name and unit are drawn within the strip (DECISIONS 164).
+     */
+    @Test
+    fun aReadingsScaleBesideTheStripIsDrawnWithinIt() {
+        assertTrue(heard().strip.overlays.any { it.key == "rate" })
+        drawnUnderBand(heard(), across = true, width = 600.dp, height = 200.dp, textScale = 1.3f, track = false, scale = false, overlays = setOf("rate"))
+        assertEquals("pixels drawn above the strip", 0, marked("band"))
     }
 
     @Test

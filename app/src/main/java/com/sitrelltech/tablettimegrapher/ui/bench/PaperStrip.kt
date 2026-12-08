@@ -266,6 +266,7 @@ fun PaperStrip(
         val g = Geometry(
             this, across, drawnTo, spanS, halfWidthMs,
             columns = scales.map { it.column },
+            header = scales.maxOfOrNull { it.header } ?: 0f,
             rows = scales.size,
             still = still,
             hasTrack = track,
@@ -375,6 +376,12 @@ private class OverlayScale(
         4f * d + 2f * d + (numbers.maxOfOrNull { it.second.size.width } ?: 0),
     ) + 8f * d
 
+    /** How far above the top of a strip lying across its unit starts: clear of the top number, half of which is above. */
+    val unitAbove: Float = (numbers.firstOrNull()?.second?.size?.height ?: 0) / 2f + unit.size.height
+
+    /** How far above it the name over the unit starts: the room the strip leaves above itself for them. */
+    val header: Float = unitAbove + name.size.height * 0.86f
+
     /** Where [v] on this scale falls across the strip, in ms: the scale's ends at the strip's edges. */
     fun ms(v: Double, half: Double): Double = -half + (v - lo) / (hi - lo) * 2 * half
 }
@@ -388,6 +395,8 @@ private class Geometry(
     val half: Double,
     /** Each overlay axis's column right of a strip lying across. */
     val columns: List<Float> = emptyList(),
+    /** How far above a strip lying across the overlay axes' names and units reach ([OverlayScale.header]). */
+    header: Float = 0f,
     /** How many overlay axes take a row above an upright strip. */
     rows: Int = 0,
     /** Whether the paper keeps still and the trace is drawn across it. */
@@ -415,9 +424,13 @@ private class Geometry(
             // The lead's scale is written left of the strip; without it, the room the right has.
             val left = if (hasScale) dp(56f) else dp(12f)
             // The overlay axes stand right of the strip, each in its column, its name and
-            // unit over its top number: the strip starts a line lower to give them room.
-            val lift = if (columns.isEmpty()) 0f else dp(14f)
-            val top = (if (hasTrack) dp(2f) else dp(8f)) + lift + trackThick + under
+            // unit over its top number: the strip starts a line lower to give them room, and
+            // lower still where their words need more (no track above it, or larger text).
+            // The track moves down with it. A fixed line let the words run off the top
+            // (DECISIONS 164).
+            val above = (if (hasTrack) dp(2f) else dp(8f)) + trackThick + under
+            val lift = if (columns.isEmpty()) 0f else max(dp(14f), header + dp(2f) - above)
+            val top = above + lift
             val right = if (columns.isEmpty()) dp(12f) else columns.sum() + dp(4f)
             plot = Rect(left, top, size.width - right, size.height - dp(24f))
             track = Rect(plot.left, dp(2f) + lift, plot.right, dp(2f) + lift + trackThick)
@@ -674,7 +687,7 @@ private fun DrawScope.drawOverlayScale(g: Geometry, i: Int, s: OverlayScale, p: 
             }
         }
         // The unit just clear of the top number, the name over it.
-        val unitTop = g.plot.top - (s.numbers.firstOrNull()?.second?.size?.height ?: 0) / 2f - s.unit.size.height
+        val unitTop = g.plot.top - s.unitAbove
         drawText(s.unit, topLeft = Offset(x, unitTop))
         drawText(s.name, topLeft = Offset(x, unitTop - s.name.size.height * 0.86f))
     } else {

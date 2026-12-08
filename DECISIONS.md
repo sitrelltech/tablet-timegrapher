@@ -4066,3 +4066,25 @@ keeps the 90 dp strip, with no room for its plot at all.
 
 Test: the case itself (device): with the snapshot it had before, its
 new check fails ("rate and amplitude over the strip: []"); it now draws.
+
+### 164. A reading's scale beside the strip has the room its words take
+
+The outside review of 2026-12-06 (D04) found that a strip lying across
+left a fixed 14 dp above its plot for the scale of a reading drawn over
+it, whose unit and name are written upward from the plot's top: about
+34 dp at Text Size Standard and 45 dp at Larger. On the plain bench's
+strip, which has no track above it, the name was drawn about 12 dp above
+the strip's own room, and at Larger even a strip with its track lost the
+top of it. Nothing clips there, so the words lay over the bottom of the
+toolbar above, and at Large or Larger on the plain bench over its Centre
+and "?".
+
+The room above the plot is now measured from the words themselves (half
+the top number's height, the unit's, and 0.86 of the name's): the plot
+starts the lower of where it did and that room and 2 dp below the
+strip's top, and the track moves down with it.
+
+Test: `PaperStripTest.aReadingsScaleBesideTheStripIsDrawnWithinIt`
+(device): Rate drawn over the plain bench's strip at Larger, under a
+band of a colour the strip never draws in: nothing is drawn on the band.
+Before the change 782 of its pixels were.
