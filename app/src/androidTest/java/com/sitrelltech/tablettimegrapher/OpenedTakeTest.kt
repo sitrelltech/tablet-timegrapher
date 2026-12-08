@@ -189,4 +189,69 @@ class OpenedTakeTest {
             vm.update { AppSettings() }
         }
     }
+
+    /** A take of [seconds] kept in Takes as [name], as core's recorder leaves one. */
+    private fun keptTake(vm: BenchViewModel, name: String, seconds: Double): File {
+        val dir = File(vm.takesDir, name).apply { deleteRecursively(); mkdirs() }
+        writeWav(File(dir, "audio-001.wav"), seconds)
+        File(dir, "session.json").writeText(
+            """{"watch": "", "calibre": "", "bph": 21600, "position": "DU", "first_position": "DU", "sample_rate": $rate,""" +
+                """ "bits": 16, "duration_s": $seconds, "segments": ["audio-001.wav"], "notes": []}""",
+        )
+        return dir
+    }
+
+    /**
+     * A take opened from Takes and deleted there once it is open leaves the bench empty, as the desktop
+     * app's does. It stayed on show with its sound gone, and a beat rate picked for it then read
+     * nothing again and said nothing (DECISIONS 192).
+     */
+    @Test
+    fun deletingTheTakeOnShowEmptiesTheBench() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        var made: BenchViewModel? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { made = BenchViewModel(app) }
+        val vm = made!!
+        val dir = keptTake(vm, "2026-01-06T00-00-00_DU", 30.0)
+        try {
+            val take = takesIn(vm.takesDir.absolutePath).first { it.dir == dir.absolutePath }
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { vm.openTake(take) }
+            await("opened", 60_000) { vm.engine.phase.value == Phase.Stopped && vm.engine.snapshot.value?.source?.kind == "take" }
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { vm.deleteTake(take) }
+            await("deleted", 30_000) { !dir.exists() }
+            await("the bench emptied", 10_000) { vm.engine.phase.value == Phase.Idle && vm.engine.snapshot.value == null }
+            assertNull("no take opened on the bench", vm.openedTake.value)
+        } finally {
+            vm.engine.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    /**
+     * The take on the bench is not deleted while it is being opened: said, as the desktop app says a
+     * take being played. Deleted as it was read, a take of over an hour failed at an hour not yet read
+     * (DECISIONS 192).
+     */
+    @Test
+    fun aTakeIsNotDeletedWhileItIsBeingOpened() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        var made: BenchViewModel? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { made = BenchViewModel(app) }
+        val vm = made!!
+        // Ten minutes of sound: seconds to read whole here.
+        val dir = keptTake(vm, "2026-01-07T00-00-00_DU", 600.0)
+        try {
+            val take = takesIn(vm.takesDir.absolutePath).first { it.dir == dir.absolutePath }
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { vm.openTake(take) }
+            await("being read", 60_000) { vm.engine.phase.value == Phase.Listening && vm.engine.snapshot.value?.beingRead == true }
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { vm.deleteTake(take) }
+            // Time for a Delete to be done, were it to be.
+            Thread.sleep(2_000)
+            assertTrue("said: ${vm.engine.problem.value}", vm.engine.problem.value?.contains("Press Stop first") == true)
+            assertTrue("still in Takes", File(dir, "session.json").isFile)
+        } finally {
+            vm.engine.close()
+            dir.deleteRecursively()
+        }
+    }
 }

@@ -9,6 +9,7 @@ import com.sitrelltech.tablettimegrapher.core.BridgeJson
 import com.sitrelltech.tablettimegrapher.core.DemoWatch
 import com.sitrelltech.tablettimegrapher.core.FlacKeeper
 import com.sitrelltech.tablettimegrapher.core.Native
+import com.sitrelltech.tablettimegrapher.core.Phase
 import com.sitrelltech.tablettimegrapher.core.TakeDoc
 import com.sitrelltech.tablettimegrapher.core.takesIn
 import kotlinx.coroutines.runBlocking
@@ -99,12 +100,35 @@ class WhileStillTest {
         caughtMidHour(dir)
         vm.deleteTake(take)
         val until = System.currentTimeMillis() + 60_000
-        while (dir.exists() || vm.deleting.value > 0) {
+        while (dir.exists() || vm.deleting.value.isNotEmpty()) {
             assertTrue("deleted", System.currentTimeMillis() < until)
             Thread.sleep(20)
         }
         Thread.sleep(1_000)
         assertFalse("nothing wrote it back", dir.exists())
+    }
+
+    /**
+     * A take whose Delete waits on an hour being kept as FLAC is not opened meanwhile: refused, and
+     * said. It opened, and its folder went as it was read (DECISIONS 192).
+     */
+    @Test
+    fun aTakeWaitingToBeDeletedIsNotOpened() {
+        val take = takeHoldingWav("2026-01-06T00-00-00_DU", 600.0)
+        val dir = File(take.dir)
+        caughtMidHour(dir)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            vm.deleteTake(take)
+            vm.openTake(take)
+        }
+        val until = System.currentTimeMillis() + 60_000
+        while (dir.exists()) {
+            assertTrue("deleted", System.currentTimeMillis() < until)
+            Thread.sleep(20)
+        }
+        Thread.sleep(1_000)
+        assertEquals("not opened", Phase.Idle, vm.engine.phase.value)
+        assertTrue("said: ${vm.engine.problem.value}", vm.engine.problem.value?.contains("being deleted") == true)
     }
 
     /** A start that fails lets keeping go on, as a Stop does: it was held for good. */

@@ -4625,3 +4625,40 @@ before it packs; and the test of one at a time deletes its two zips, each
 with the export folder it was packed into. No code changed.
 
 Test: `PackingTest` (device): its four tests pass.
+
+### 192. A take being read is not deleted, and one deleted from the bench leaves it empty
+
+The outside review of 2026-12-06 (T08-12 and L02-12) found that Delete in
+Takes had no guard, though Open has one, and looked only at whether the
+take was the one on the bench kept from the microphone. Since 105 an
+opened take's sound is read as it opens. Deleted during that read, a take
+of over an hour failed at an hour not yet read; deleted once open, a beat
+rate picked for it found no take to read again (106) and did nothing, and
+the bench showed the new rate over readings at the old one, saying
+nothing. Open also stayed on for a take whose Delete waited on an hour
+being kept as FLAC (49), as the app only counted the takes being deleted.
+And the exports folder was emptied as the app started with nothing to
+stop a Share pressed then packing into it (54).
+
+Now:
+- The take on the bench is not deleted while its sound is read. As it
+  opens the app says "This take is being opened on the bench. Press Stop
+  first.", as the desktop app refuses a take being played; while it is
+  read again, to wait for that to finish.
+- Deleted once open, it leaves the bench empty, as the desktop app's is
+  left when the take on show is deleted.
+- The takes being deleted are kept by their folders: Open, Share, Save a
+  Copy and Delete are dimmed for each, and Open refuses one and says so.
+- The exports folder is emptied at the start only under the packing's
+  flag, as Share empties it; with that held it is left, and Share empties
+  it of those over an hour old.
+
+Tests (device): `OpenedTakeTest.deletingTheTakeOnShowEmptiesTheBench`: a
+take opened, read and deleted: the bench is empty, where before the
+change the take stayed on show. `OpenedTakeTest.aTakeIsNotDeletedWhileItIsBeingOpened`:
+ten minutes of sound being read whole, deleted: it is said and the take
+stays, where before it was deleted under the read.
+`WhileStillTest.aTakeWaitingToBeDeletedIsNotOpened`: a take whose Delete
+waits on its hour being kept as FLAC, then opened: the bench stays idle
+and says why, where before the take opened. The exports folder has no
+test: the race needs a Share within milliseconds of the app's start.

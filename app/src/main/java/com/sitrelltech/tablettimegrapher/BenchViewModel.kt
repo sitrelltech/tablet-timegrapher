@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
@@ -270,6 +271,11 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             engine.report("Stop the take on the bench first, then open one from Takes.")
             return
         }
+        // Not a take whose Delete waits: it opened, and its folder went as it was read (DECISIONS 192).
+        if (take.dir in _deleting.value) {
+            engine.report("This take is being deleted, so it can't be opened.")
+            return
+        }
         val s = settings.value
         val config = SessionConfig(averageS = averageS, settleS = settleS, notchHz = s.notchHz, software = software)
         FlacKeeper.hold()
@@ -290,31 +296,65 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     private fun kept(take: TakeDoc): File? =
         File(take.dir).takeIf { it.isDirectory && it.parentFile?.canonicalPath == takesDir.canonicalPath }
 
-    private val _deleting = MutableStateFlow(0)
+    private val _deleting = MutableStateFlow<Set<String>>(emptySet())
 
-    /** How many takes are being deleted: each can wait on an hour being kept as FLAC, minutes on the tablet. */
-    val deleting: StateFlow<Int> = _deleting.asStateFlow()
+    /**
+     * The takes being deleted, by their folders as Takes lists them: each can wait on an hour being
+     * kept as FLAC, minutes on the tablet. None of them is opened, shared or copied meanwhile: only
+     * counted, a take whose Delete waited could still be opened (DECISIONS 192).
+     */
+    val deleting: StateFlow<Set<String>> = _deleting.asStateFlow()
+
+    /**
+     * Why [take] can't be deleted now, if it can't: it is the take on the bench, and its sound is being
+     * read, as it opens or as it is read again at a beat rate picked. Deleted then, a take of over an
+     * hour failed at an hour not yet read, and one read again found nothing to read and said nothing,
+     * the bench showing the new rate over readings at the old. Said as the desktop app says a take
+     * being played (DECISIONS 192).
+     */
+    private fun deleteRefused(take: TakeDoc): String? {
+        if (_openedTake.value?.dir != take.dir) return null
+        val phase = engine.phase.value
+        return when {
+            phase != Phase.Idle && phase != Phase.Stopped -> "This take is being opened on the bench. Press Stop first."
+            engine.snapshot.value?.beingRead == true ->
+                "This take is being read again on the bench. Wait for it to finish, then delete it."
+            else -> null
+        }
+    }
 
     fun deleteTake(take: TakeDoc) {
+        deleteRefused(take)?.let { why ->
+            engine.report(why)
+            return
+        }
+        // Marked at once, so Open refuses it from now; pressed again meanwhile, it is not deleted twice.
+        if (take.dir in _deleting.getAndUpdate { it + take.dir }) return
         viewModelScope.launch(Dispatchers.IO) {
-            val dir = kept(take)
-            val path = dir?.canonicalPath
-            // Not while one of its hours is being kept as FLAC (DECISIONS 49).
-            _deleting.update { it + 1 }
-            val deleted = try {
-                dir != null && FlacKeeper.whileStill(takesDir) { dir.deleteRecursively() }
+            try {
+                val dir = kept(take)
+                val path = dir?.canonicalPath
+                // Not while one of its hours is being kept as FLAC (DECISIONS 49).
+                val deleted = dir != null && FlacKeeper.whileStill(takesDir) { dir.deleteRecursively() }
+                val shown = _openedTake.value
+                if (!deleted) {
+                    engine.report("The take could not be deleted.")
+                } else if (path == benchTake?.canonicalPath) {
+                    // It was the take on the bench: the bench no longer says it is kept.
+                    benchTake = null
+                    benchTakeDeleted = true
+                    _kept.value = false
+                } else if (shown != null && File(shown.dir).canonicalPath == path && _openedTake.compareAndSet(shown, null)) {
+                    // The take on show, opened from Takes: the bench is emptied, as the desktop app's is,
+                    // rather than show a take whose sound is gone (DECISIONS 192). Only while it is
+                    // still the one opened: a take begun since is left as it is.
+                    engine.clear()
+                }
+                _takes.value = listTakes()
             } finally {
-                _deleting.update { it - 1 }
+                // Once the list no longer holds it.
+                _deleting.update { it - take.dir }
             }
-            if (!deleted) {
-                engine.report("The take could not be deleted.")
-            } else if (path == benchTake?.canonicalPath) {
-                // It was the take on the bench: the bench no longer says it is kept.
-                benchTake = null
-                benchTakeDeleted = true
-                _kept.value = false
-            }
-            _takes.value = listTakes()
         }
     }
 
@@ -1058,8 +1098,16 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     // kept, is kept now.
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            // What was packed before: nothing reads it any more.
-            exportsDir.deleteRecursively()
+            // What was packed before: nothing reads it any more. Emptied under the packing's flag, as
+            // Share empties it: emptied at once with a Share, it went under the zip being made. Left
+            // while the flag is held; Share empties it of those over an hour old (DECISIONS 192).
+            if (_packing.compareAndSet(expect = false, update = true)) {
+                try {
+                    exportsDir.deleteRecursively()
+                } finally {
+                    _packing.value = false
+                }
+            }
             // In its turn with a Listen's own tidy: run at once with it, the take was Listen's to keep,
             // unsaid (DECISIONS 152).
             val kept = engine.inTurn { scratch.tidy(clear = false) }

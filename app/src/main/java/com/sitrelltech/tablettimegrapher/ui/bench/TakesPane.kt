@@ -115,7 +115,7 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
             } else if (packing) {
                 Txt("Packing a take…", Type.small(), color = p.textSecondary, modifier = Modifier.padding(end = 8.dp))
             }
-            if (deletingNow > 0) Txt("Deleting a take…", Type.small(), color = p.textSecondary, modifier = Modifier.padding(end = 8.dp))
+            if (deletingNow.isNotEmpty()) Txt("Deleting a take…", Type.small(), color = p.textSecondary, modifier = Modifier.padding(end = 8.dp))
             ToolSeparator()
             Txt("Keep Each Take", Type.small())
             Switch(settings.saveTakes, { on -> vm.update { it.copy(saveTakes = on) } })
@@ -152,6 +152,8 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             for (take in takes) {
+                // A take being deleted is opened, shared, copied or deleted no more (DECISIONS 192).
+                val going = take.dir in deletingNow
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -181,7 +183,7 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
                         )
                         Txt(facts.joinToString(" · "), Type.small(), color = p.textSecondary, maxLines = 2)
                     }
-                    WordButton("Open", { vm.openTake(take) }, enabled = !busy && take.sound.isNotEmpty())
+                    WordButton("Open", { vm.openTake(take) }, enabled = !busy && take.sound.isNotEmpty() && !going)
                     IconButton(
                         Icons.export,
                         "Share: the take as one zip file",
@@ -196,7 +198,7 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
                                 }
                             }
                         },
-                        enabled = !packing,
+                        enabled = !packing && !going,
                     )
                     IconButton(
                         Icons.save,
@@ -205,9 +207,9 @@ fun TakesPane(vm: BenchViewModel, settings: AppSettings, phase: Phase) {
                             copying = take
                             saveCopy.launch("${File(take.dir).name}.zip")
                         },
-                        enabled = !packing,
+                        enabled = !packing && !going,
                     )
-                    IconButton(Icons.trash, "Delete…", { deleting = take })
+                    IconButton(Icons.trash, "Delete…", { deleting = take }, enabled = !going)
                 }
             }
         }
