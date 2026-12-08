@@ -36,17 +36,29 @@ class PaperStripTest {
     @get:Rule
     val compose = createComposeRule()
 
-    /** The demo watch's snapshot once it has played: beats on the strip, time along it. */
-    private fun heard(): Snapshot {
-        val watch = DemoWatch(bph = 21_600, seconds = 6.0, speed = 25.0)
-        return Session.demo(SessionConfig(averageS = 20.0), watch).use { s ->
-            val until = System.currentTimeMillis() + 60_000
-            while (s.snapshot(30.0)?.ended != true) {
-                assertTrue("the demo watch's end", System.currentTimeMillis() < until)
-                Thread.sleep(50)
+    /** The demo watch's snapshot once it has played and stopped: beats on the strip, time along it, readings over it. */
+    private fun heard(): Snapshot = played
+
+    companion object {
+        /**
+         * Played once for every case. Long enough for readings to draw over the strip: core gives
+         * none for less than its averaging time, and 6 s at 20 s gave none (DECISIONS 163).
+         */
+        private val played: Snapshot by lazy {
+            val watch = DemoWatch(bph = 21_600, seconds = 40.0, speed = 25.0)
+            Session.demo(SessionConfig(averageS = 10.0), watch).use { s ->
+                val until = System.currentTimeMillis() + 120_000
+                while (s.snapshot(30.0)?.ended != true) {
+                    assertTrue("the demo watch's end", System.currentTimeMillis() < until)
+                    Thread.sleep(50)
+                }
+                s.stop()
+                s.snapshot(30.0)!!
             }
-            s.snapshot(30.0)!!
         }
+
+        /** Every reading that can be drawn over the strip. */
+        private val EVERY = setOf("rate", "amplitude", "beat_error_unlock", "beat_error_drop")
     }
 
     /** Draw the strip in a box this size, and take a picture of it, so it is drawn for certain. */
@@ -77,7 +89,20 @@ class PaperStripTest {
 
     @Test
     fun downWithEveryReadingDrawnOverItIsDrawn() {
-        drawn(heard(), across = false, width = 600.dp, height = 90.dp, overlays = setOf("rate", "amplitude", "beat_error_unlock", "beat_error_drop"))
+        val snap = heard()
+        val keys = snap.strip.overlays.map { it.key }
+        // Readings to draw: with none, the strip was drawn plain.
+        assertTrue("rate and amplitude over the strip: $keys", keys.containsAll(listOf("rate", "amplitude")))
+        assertTrue("a beat error over the strip: $keys", keys.any { it.startsWith("beat_error") })
+        // A row for each reading's scale above the strip (22 dp, then 38 dp a row), and a few dp of plot under them.
+        val rows = keys.count { it in EVERY }
+        drawn(snap, across = false, width = 600.dp, height = (22 + 38 * rows + 6 + 8).dp, overlays = EVERY)
+    }
+
+    @Test
+    fun downWithEveryReadingDrawnOverItAndNoRoomForItsPlotIsDrawn() {
+        assertTrue(heard().strip.overlays.size >= 3)
+        drawn(heard(), across = false, width = 600.dp, height = 90.dp, overlays = EVERY)
     }
 
     @Test

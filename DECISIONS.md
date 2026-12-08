@@ -4048,3 +4048,21 @@ rate then, and is left.
 Test: `PaperTimeTest.linesOverTheBeatsEndAtThePen` (unit): 5 s into a
 moving paper of 30 s, the lines end at 5 s; before the change they ended
 at the paper's far edge, 30 s.
+
+### 163. The strip's case with every reading drawn over it has readings
+
+The outside review of 2026-12-06 (T10-01) found that
+`PaperStripTest.downWithEveryReadingDrawnOverItIsDrawn` heard 6 s of the
+demo watch at Average Over 20 s. Core gives no figure for less than its
+averaging time, so the snapshot had nothing to draw over the strip and
+the case drew the plain 90 dp strip under another name: the strip laid
+out with a row for each reading's scale was never drawn by a test.
+
+The demo watch now plays 40 s at Average Over 10 s and is stopped, once
+for all the cases. The case first checks that rate, amplitude and a
+beat error are there to draw, and is drawn tall enough to leave a few
+dp of plot under their rows (22 dp, then 38 dp a row). A case of its own
+keeps the 90 dp strip, with no room for its plot at all.
+
+Test: the case itself (device): with the snapshot it had before, its
+new check fails ("rate and amplitude over the strip: []"); it now draws.
