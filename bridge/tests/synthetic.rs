@@ -850,8 +850,14 @@ fn a_take_with_a_long_break_opens_with_a_reading_at_every_second_heard() {
     again.stop();
     let opened = lock(&again.session).snapshot(120.0);
     assert!(num(&opened["recorded_s"]) > 639.0, "the time lost in its clock: {}", opened["recorded_s"]);
+    // A reading a second. The empty row in the gap, where the Charts' lines
+    // break, is no second read, though it may fall on a whole second: the
+    // opened take's is at 320 s (DECISIONS 176).
+    let numbers = |v: &Value| -> Vec<f64> { v.as_array().expect("a list").iter().map(num).collect() };
     let whole = |v: &Value| -> Vec<f64> {
-        v["trend"]["t_s"].as_array().expect("the trend").iter().map(num).filter(|t| t.fract() == 0.0).collect()
+        let gaps = numbers(&v["trend"]["gaps"]);
+        let rows = numbers(&v["trend"]["t_s"]).into_iter().enumerate();
+        rows.filter(|&(i, t)| t.fract() == 0.0 && !gaps.contains(&(i as f64))).map(|(_, t)| t).collect()
     };
     let (was, now) = (whole(&heard), whole(&opened));
     // Nothing is read across the break, so its two edges have no reading;
