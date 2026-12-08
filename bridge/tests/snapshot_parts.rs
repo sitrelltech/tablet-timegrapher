@@ -64,6 +64,15 @@ fn size(v: &Value) -> usize {
     serde_json::to_string(v).map_or(0, |t| t.len())
 }
 
+/// The times of the trend's readings: its rows less the empty one in each
+/// gap, where the Charts' lines break (DECISIONS 176).
+fn read_times(snap: &Value) -> Vec<f64> {
+    let trend = &snap["trend"];
+    let gaps: Vec<u64> = trend["gaps"].as_array().expect("its gaps").iter().filter_map(Value::as_u64).collect();
+    let t = trend["t_s"].as_array().expect("a trend");
+    t.iter().enumerate().filter(|&(i, _)| !gaps.contains(&(i as u64))).filter_map(|(_, t)| t.as_f64()).collect()
+}
+
 #[test]
 fn the_parts_no_pane_draws_are_left_out() {
     let s = heard(90.0, &[]);
@@ -180,7 +189,7 @@ fn the_trend_reads_nothing_in_a_stretch_skipped_for_a_break() {
     let snap = s.snapshot(30.0);
     let recorded = snap["recorded_s"].as_f64().expect("its length");
     assert!(recorded > 600.0, "the take's clock runs on across the break: {recorded}");
-    let t: Vec<f64> = snap["trend"]["t_s"].as_array().expect("a trend").iter().filter_map(Value::as_f64).collect();
+    let t = read_times(&snap);
     let inside = t.iter().filter(|&&s| s > 21.0 && s < 619.0).count();
     println!("{} trend points, {inside} inside the stretch skipped; fed in {took:?}", t.len());
     assert_eq!(inside, 0, "no reading in the ten minutes with no sound");
@@ -201,9 +210,7 @@ fn the_trend_read_again_reads_nothing_in_a_break() {
     };
     let mut s = Session::new(&cfg, true).expect("a session starts");
     feed(&mut s, &audio, 40.0, &[20.0], 600.0);
-    let trend = |s: &Session| -> Vec<f64> {
-        s.snapshot(30.0)["trend"]["t_s"].as_array().expect("a trend").iter().filter_map(Value::as_f64).collect()
-    };
+    let trend = |s: &Session| -> Vec<f64> { read_times(&s.snapshot(30.0)) };
     let heard = trend(&s);
     s.set_average(20.0);
     s.read_trend_now();

@@ -4317,3 +4317,30 @@ Test: `positions::a_test_24_hours_after_is_set_against_the_full_wind_test`
 (bridge), with the full-wind test set back 178 s more, two seconds short
 of the next tenth. Before the change the test about to start said
 "24.3 h"; now it says "24.2 h".
+### 176. A gap in the readings breaks the Charts' lines
+
+The outside review of 2026-12-06 (D01) found that the Charts lifted the
+pen only at a reading with no value, and that the trend the snapshot
+carries had no rule for gaps. The desktop app breaks its charts' lines
+where the step to a reading is more than half again the steps beside it
+(its `segments`), the rule the lines over the strip already break by
+(22). While listening the pen lifted at each break and settle all the
+same, as core gives no value for a reading that reaches into one. But a
+trend read again after a change of setting (30), as every opened take's
+is since 105, is read only at the seconds a trend kept while listening
+holds. Once those are 16 s apart (a take of about 80 minutes), the first
+second read after a gap often fell Average Over or more past it, a
+reading with its values, and the Charts drew a straight line across.
+
+The snapshot now puts an empty row, every value null, half way across
+each such gap, and the Charts lift the pen there, as they do at any
+reading with no value. The snapshot names the empty rows, so the
+Charts' heading counts the readings alone, and the bridge's tests that
+look for readings inside a break leave the empty row out.
+
+Tests: `session::tests::a_gap_in_the_trend_is_sent_as_an_empty_row`
+(bridge): readings 16 s apart either side of ten minutes with none.
+Before the change the trend went from one side to the other with no row
+between; it now has one empty row in the gap, named, and still 150
+readings. `LabelsTest.theChartsHeadingCountsTheReadingsNotTheEmptyRows`
+(unit): four readings and an empty row are four.

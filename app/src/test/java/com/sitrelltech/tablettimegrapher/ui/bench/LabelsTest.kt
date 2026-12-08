@@ -2,7 +2,9 @@
 
 package com.sitrelltech.tablettimegrapher.ui.bench
 
+import com.sitrelltech.tablettimegrapher.core.BridgeJson
 import com.sitrelltech.tablettimegrapher.core.PositionsDoc
+import com.sitrelltech.tablettimegrapher.core.Trend
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -27,5 +29,14 @@ class LabelsTest {
     fun theChartsHeadingSaysWhenItsPointsAreBeingReadAgain() {
         assertEquals("20 s readings (120)", chartsHeading("20 s", 120, behind = false))
         assertEquals("20 s readings, being read again", chartsHeading("20 s", 120, behind = true))
+    }
+
+    /** The heading counts the readings, not the empty row the bridge puts in each gap in them (DECISIONS 176). */
+    @Test
+    fun theChartsHeadingCountsTheReadingsNotTheEmptyRows() {
+        val sent = """{"t_s": [16, 32, 324, 616, 632], "rate": [1.0, 1.1, null, 1.2, 1.3], "gaps": [2]}"""
+        val trend = BridgeJson.decodeFromString(Trend.serializer(), sent)
+        assertEquals(4, trend.points)
+        assertEquals("20 s readings (4)", chartsHeading("20 s", trend.points, behind = false))
     }
 }

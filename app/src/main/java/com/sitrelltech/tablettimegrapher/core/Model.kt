@@ -230,6 +230,10 @@ data class Strip(
     val overlays: List<StripOverlay> = emptyList(),
 )
 
+/**
+ * The take's readings over time, for the Charts. Where the readings have a gap (a break, a settle),
+ * the bridge puts an empty row in it, every value null, so no line is drawn across (DECISIONS 176).
+ */
 @Serializable
 data class Trend(
     @SerialName("t_s") val t: List<Double> = emptyList(),
@@ -239,9 +243,14 @@ data class Trend(
     val tock: List<Double?> = emptyList(),
     @SerialName("beat_error") val beatError: List<Double?> = emptyList(),
     @SerialName("beat_error_source") val beatErrorSource: List<String?> = emptyList(),
+    /** The empty rows, one in each gap in the readings, by their place among the rows. */
+    val gaps: List<Int> = emptyList(),
     /** Read before the latest change to what it rests on (Average Over, say), and being read again. */
     val behind: Boolean = false,
-)
+) {
+    /** How many readings there are: the rows less the empty ones. */
+    val points: Int get() = t.size - gaps.size
+}
 
 @Serializable
 data class Spark(

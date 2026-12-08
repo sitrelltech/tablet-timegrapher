@@ -432,6 +432,26 @@ impl TrendPoint {
     }
 }
 
+/// The trend's rows as the snapshot sends them, each a time and its point:
+/// the points, and an empty row half way before each one that a gap in the
+/// readings comes before, by the rule the strip's lines break by
+/// ([`crate::overlay::gap_before`]), as the desktop app breaks its charts'
+/// lines (its `segments`). The Charts lift the pen only at a row with no
+/// value, so a stretch with none read (a break, a settle, beats not found)
+/// was drawn straight across where the trend held no such row in it, as a
+/// trend read again 16 s a point often did (DECISIONS 176).
+fn trend_rows<'a>(points: &[&'a TrendPoint]) -> Vec<(f64, Option<&'a TrendPoint>)> {
+    let times: Vec<[f64; 2]> = points.iter().map(|p| [p.t, 0.0]).collect();
+    let mut rows = Vec::with_capacity(points.len() + 1);
+    for (i, &p) in points.iter().enumerate() {
+        if crate::overlay::gap_before(&times, i) {
+            rows.push(((points[i - 1].t + p.t) / 2.0, None));
+        }
+        rows.push((p.t, Some(p)));
+    }
+    rows
+}
+
 /// Whether second `t` is inside one of `stretches`, each (from, to).
 fn inside(stretches: &[(f64, f64)], t: f64) -> bool {
     stretches.iter().any(|&(from, to)| t > from && t < to)
@@ -2740,10 +2760,6 @@ impl Session {
             _ => Vec::new(),
         };
 
-        let points: Vec<&TrendPoint> = self.trend.iter().chain(&self.trend_newest).collect();
-        let col = |f: fn(&TrendPoint) -> Option<f64>| -> Vec<Option<f64>> {
-            points.iter().map(|p| f(p)).collect()
-        };
         // The sparklines' minute: the last of the readings kept one a second.
         let newest = self.spark.back().map_or(f64::NEG_INFINITY, |p| p.t);
         let minute: Vec<&TrendPoint> = self.spark.iter().filter(|p| p.t >= newest - SPARK_S).collect();
@@ -2844,14 +2860,23 @@ impl Session {
             },
         });
         if wants.trend {
+            let points: Vec<&TrendPoint> = self.trend.iter().chain(&self.trend_newest).collect();
+            // An empty row in each gap, where the Charts' lines break.
+            let rows = trend_rows(&points);
+            let col = |f: fn(&TrendPoint) -> Option<f64>| -> Vec<Option<f64>> {
+                rows.iter().map(|(_, p)| p.and_then(f)).collect()
+            };
             doc["trend"] = json!({
-                "t_s": points.iter().map(|p| p.t).collect::<Vec<_>>(),
+                "t_s": rows.iter().map(|r| r.0).collect::<Vec<_>>(),
                 "rate": col(|p| p.rate),
                 "amplitude": col(|p| p.amplitude),
                 "tick": col(|p| p.tick),
                 "tock": col(|p| p.tock),
                 "beat_error": col(|p| p.beat_error),
-                "beat_error_source": points.iter().map(|p| p.source).collect::<Vec<_>>(),
+                "beat_error_source": rows.iter().map(|(_, p)| p.and_then(|p| p.source)).collect::<Vec<_>>(),
+                // The empty rows, by their place: the readings are the
+                // rest, which the Charts' heading counts.
+                "gaps": rows.iter().enumerate().filter(|(_, r)| r.1.is_none()).map(|(i, _)| i).collect::<Vec<_>>(),
                 // Read before the latest change to what it rests on, and
                 // being read again.
                 "behind": self.trend_behind(),
@@ -3998,6 +4023,49 @@ mod tests {
         s.set_bph(None);
         assert_eq!(s.live.beats().len(), heard, "the beats held from before, put back");
         assert_eq!(s.tick_ahead, closing(&s), "back on Auto, as its own readings say");
+    }
+
+    /// A stretch of the take with no reading is a gap in the Charts' lines:
+    /// the trend is sent with an empty row inside it, where the Charts lift
+    /// the pen, as the desktop app breaks its lines there. Points 16 s apart,
+    /// as a take past 80 minutes keeps them, either side of ten minutes with
+    /// none: the trend went straight from one side to the other, and the
+    /// Charts drew a line across (DECISIONS 176).
+    #[test]
+    fn a_gap_in_the_trend_is_sent_as_an_empty_row() {
+        let mut s = Session::new(&Config::default(), false).expect("a session starts");
+        let point = |t: f64| TrendPoint {
+            t,
+            rate: Some(4.0),
+            amplitude: Some(280.0),
+            tick: Some(281.0),
+            tock: Some(279.0),
+            beat_error: Some(0.4),
+            source: Some(BeatErrorSource::Unlock),
+            unlock_ahead: Some(0.0),
+        };
+        let (before, after) = (1600.0, 2216.0);
+        s.trend = (1..=100)
+            .map(|k| point(16.0 * f64::from(k)))
+            .chain((0..50).map(|k| point(after + 16.0 * f64::from(k))))
+            .collect();
+        let snap = s.snapshot(30.0);
+        let trend = &snap["trend"];
+        let t: Vec<f64> = trend["t_s"].as_array().expect("its times").iter().filter_map(Value::as_f64).collect();
+        let inside: Vec<usize> = (0..t.len()).filter(|&i| t[i] > before && t[i] < after).collect();
+        assert_eq!(inside.len(), 1, "one row in the gap: {:?}", inside.iter().map(|&i| t[i]).collect::<Vec<_>>());
+        let gap = inside[0];
+        for key in ["rate", "amplitude", "tick", "tock", "beat_error", "beat_error_source"] {
+            assert!(trend[key][gap].is_null(), "{key} in the gap: {}", trend[key][gap]);
+            assert_eq!(trend[key].as_array().map(Vec::len), Some(t.len()), "{key}");
+        }
+        // Every point is still there with its reading, and the empty row is
+        // the only one: the steps either side of the gap are no gaps.
+        let empty = (0..t.len()).filter(|&i| trend["rate"][i].is_null()).count();
+        assert_eq!((t.len(), empty), (151, 1));
+        assert!(t.windows(2).all(|w| w[0] < w[1]), "the times run on");
+        // It is named as the empty row, so the readings can be counted alone.
+        assert_eq!(trend["gaps"], serde_json::json!([gap]));
     }
 
     /// A position measured at length is read again less often than once a

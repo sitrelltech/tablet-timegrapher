@@ -125,9 +125,10 @@ fun ChartsPane(vm: BenchViewModel, settings: AppSettings, snapshot: Snapshot?) {
             Spacer(Modifier.weight(1f))
             val trend = snapshot?.trend
             if (trend != null && trend.t.isNotEmpty()) {
-                // Say what the points are, and how many.
+                // Say what the points are, and how many: the readings, not the empty rows in the
+                // trend's gaps (DECISIONS 176).
                 val average = vm.core.averages.firstOrNull { it.s == snapshot.averageS }?.text ?: "${snapshot.averageS} s"
-                Txt(chartsHeading(average, trend.t.size, trend.behind), Type.small())
+                Txt(chartsHeading(average, trend.points, trend.behind), Type.small())
             }
             CardHelp(Pane.Charts.title, Help.charts)
         }

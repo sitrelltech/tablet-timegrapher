@@ -771,8 +771,14 @@ fn a_take_with_breaks_opens_again_with_them() {
     // A reading a second, none in the time lost: the seconds heard. Read
     // whole, as core reads a take, nothing is read across a break, so the
     // seconds at a gap's two edges have no reading; nor has the first, and
-    // the newest is at the take's end (DECISIONS 105).
-    let whole = |v: &Value| -> Vec<f64> { numbers(&v["trend"]["t_s"]).into_iter().filter(|t| t.fract() == 0.0).collect() };
+    // the newest is at the take's end (DECISIONS 105). The empty row in
+    // each gap, where the Charts' lines break, is no second read
+    // (DECISIONS 176).
+    let whole = |v: &Value| -> Vec<f64> {
+        let gaps = numbers(&v["trend"]["gaps"]);
+        let rows = numbers(&v["trend"]["t_s"]).into_iter().enumerate();
+        rows.filter(|&(i, t)| t.fract() == 0.0 && !gaps.contains(&(i as f64))).map(|(_, t)| t).collect()
+    };
     let (was, now) = (whole(&heard), whole(&opened));
     let gaps = [(20.0, 23.0), (38.0, 41.0)];
     let in_a_gap = |t: f64| gaps.iter().any(|&(a, b)| t > a && t < b);
