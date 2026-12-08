@@ -26,6 +26,7 @@ import com.sitrelltech.tablettimegrapher.audio.InputDevice
 import com.sitrelltech.tablettimegrapher.audio.MicCapture
 import com.sitrelltech.tablettimegrapher.audio.SoundCapture
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /** Where a take is in its life. */
 enum class Phase { Idle, Starting, Listening, Stopping, Stopped }
@@ -167,6 +168,20 @@ class Engine {
     @Volatile var takeFolder: String? = null
         private set
 
+    /** A take begun whose first snapshot has yet to come, and its kind: one for each start. */
+    private class Unseen(val kind: String)
+
+    private val unseen = AtomicReference<Unseen?>(null)
+
+    /**
+     * The kind of take on the bench, as its snapshot's source names it ("microphone", "file", "demo"
+     * or "take"), while its first snapshot has yet to come: noted as it starts, before it is said to
+     * be Starting. Null once that snapshot is on the bench, and with the bench cleared. Until then the
+     * snapshot is the last take's, shown meanwhile, and not this take's to go by: what Save would do
+     * with the take went by it (DECISIONS 198).
+     */
+    val kindBeforeSnapshot: String? get() = unseen.get()?.kind
+
     /** Told the folder a microphone's take is written into, as soon as it is made. */
     @Volatile var onRecording: ((String) -> Unit)? = null
 
@@ -277,6 +292,10 @@ class Engine {
         // Set in the start's turn, once it is the take beginning: set as it was asked for, a start
         // refused here gave the take listening its own room, or none (DECISIONS 155).
         roomLeft = room
+        // The take's kind, noted before it is said to be Starting: what reads the bench again as the
+        // phase changes knows the take by it until its first snapshot comes (DECISIONS 198).
+        val noted = Unseen(kindOf(input))
+        unseen.set(noted)
         _phase.value = Phase.Starting
         _problem.value = null
         _note.value = null
@@ -373,6 +392,8 @@ class Engine {
                 recording = false
                 open.decrementAndGet()
             }
+            // No take began: the bench is the last take's again, its snapshot its own (DECISIONS 198).
+            unseen.set(null)
             _phase.value = if (_snapshot.value == null) Phase.Idle else Phase.Stopped
             // Nothing was heard: what a Stop lets go on, a start that failed lets go on too.
             try {
@@ -384,10 +405,19 @@ class Engine {
             return
         }
         _phase.value = Phase.Listening
-        startPolling()
+        startPolling(noted)
     }
 
-    private fun startPolling() {
+    /** The kind of take [input] begins, as the take's snapshot names its source. */
+    private fun kindOf(input: Input): String = when (input) {
+        is Input.Microphone -> "microphone"
+        is Input.File -> "file"
+        is Input.Demo -> "demo"
+        is Input.Take -> "take"
+    }
+
+    /** Poll the take begun as [noted]: its first snapshot on the bench lets that note go. */
+    private fun startPolling(noted: Unseen) {
         // The take's own positions table, fetched by a job of its own, one fetch at a time (DECISIONS
         // 50). A fetch asked for while one runs waits in the channel and goes once that one ends, so
         // the table read after Stop is the stopped take's; asked for as a fetch ended, it was lost
@@ -448,6 +478,11 @@ class Engine {
                         if (wantScope) _scope.value = s.scope(scopeSpan, scopeRing)
                         s.snapshot(stripSeconds, rowsAtUnlock, wants)?.let { snap ->
                             _snapshot.value = snap
+                            // The take's own snapshot is on the bench: its note goes, after it, so what
+                            // finds the note gone finds this snapshot. Only this take's note: a stopped
+                            // take's poll runs on into the next start, which notes its own take before
+                            // it ends this poll (DECISIONS 198).
+                            unseen.compareAndSet(noted, null)
                             // A take's own table is read only while its pane shows; a test's as it runs.
                             // Fetched on its own, one at a time: built for a take of hours, it took
                             // seconds on the tablet, and the cards and strip waited (DECISIONS 50).
@@ -516,7 +551,12 @@ class Engine {
             } catch (_: IllegalArgumentException) {
                 null
             }
-            last?.let { _snapshot.value = it }
+            last?.let {
+                _snapshot.value = it
+                // The take's own snapshot: its note goes, where the poll had not let it go (off
+                // screen the poll fetches none) (DECISIONS 198).
+                unseen.set(null)
+            }
             // An input that failed says why, whether or not the screen saw it end.
             last?.error?.let { if (last.ended) _problem.value = it }
             // A take stopped for Stop With No Beat says so, whether or not the screen saw it stop.
@@ -644,6 +684,7 @@ class Engine {
                 if (_phase.value == Phase.Listening || _phase.value == Phase.Starting) return@withLock
                 closeSession()
                 _snapshot.value = null
+                unseen.set(null)
                 _profiles.value = null
                 _scope.value = null
                 _positions.value = null

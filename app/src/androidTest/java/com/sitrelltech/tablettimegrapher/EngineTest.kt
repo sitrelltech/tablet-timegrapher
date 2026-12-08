@@ -26,6 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
 /**
@@ -288,6 +289,41 @@ class EngineTest {
             await("the change after it", 10_000) { engine.snapshot.value?.averageS == 30.0 }
             val said = engine.snapshot.value?.status?.notices.orEmpty().filter { "Moved Microphone" in it.text }
             assertTrue("told the app: $told; said in the next take: $said", told.isEmpty() && said.isEmpty())
+        } finally {
+            engine.close()
+        }
+    }
+
+    /**
+     * A take begun after another is known by its own kind until its first snapshot comes. Until then
+     * the snapshot on the bench is the last take's, and Save and the Back sheet went by it, giving the
+     * last take's reason: the demo watch after a microphone's take was told to press Save
+     * (DECISIONS 198).
+     */
+    @Test
+    fun aTakeIsKnownByItsOwnKindUntilItsFirstSnapshot() {
+        val engine = Engine()
+        engine.microphoneOf = { TestMicrophone(soundS = 30.0) }
+        try {
+            engine.start(Input.Microphone(null, MediaRecorder.AudioSource.MIC, 48_000), SessionConfig(averageS = 20.0), 0)
+            await("the microphone's own snapshot", 10_000) {
+                engine.snapshot.value?.source?.kind == "microphone" && engine.kindBeforeSnapshot == null
+            }
+            engine.stop()
+            await("stopped", 10_000) { engine.phase.value == Phase.Stopped }
+            // The demo begun after it, looked at in its start's own turn, before it is opened.
+            val seen = AtomicReference<List<Any?>>()
+            engine.start(Input.Demo(DemoWatch(seconds = 60.0)), SessionConfig(averageS = 20.0), 0) {
+                seen.set(listOf(engine.phase.value, engine.kindBeforeSnapshot, engine.snapshot.value?.source?.kind))
+            }
+            await("the demo's own snapshot", 10_000) {
+                engine.snapshot.value?.source?.kind == "demo" && engine.kindBeforeSnapshot == null
+            }
+            assertEquals(
+                "as it began: Starting, the demo noted, the microphone's snapshot still on the bench",
+                listOf(Phase.Starting, "demo", "microphone"),
+                seen.get(),
+            )
         } finally {
             engine.close()
         }

@@ -4803,3 +4803,38 @@ as it starts. The app runs the same work, at the same moment.
 
 Tests: those four (device) pass. None can make the start-up last longer
 than the second it was given, so none failed before the change.
+
+### 198. A take's first moments go by the take, not by the last take's snapshot
+
+The review of the fixes in 191 to 197 (2026-12-08) found that in a
+take's first moments the Back sheet could give the last take's reason
+(195). What Save would do went by the snapshot on the bench, and a new
+take's start leaves the last take's there until the take's own first
+snapshot comes. The sheet reads it again only when the phase or the take
+kept changes, not as snapshots come, so Back pressed as a take began, or
+before its first snapshot, gave the last take's words: the first
+microphone take since the app opened was "not recorded", a microphone's
+take after an opened take was "kept there already", and the demo watch,
+a file or an opened take after a microphone's take was told to press
+Save. Save's own refusal went by the same snapshot, at its press.
+
+The engine now notes, as a take starts and before it is said to be
+Starting, what kind of take it is, as its snapshot names its source. The
+take's own first snapshot, put on the bench by the poll or by Stop, lets
+the note go; so does clearing the bench, and a start that fails, which
+leaves the last take on it. Until then Save, the Back sheet, and whether
+the take is a microphone's (which Settings' level and a clock correction
+go by) go by the kind noted, and a microphone's take counts as recorded:
+Save pressed then marks its folder as it is made. The snapshot itself is
+not cleared at the start: the bench shows the last take until the new
+one's first. Each start's note is its own, so a stopped take's poll,
+which runs on into the next start, lets only its own go.
+
+Tests: `SaveRefusedTest` (unit): for each of the three, before the take's
+first snapshot, the last take's words are not given, and once the
+snapshot is the take's, Save decides as before; with the old decision put
+back (by the snapshot alone), each gave the last take's words.
+`EngineTest.aTakeIsKnownByItsOwnKindUntilItsFirstSnapshot` (device): the
+demo begun after a microphone's take is noted as the demo as it begins,
+the microphone's snapshot still on the bench, and the note goes with the
+demo's first snapshot; with no note set at the start, it failed.

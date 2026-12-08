@@ -87,6 +87,43 @@ internal fun playName(shown: String?): String {
 }
 
 /**
+ * Whether the take on the bench is a microphone's. Until its first snapshot, by the kind the engine
+ * noted as it began, [noted]: the snapshot on the bench is still the last take's (DECISIONS 198).
+ * Then by the take itself, its snapshot's source, [kind], not by Listen To, which can be switched
+ * with a take on the bench (DECISIONS 82). With neither, by Listen To, [listenTo].
+ */
+internal fun hearsMicrophone(noted: String?, kind: String?, listenTo: InputKind): Boolean =
+    (noted ?: kind)?.let { it == "microphone" } ?: (listenTo == InputKind.Microphone)
+
+/**
+ * Why Save has nothing to keep in [phase], when it hasn't; null when it has. [noted] is the kind of
+ * take on the bench while its first snapshot has yet to come, null once it has; [kind] and [takeDir]
+ * are the snapshot's: its source's kind, and the folder its sound is written into; [deleted], whether
+ * the take was kept and then deleted from Takes. Until the take's first snapshot the snapshot is the
+ * last take's, and the take went by it, so Save and the Back sheet gave the last take's reason. It
+ * now goes by the kind noted, and a microphone's take counts as recorded: Save pressed before its
+ * folder is made marks the folder as it is made (DECISIONS 198).
+ */
+internal fun saveRefusedWhy(
+    phase: Phase,
+    noted: String?,
+    kind: String?,
+    takeDir: String?,
+    listenTo: InputKind,
+    deleted: Boolean,
+): String? = when {
+    phase != Phase.Idle && (noted ?: kind) == "take" -> "This take was opened from Takes: it is kept there already."
+    !hearsMicrophone(noted, kind, listenTo) && phase != Phase.Idle ->
+        "Only what the microphone hears is a take to keep. A recording played or the demo watch is not."
+    phase == Phase.Idle -> "There is no take on the bench yet. Listen starts one."
+    // Not in Takes yet, so not deleted from there either.
+    noted != null -> null
+    takeDir == null -> "This take's sound was not recorded, so there is nothing to keep."
+    deleted -> "This take was deleted from Takes: its sound is gone, so there is nothing to keep."
+    else -> null
+}
+
+/**
  * The bench's state: the settings, the take on the bench, and the
  * microphones on offer. It passes what the user sets to core unchanged and
  * holds no reading of its own.
@@ -774,22 +811,30 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Whether the take on the bench is a microphone's, by the take itself, not by Listen To, which can
-     * be switched with a take on the bench (DECISIONS 82). Before its first snapshot, by Listen To.
+     * be switched with a take on the bench (DECISIONS 82). Before its first snapshot, by the kind the
+     * engine noted as it began; with no take begun, by Listen To ([hearsMicrophone]).
      */
     val benchHearsMicrophone: Boolean
-        get() = engine.snapshot.value?.source?.kind?.let { it == "microphone" }
-            ?: (settings.value.input == InputKind.Microphone)
+        get() {
+            // The note first: the take's first snapshot is on the bench before its note goes, so the
+            // snapshot read after the note has gone is the take's own (DECISIONS 198).
+            val noted = engine.kindBeforeSnapshot
+            return hearsMicrophone(noted, engine.snapshot.value?.source?.kind, settings.value.input)
+        }
 
-    /** Why Save has nothing to keep, when it hasn't; null when it has. */
-    fun saveRefused(phase: Phase): String? = when {
-        phase != Phase.Idle && engine.snapshot.value?.source?.kind == "take" ->
-            "This take was opened from Takes: it is kept there already."
-        !benchHearsMicrophone && phase != Phase.Idle ->
-            "Only what the microphone hears is a take to keep. A recording played or the demo watch is not."
-        phase == Phase.Idle -> "There is no take on the bench yet. Listen starts one."
-        engine.snapshot.value?.status?.takeDir == null -> "This take's sound was not recorded, so there is nothing to keep."
-        benchTakeDeleted -> "This take was deleted from Takes: its sound is gone, so there is nothing to keep."
-        else -> null
+    /** Why Save has nothing to keep, when it hasn't; null when it has ([saveRefusedWhy]). */
+    fun saveRefused(phase: Phase): String? {
+        // The note first, as above (DECISIONS 198).
+        val noted = engine.kindBeforeSnapshot
+        val snap = engine.snapshot.value
+        return saveRefusedWhy(
+            phase,
+            noted,
+            snap?.source?.kind,
+            snap?.status?.takeDir,
+            settings.value.input,
+            benchTakeDeleted,
+        )
     }
 
     /** Keep the take [snap] is of, if it is to be kept: it moves into Takes. On a thread that may wait. */
