@@ -3439,3 +3439,18 @@ Test: `EngineTest.aMicrophonesSilenceIsNotSaidOnceItsTakeHasStopped`
 watch, then nothing; once the silence is said, the take is stopped.
 Before the change the line still said it once stopped; it now says
 nothing of it.
+
+### 129. Stop wakes a read held by a silent microphone at once
+
+The outside review of 2026-12-06 (L02-03 and t06-stop-read-race) found
+that Stop, on a microphone that had stopped sending sound with no error
+(70), took 2 s longer than it needed. Stop told the reader to end and
+waited up to 2 s for it, but the reader sat in a read that only letting
+the microphone go would wake, and that came after the wait; the bench
+said Stopping meanwhile. Nothing was lost. Stop now stops the microphone
+first, which wakes the read, then waits for the reader and lets the
+microphone go, as before.
+
+No test: it needs a microphone that stops sending with no error, which
+the emulator's does not do on cue, and a stand-in for the microphone has
+no read of Android's to wake.

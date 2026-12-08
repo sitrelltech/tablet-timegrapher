@@ -263,6 +263,13 @@ class MicCapture(
     /** Stop reading and let the microphone go. Waits for the reader's last block. */
     override fun stop() {
         running = false
+        // A read waiting on a microphone that has stopped sending, with no error, returns at once:
+        // only letting the microphone go woke it, after the wait below (DECISIONS 129).
+        try {
+            record?.stop()
+        } catch (_: IllegalStateException) {
+            // Not set up as a recording: no read to wake.
+        }
         reader?.join(2_000)
         reader = null
         movesHeard?.let { record?.removeOnRoutingChangedListener(it) }
