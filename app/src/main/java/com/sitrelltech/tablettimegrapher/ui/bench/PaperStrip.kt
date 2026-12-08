@@ -701,9 +701,9 @@ private fun DrawScope.drawOverlayScale(g: Geometry, i: Int, s: OverlayScale, p: 
 
 /**
  * An overlay's line: each unbroken run of its readings, scaled across the
- * strip. On a still paper a run stops at the turn of the page and at the
- * gap ahead of the newest beat, and what is left of the page before is
- * drawn fainter.
+ * strip, as far as the pen. On a still paper a run stops at the turn of the
+ * page and at the gap ahead of the newest beat, and what is left of the
+ * page before is drawn fainter.
  */
 private fun DrawScope.drawOverlayLine(g: Geometry, s: OverlayScale) {
     val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
@@ -724,7 +724,8 @@ private fun DrawScope.drawOverlayLine(g: Geometry, s: OverlayScale) {
             if (point.size < 2) continue
             val t = point[0]
             // A moving paper's line runs in from before its oldest edge; a still one has no such edge.
-            if (g.time.still && !g.time.shows(t)) {
+            // Either ends at the pen.
+            if (t > g.time.linesEnd || (g.time.still && !g.time.shows(t))) {
                 end()
                 continue
             }
@@ -926,8 +927,8 @@ private fun DrawScope.drawRateLine(g: Geometry, fit: RateFit, ink: BeatInk, p: P
     val from = max(fit.since, g.time.oldest)
     val offset = fit.offset(from) ?: return
     val slope = fit.slope
-    // Through the beats it was laid on, and no further: not into time still to come.
-    val to = min(fit.last, g.time.newest)
+    // Through the beats it was laid on, and no further: not into time still to come, nor past the pen.
+    val to = min(fit.last, g.time.linesEnd)
     if (to <= from) return
     // A line that would cross the paper more often than the paper has pixels along it is a
     // hatch, not a line, and is left out.

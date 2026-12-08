@@ -39,6 +39,13 @@ internal class PaperTime(recordedS: Double, val spanS: Double, val still: Boolea
     /** The newest moment on the paper: a moving paper's far edge, a still paper's newest beat. */
     val newest: Double = if (still) now else page + spanS
 
+    /**
+     * Where the lines drawn over the beats end, the rate line and the readings': at the pen, as
+     * the beats do. A moving paper's far edge is ahead of the pen until the take is as long as the
+     * paper, and the lines ran on to the newest beat handed over (DECISIONS 162).
+     */
+    val linesEnd: Double = now
+
     /** Whether [t] is on the page before the one being drawn. */
     fun old(t: Double): Boolean = still && t < page
 

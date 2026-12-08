@@ -105,6 +105,18 @@ class PaperTimeTest {
     }
 
     @Test
+    fun linesOverTheBeatsEndAtThePen() {
+        // 5 s into a moving paper of 30 s: the paper runs on to its far edge, the lines only to the pen.
+        val p = PaperTime(5.0, 30.0, still = false)
+        assertEquals(30.0, p.newest, 1e-9)
+        assertEquals(5.0, p.linesEnd, 1e-9)
+        // Once the paper moves, and on a still paper, the pen is at the newest edge.
+        assertEquals(50.0, PaperTime(50.0, 30.0, still = false).linesEnd, 1e-9)
+        assertEquals(50.0, PaperTime(50.0, 30.0, still = true).linesEnd, 1e-9)
+        assertEquals(5.0, PaperTime(5.0, 30.0, still = true).linesEnd, 1e-9)
+    }
+
+    @Test
     fun thePenMovesSteadilyThoughTheSoundComesInHalfSeconds() {
         // Sound handed over half a second at a time, the screen drawn sixty times a second.
         var heard = 20.0

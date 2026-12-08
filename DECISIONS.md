@@ -4031,3 +4031,20 @@ stretch, not one for each settle.
 Test: `StretchesTest.aRestartsSettleIsItsStretchs` (unit): a Restart's
 settle from 30 to 50 s, in a stretch from 0 s, settles the stretch at
 50 s; before the change it was settled at 0 s.
+
+### 162. The lines over the beats end at the pen
+
+The outside review of 2026-12-06 (D08) found that on a moving paper
+drawn beat by beat, while the take was shorter than the paper, the rate
+line and the readings' lines drawn over the strip ran on ahead of the
+beats. The paper's newest moment is then its far edge, not the pen: the
+rate line ran to the newest beat handed over and the readings' lines to
+their newest reading, up to about a second past the newest beat drawn,
+until the paper began to move. Both now end at the pen, as the beats do
+(`PaperTime.linesEnd`). The review's other half, a rate line drawn while
+the watch is not heard, cannot happen with core 1.2.0, which gives no
+rate then, and is left.
+
+Test: `PaperTimeTest.linesOverTheBeatsEndAtThePen` (unit): 5 s into a
+moving paper of 30 s, the lines end at 5 s; before the change they ended
+at the paper's far edge, 30 s.
