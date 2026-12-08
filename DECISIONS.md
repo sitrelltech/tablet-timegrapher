@@ -4517,3 +4517,19 @@ Test: `synthetic::a_take_read_whole_is_made_at_the_settings_it_was_read_at`
 (bridge): a take read at 28,800 bph, with 21,600 picked as it was read.
 With the read's settings taken out, its reading said 21,600 was set; with
 them it says 28,800, the rate it was read at.
+
+### 186. An opened take's clock asks core for the time across a break
+
+The review of 1e475e7 (105) found that the take's clock an opened take is
+put on (`whole::TakeClock`, 105) restated core's true time for a second
+of a take's sound (`breaks::wall`), where a stretch that starts at a break
+begins: its own sum of the time lost at and before that second. Two rules
+for one thing would part if core's changed. The clock now keeps the
+take's breaks as core keeps them (`breaks::Break`) and asks core's `wall`.
+Only the second a change noted at a break's own second is put at stays
+this app's: it was made while the sound was stopped, so before that
+break's gap, where core's true time counts the gap. Nothing read changes.
+
+No new test: `whole::tests::the_takes_clock_holds_the_time_lost_at_its_breaks`
+(bridge) holds both, a change at the break at 20 s staying at 20 s and a
+stretch from there starting at 23 s, and passes as before.

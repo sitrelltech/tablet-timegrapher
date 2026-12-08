@@ -19,9 +19,10 @@ use timegrapher_core as tg;
 /// The take's clock: the time lost at each of its breaks, in the order of
 /// its sound.
 pub struct TakeClock {
-    /// Each break's second of sound, and the seconds lost there: only
-    /// those that lost time, oldest first.
-    gaps: Vec<(f64, f64)>,
+    /// The breaks that lost time, oldest first, as core keeps a take's
+    /// (`breaks::Break`): each its second of sound and the seconds lost
+    /// there.
+    breaks: Vec<tg::breaks::Break>,
     /// The seconds lost before each break, and after the last.
     lost: Vec<f64>,
 }
@@ -30,37 +31,43 @@ impl TakeClock {
     /// The clock of a take whose sound stopped at `breaks`: each its second
     /// of sound and the seconds lost there, as the take lists them.
     pub fn new(breaks: &[(f64, f64)]) -> TakeClock {
-        let mut gaps: Vec<(f64, f64)> =
-            breaks.iter().copied().filter(|&(at, gap)| at.is_finite() && gap.is_finite() && gap > 0.0).collect();
-        gaps.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut lost = Vec::with_capacity(gaps.len() + 1);
+        let mut breaks: Vec<tg::breaks::Break> = breaks
+            .iter()
+            .copied()
+            .filter(|&(at, gap)| at.is_finite() && gap.is_finite() && gap > 0.0)
+            .map(|(audio_s, gap_s)| tg::breaks::Break { audio_s, gap_s })
+            .collect();
+        breaks.sort_by(|a, b| a.audio_s.total_cmp(&b.audio_s));
+        let mut lost = Vec::with_capacity(breaks.len() + 1);
         lost.push(0.0);
-        for &(_, gap) in &gaps {
-            lost.push(lost[lost.len() - 1] + gap);
+        for b in &breaks {
+            lost.push(lost[lost.len() - 1] + b.gap_s);
         }
-        TakeClock { gaps, lost }
+        TakeClock { breaks, lost }
     }
 
     /// Second `s` of sound on the take's clock: moved on by the time lost
     /// at every break before it. A change noted at a break's own second
     /// was made while the sound was stopped, so before that break's gap,
-    /// as the take was heard.
+    /// as the take was heard: this app's own rule, where core's true time
+    /// (`from`) counts that break.
     pub fn at(&self, s: f64) -> f64 {
-        s + self.lost[self.gaps.partition_point(|&(at, _)| at < s)]
+        s + self.lost[self.breaks.partition_point(|b| b.audio_s < s)]
     }
 
     /// Second `s` of sound on the take's clock, a break at it counted:
-    /// where the stretch that starts at `s` is.
+    /// where the stretch that starts at `s` is. Core's true time for a
+    /// second of a take's sound (`breaks::wall`).
     fn from(&self, s: f64) -> f64 {
-        s + self.lost[self.gaps.partition_point(|&(at, _)| at <= s)]
+        tg::breaks::wall(&self.breaks, s)
     }
 
     /// Each break's stretch with no sound in it, on the take's clock.
     pub fn stretches(&self) -> Vec<(f64, f64)> {
-        self.gaps
+        self.breaks
             .iter()
             .zip(&self.lost)
-            .map(|(&(at, gap), &before)| (at + before, at + before + gap))
+            .map(|(b, &before)| (b.audio_s + before, b.audio_s + before + b.gap_s))
             .collect()
     }
 
@@ -74,7 +81,7 @@ impl TakeClock {
     /// after a break moved on by the time lost there, and the take as long
     /// as it was heard. A window keeps its length.
     pub fn put_on(&self, log: &mut tg::stream::BeatLog) {
-        if self.gaps.is_empty() {
+        if self.breaks.is_empty() {
             return;
         }
         for b in &mut log.beats {
