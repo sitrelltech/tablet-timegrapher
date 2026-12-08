@@ -3404,3 +3404,22 @@ Tests: `PlayFileImportTest` (device): a pick that fails leaves the file
 there was in place (before, it was deleted), and a provider that refuses
 to name the file (the contacts, which the app may not read) is said
 (before, the app ended). `PlayNameTest` (unit): a name of dots or none.
+
+### 127. A positions table asked for as a fetch ends is fetched
+
+The outside review of 2026-12-06 (T05-09 and L02-07) found that a fetch
+of the take's positions table could be asked for and lost. The poll
+looked whether a fetch ran and, if one did, set a flag for it to go once
+more; the fetch looked at the flag before it ended. Asked for between
+that look and its end, the fetch never went. After Stop the poll asks
+once, so the pane could keep the last table heard rather than the
+stopped take's (50).
+
+Each take now has one job that fetches its table, one fetch at a time,
+and the poll asks it through a channel that keeps one request: asked for
+while a fetch runs, the next goes as that one ends, whenever the request
+came. Closing the take ends the job, as it ended the fetch (84).
+
+No test: the window is the moment between the fetch's last look and its
+end, which no test can land in at will. `EngineTest` and the positions
+device tests pass as before.

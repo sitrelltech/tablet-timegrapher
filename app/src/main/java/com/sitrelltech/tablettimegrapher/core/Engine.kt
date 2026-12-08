@@ -11,6 +11,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.consumeEach
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -124,11 +126,11 @@ class Engine {
     @Volatile private var scopeRing = 8
     @Volatile private var wantPositions = false
 
-    /** The positions table being fetched, on its own: a long take's takes seconds on the tablet. */
+    /**
+     * What fetches the take's positions table, on its own and one fetch at a time: a long take's takes
+     * seconds on the tablet.
+     */
     @Volatile private var positionsFetch: Job? = null
-
-    /** A fetch was asked for while one ran: that one goes again when it ends, as after Stop. */
-    @Volatile private var positionsAgain = false
     @Volatile private var wants = SnapshotParts.ALL
 
     /**
@@ -361,6 +363,23 @@ class Engine {
     }
 
     private fun startPolling() {
+        // The take's own positions table, fetched by a job of its own, one fetch at a time (DECISIONS
+        // 50). A fetch asked for while one runs waits in the channel and goes once that one ends, so
+        // the table read after Stop is the stopped take's; asked for as a fetch ended, it was lost
+        // (DECISIONS 127). Closing the take ends the job.
+        val take = session
+        val tableAsked = Channel<Unit>(Channel.CONFLATED)
+        positionsFetch = work.launch(Dispatchers.IO) {
+            tableAsked.consumeEach {
+                try {
+                    val doc = take?.positions()
+                    // Only the take on the bench: one begun since has its own.
+                    if (doc != null && session === take) _positions.value = doc
+                } catch (_: IllegalStateException) {
+                } catch (_: IllegalArgumentException) {
+                }
+            }
+        }
         poll = work.launch {
             var seen = -1L
             var roomAsked = 0L
@@ -404,24 +423,7 @@ class Engine {
                             // A take's own table is read only while its pane shows; a test's as it runs.
                             // Fetched on its own, one at a time: built for a take of hours, it took
                             // seconds on the tablet, and the cards and strip waited (DECISIONS 50).
-                            if (wantPositions || snap.test != null) {
-                                if (positionsFetch?.isActive == true) {
-                                    positionsAgain = true
-                                } else {
-                                    positionsFetch = work.launch(Dispatchers.IO) {
-                                        do {
-                                            positionsAgain = false
-                                            try {
-                                                val doc = s.positions()
-                                                // Only the take on the bench: one begun since has its own.
-                                                if (doc != null && session === s) _positions.value = doc
-                                            } catch (_: IllegalStateException) {
-                                            } catch (_: IllegalArgumentException) {
-                                            }
-                                        } while (positionsAgain && session === s)
-                                    }
-                                }
-                            }
+                            if (wantPositions || snap.test != null) tableAsked.trySend(Unit)
                             // A file or a timed demo reached its end.
                             if (snap.ended && _phase.value == Phase.Listening) {
                                 snap.error?.let { _problem.value = it }
