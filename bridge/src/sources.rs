@@ -929,8 +929,18 @@ mod tests {
         assert_eq!(shared.meter()[5], 1.0, "ended, for the poll off screen");
         assert!(shared.failed().is_some(), "and said why");
 
+        // A microphone's Stop closes its queue too, with the flag up first.
+        // The worker is to see that close in its receive: a block taken in,
+        // and a wait of one receive more, put it back there before Stop.
         let mic = Shared::microphone(&cfg).expect("a microphone's session starts");
+        mic.push(vec![0.0; (cfg.sample_rate / 10) as usize]);
+        let until = std::time::Instant::now() + Duration::from_secs(10);
+        while mic.meter()[1] == 0.0 {
+            assert!(std::time::Instant::now() < until, "the worker took the block in");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::thread::sleep(WAIT);
         mic.stop();
-        assert_eq!(mic.failed(), None);
+        assert_eq!(mic.failed(), None, "a microphone's Stop is no failure");
     }
 }

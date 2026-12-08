@@ -3682,7 +3682,11 @@ analysis: that part was checked by reading.
 Test: `sources::tests::an_input_gone_without_its_end_ends_the_take_as_failed`
 (bridge): a worker whose input has gone with no End. Before the change
 the meter did not say the take had ended, and nothing was said; it now
-says both, and a microphone's Stop is still no failure.
+says both, and a microphone's Stop is still no failure. For that last,
+the microphone's worker is first given a block and left a moment, so
+that it sees Stop's close in its receive, where the flag is looked at:
+stopped at once, it left at the top of its loop and the check held
+nothing (the review found it passing with the flag's test taken out).
 
 ### 143. A take whose thread cannot be started fails to start
 
