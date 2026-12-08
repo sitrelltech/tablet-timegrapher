@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The Tick Tock Profile's span, 20 ms before the drop to 10 ms after
+// (`PROFILE_FROM_MS`, `PROFILE_TO_MS`), is Open Timegrapher's desktop app's
+// (`crates/timegrapher-app/src/profiles.rs`, at commit 736b0295b3d8;
+// GPL-3.0-or-later, by Peter Hudson and its contributors), typed in here on
+// 2026-12-04. NOTICE.md lists what was taken.
 
 package com.sitrelltech.tablettimegrapher.ui.bench
 

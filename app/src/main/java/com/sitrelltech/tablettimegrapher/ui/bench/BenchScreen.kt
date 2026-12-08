@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The lift angles the lift menus offer (`LiftPresets`) are Open
+// Timegrapher's desktop app's (`crates/timegrapher-app/src/app.rs`,
+// `LIFTS`, at commit 736b0295b3d8; GPL-3.0-or-later, by Peter Hudson and
+// its contributors), typed in here on 2026-12-04. NOTICE.md lists what was
+// taken.
 
 package com.sitrelltech.tablettimegrapher.ui.bench
 

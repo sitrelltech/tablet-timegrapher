@@ -1,4 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The six strengths the strip's track shows a position with, solid and
+// fading (`track`), are Open Timegrapher's desktop app's
+// (`crates/timegrapher-app/src/theme.rs`, at commit 736b0295b3d8;
+// GPL-3.0-or-later, by Peter Hudson and its contributors), typed in here on
+// 2026-12-04. The sizes, spacing and type styles follow that project's
+// design guide (`docs/developer/design/design-guide.md`, at the same
+// commit), a few made larger for a bench's distance. NOTICE.md lists what
+// was taken.
 
 package com.sitrelltech.tablettimegrapher.ui.theme
 

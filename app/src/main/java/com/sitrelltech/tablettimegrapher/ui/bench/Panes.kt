@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The strip's widths and lengths offered (`StripWidths`, `StripSpans`) are
+// the first of those Open Timegrapher's desktop app offers
+// (`crates/timegrapher-app/src/app.rs`, `WIDTHS` and `SPANS`, at commit
+// 736b0295b3d8; GPL-3.0-or-later, by Peter Hudson and its contributors),
+// typed in here on 2026-12-04. NOTICE.md lists what was taken.
 
 package com.sitrelltech.tablettimegrapher.ui.bench
 
