@@ -3366,3 +3366,18 @@ under a report and into each take's record of the software that made it.
 
 Nothing to test beyond what 122 and 123 test: the release is checked
 on the Fire, with the owner's key's certificate.
+
+### 125. A microphone's silence timed by the clock Android does not set
+
+The outside review of 2026-12-06 (T05-10 and LT09) found that the watch
+for a microphone that stops sending sound (70) was timed by the wall
+clock, which steps when the tablet's time is set from the network (9,
+51). A step back put the notice off by as long as the step; a step on of
+5 s or more could show it for a moment while sound still came. It is now
+timed by `SystemClock.elapsedRealtime`, which Android never sets and which
+counts the tablet's sleep: the clock the bridge stamps the sound by (51).
+
+No test: the watch is told the time by its caller, and `StallWatchTest`
+holds its rule; a test cannot set the tablet's clock to show the
+difference. The look at the room in the same loop is timed the same way,
+and is left with the review's other findings about keeping takes.

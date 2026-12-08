@@ -2,6 +2,7 @@
 
 package com.sitrelltech.tablettimegrapher.core
 
+import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -381,9 +382,11 @@ class Engine {
                 // set, so the take is stopped as Stop stops it, on screen or off (#1934).
                 if (recording && m.noBeat && _phase.value == Phase.Listening) stop()
                 // A microphone whose sound has stopped coming, with no error: said, and unsaid once it
-                // comes again (DECISIONS 70).
+                // comes again (DECISIONS 70). Timed by the clock Android does not set, which counts
+                // the tablet's sleep, as the bridge stamps the sound (51): the wall clock steps when
+                // the time is set from the network (125).
                 if (recording && _phase.value == Phase.Listening) {
-                    val stalled = stall.stalled(m.seconds, System.currentTimeMillis())
+                    val stalled = stall.stalled(m.seconds, SystemClock.elapsedRealtime())
                     if (stalled && _problem.value == null) _problem.value = StallWatch.TEXT
                     if (!stalled && _problem.value == StallWatch.TEXT) _problem.value = null
                 }
