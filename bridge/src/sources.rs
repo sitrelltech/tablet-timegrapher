@@ -224,7 +224,7 @@ impl Shared {
         let frames = capture::live_read_frames(cfg.sample_rate, None);
         let (tx, rx) = sync_channel(capture::queue_blocks(frames, cfg.sample_rate));
         *lock(&shared.queue) = Some(LiveQueue::new(tx, cfg.sample_rate));
-        shared.spawn_worker(rx, true);
+        shared.spawn_worker(rx, true)?;
         Ok(shared)
     }
 
@@ -244,7 +244,7 @@ impl Shared {
         let shared = Shared::new(&cfg, false, "file")?;
         // The worker reads the replay's own queue, and keeps the replay
         // alive for as long as it runs.
-        shared.spawn_capture(cap);
+        shared.spawn_capture(cap)?;
         Ok(shared)
     }
 
@@ -433,7 +433,7 @@ impl Shared {
         };
         let shared = Shared::new(&cfg, false, "demo")?;
         let (tx, rx) = sync_channel::<Event>(64);
-        shared.spawn_worker(rx, false);
+        shared.spawn_worker(rx, false)?;
         let demo = demo.clone();
         let rate = cfg.sample_rate;
         let me = shared.clone();
@@ -445,7 +445,12 @@ impl Shared {
         Ok(shared)
     }
 
-    fn spawn_capture(self: &Arc<Self>, cap: Capture) {
+    /// Hand a replay's events to the session on a thread of its own. A
+    /// thread that could not be started fails the start, as any other
+    /// failure does (DECISIONS 83): the failure was dropped, and the take
+    /// stood Listening with nothing heard and nothing said (DECISIONS
+    /// 143).
+    fn spawn_capture(self: &Arc<Self>, cap: Capture) -> Result<(), String> {
         let me = self.clone();
         let worker = std::thread::Builder::new()
             .name("tg-session".into())
@@ -454,17 +459,21 @@ impl Shared {
                 // Dropping the capture stops the replay.
                 drop(cap);
             })
-            .ok();
-        *lock(&self.worker) = worker;
+            .map_err(|e| format!("The take could not be started: {e}"))?;
+        *lock(&self.worker) = Some(worker);
+        Ok(())
     }
 
-    fn spawn_worker(self: &Arc<Self>, rx: Receiver<Event>, drain: bool) {
+    /// Hand the events from `rx` to the session on a thread of its own; a
+    /// thread that could not be started fails the start, as for a replay.
+    fn spawn_worker(self: &Arc<Self>, rx: Receiver<Event>, drain: bool) -> Result<(), String> {
         let me = self.clone();
         let worker = std::thread::Builder::new()
             .name("tg-session".into())
             .spawn(move || me.run(&rx, drain))
-            .ok();
-        *lock(&self.worker) = worker;
+            .map_err(|e| format!("The take could not be started: {e}"))?;
+        *lock(&self.worker) = Some(worker);
+        Ok(())
     }
 
     /// Hand each event to the session until told to stop or the input ends.
@@ -919,7 +928,7 @@ mod tests {
         let shared = Shared::new(&cfg, false, "demo").expect("a session starts");
         let (tx, rx) = sync_channel::<Event>(4);
         drop(tx);
-        shared.spawn_worker(rx, false);
+        shared.spawn_worker(rx, false).expect("the worker starts");
         let worker = lock(&shared.worker).take().expect("a worker");
         worker.join().expect("the worker ends");
         assert_eq!(shared.meter()[5], 1.0, "ended, for the poll off screen");

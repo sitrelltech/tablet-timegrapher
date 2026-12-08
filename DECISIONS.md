@@ -3670,3 +3670,16 @@ Test: `sources::tests::an_input_gone_without_its_end_ends_the_take_as_failed`
 (bridge): a worker whose input has gone with no End. Before the change
 the meter did not say the take had ended, and nothing was said; it now
 says both, and a microphone's Stop is still no failure.
+
+### 143. A take whose thread cannot be started fails to start
+
+The outside review of 2026-12-06 (T02-8) found that the thread that hands
+a microphone's, a file's or the demo watch's sound to its session was
+started with its failure dropped. Had Android refused it a thread, the
+start went on as if all were well: the bench stood Listening with no
+level, no figures and nothing said, a microphone's sound let go as it
+came. The start now fails with the reason, and the app's failed start
+(83) says it and puts the bench back.
+
+No test: it needs the system to refuse a thread, which on Android means
+the app is already in trouble.
