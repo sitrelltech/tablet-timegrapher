@@ -4890,3 +4890,24 @@ take after another, Save pressed inside the change of the phase to
 Starting (a watch on `Dispatchers.Unconfined`), before the last take
 closes. The take saved is kept, and Takes gains it alone; before the
 change Takes gained the last take in its place.
+
+### 201. The Calibre card's picks go by the take, not by the last take's snapshot
+
+Found while fixing 198, and taken up in its review (2026-12-08):
+whether the take on the bench was opened from Takes, which the Calibre
+card's calibre, beat rate and lift go by (109 and 114), was read from the
+snapshot alone, the last take's in a take's first moments. A pick then
+on an opened take begun after a microphone's take set Settings too,
+which an opened take leaves as they were (109); one on a microphone's
+take begun after an opened take was the take's alone, and Settings, the
+next Listen's, were left as they were.
+
+It now goes by the kind the engine noted as the take began until its
+first snapshot comes (198), then by the snapshot, as whether the take
+is a microphone's does. Save's words for an opened take go by the same
+rule.
+
+Test: `OpenedFromTakesTest` (unit): an opened take starting after a
+microphone's take is opened, and a microphone's take starting after an
+opened take is not; once the take's snapshot has come, it goes by that.
+With the snapshot alone put back, the first two failed.

@@ -96,6 +96,14 @@ internal fun hearsMicrophone(noted: String?, kind: String?, listenTo: InputKind)
     (noted ?: kind)?.let { it == "microphone" } ?: (listenTo == InputKind.Microphone)
 
 /**
+ * Whether the take on the bench was opened from Takes, as [hearsMicrophone] goes: until its first
+ * snapshot by the kind the engine noted as it began, [noted]; then by its snapshot's source, [kind].
+ * The Calibre card's picks went by the snapshot alone, the last take's in a take's first moments
+ * (DECISIONS 201).
+ */
+internal fun openedFromTakes(noted: String?, kind: String?): Boolean = (noted ?: kind) == "take"
+
+/**
  * Why Save has nothing to keep in [phase], when it hasn't; null when it has. [noted] is the kind of
  * take on the bench while its first snapshot has yet to come, null once it has; [kind] and [takeDir]
  * are the snapshot's: its source's kind, and the folder its sound is written into; [deleted], whether
@@ -112,7 +120,7 @@ internal fun saveRefusedWhy(
     listenTo: InputKind,
     deleted: Boolean,
 ): String? = when {
-    phase != Phase.Idle && (noted ?: kind) == "take" -> "This take was opened from Takes: it is kept there already."
+    phase != Phase.Idle && openedFromTakes(noted, kind) -> "This take was opened from Takes: it is kept there already."
     !hearsMicrophone(noted, kind, listenTo) && phase != Phase.Idle ->
         "Only what the microphone hears is a take to keep. A recording played or the demo watch is not."
     phase == Phase.Idle -> "There is no take on the bench yet. Listen starts one."
@@ -1094,8 +1102,13 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         engine.setSettle(seconds)
     }
 
-    /** Whether the take on the bench was opened from Takes. */
-    private val openedOnBench: Boolean get() = engine.snapshot.value?.source?.kind == "take"
+    /** Whether the take on the bench was opened from Takes ([openedFromTakes]). */
+    private val openedOnBench: Boolean
+        get() {
+            // The note first, as for benchHearsMicrophone (DECISIONS 201).
+            val noted = engine.kindBeforeSnapshot
+            return openedFromTakes(noted, engine.snapshot.value?.source?.kind)
+        }
 
     /**
      * The Calibre card's calibre, beat rate and lift. On a take opened from Takes each is that take's
