@@ -711,9 +711,12 @@ fn a_test_24_hours_after_is_set_against_the_full_wind_test() {
         test_after: Some(take.to_string_lossy().into_owned()),
         ..Default::default()
     };
+    // A test reads its hours since full wind as it starts: this one with
+    // the test heard below, not a whole test later, when the hours could
+    // have passed the next tenth (DECISIONS 175).
+    let fresh = Session::new(&cfg, false).unwrap().positions_doc();
     let (mut s, _) = run_test_of(&cfg, &A_DAY_ON, 1.0);
     let running_title = "Dial Up (DU, 1 of 6, 24.2 h After Full Wind)";
-    let fresh = Session::new(&cfg, false).unwrap().positions_doc();
     assert_eq!(fresh["banner"]["title"], running_title);
     let _ = s.stop();
     let doc = s.positions_doc();

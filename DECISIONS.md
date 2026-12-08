@@ -4302,3 +4302,18 @@ the rule taken out (`if false &&` before it). Before the change the test
 got past its check that nothing came up and failed at the 13.33 kHz tone
 remembered for the microphone; now it fails at the first check, the
 9 kHz tone from 15 s having come up at 42.3 s.
+
+### 175. The test of the 24 hour half reads a fresh test's hours as it starts
+
+A 24 Hours After test reads its hours since the full-wind test as it
+starts, to a tenth (25). The bridge's test of it sets the full-wind test
+24.2 hours back and checks that a test about to start says "24.2 h". The
+outside review of 2026-12-06 (T10-12) found that the test made that one
+after a whole test had been heard, so where hearing it took over three
+minutes, as on a slow computer, the hours had passed 24.25 and it said
+"24.3 h". It is now made before, as the test it is set beside starts.
+
+Test: `positions::a_test_24_hours_after_is_set_against_the_full_wind_test`
+(bridge), with the full-wind test set back 178 s more, two seconds short
+of the next tenth. Before the change the test about to start said
+"24.3 h"; now it says "24.2 h".
