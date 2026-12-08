@@ -14,6 +14,8 @@ set -euo pipefail
 
 CLI="${1:?the path to the timegrapher command line}"
 OUT="$(mktemp -d)"
+# Taken away at the end, however the script ends.
+trap 'rm -rf "$OUT"' EXIT
 OUT="$(cygpath -m "$OUT" 2>/dev/null || echo "$OUT")"
 MSYS_NO_PATHCONV=1 adb pull /data/local/tmp/tgbridge-kept-take "$OUT/take" >/dev/null
 ls "$OUT/take"

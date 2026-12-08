@@ -242,7 +242,10 @@ installs beside the release with takes of its own.
 
 ## Checking the readings
 
-With an emulator running or a tablet connected:
+The scripts here build the bridge's tests for the emulator (x86_64); for
+an arm64 device, such as a tablet, run them with `TG_TEST_ABI=arm64-v8a`
+set (`TG_TEST_ABI=arm64-v8a scripts/test-bridge.sh`). With the emulator
+running:
 
 ```
 scripts/test-bridge.sh

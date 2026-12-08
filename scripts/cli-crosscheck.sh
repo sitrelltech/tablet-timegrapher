@@ -8,11 +8,15 @@
 # `timegrapher analyze --json`, puts the files on the connected Android
 # device or emulator, and replays them through the bridge there
 # (bridge/tests/cli_files.rs), which holds its figures to the CLI's.
+# Built for the emulator (x86_64); TG_TEST_ABI=arm64-v8a builds it for an
+# arm64 device instead, as for scripts/test-bridge.sh.
 set -euo pipefail
 
 CLI="${1:?give the path to the timegrapher command-line tool}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$(mktemp -d)"
+# Taken away at the end, however the script ends.
+trap 'rm -rf "$OUT"' EXIT
 # On Windows (Git Bash) the tools here are Windows programs: give them
 # Windows paths, and keep the device's own paths from being rewritten.
 if command -v cygpath >/dev/null; then
@@ -40,10 +44,9 @@ device shell "rm -rf $ON_DEVICE && mkdir -p $ON_DEVICE"
 for f in "$OUT"/*; do
     device push "$f" "$ON_DEVICE/" >/dev/null
 done
-rm -rf "$OUT"
 
 cd "$HERE/bridge"
 # A terminal opened before Rust was installed doesn't have cargo on its
 # PATH yet: look where rustup puts it.
 command -v cargo >/dev/null || PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
-cargo ndk-test -t x86_64 -P 26 --release --test cli_files -- --nocapture
+cargo ndk-test -t "${TG_TEST_ABI:-x86_64}" -P 26 --release --test cli_files -- --nocapture
