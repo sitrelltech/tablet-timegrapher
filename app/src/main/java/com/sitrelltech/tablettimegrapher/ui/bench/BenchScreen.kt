@@ -80,6 +80,15 @@ internal fun calibreRateLabel(bph: Int): String = "The Calibre's, $bph bph"
 internal fun calibreLiftLabel(own: Double?, defaultDeg: Double): String =
     if (own != null) "The Calibre's, ${degrees(own)}" else "Default, ${degrees(defaultDeg)}"
 
+/**
+ * What the sheet Back opens while a take is heard says of the take: that it is kept in Takes, or why
+ * Save would not keep it ([saveRefused]), or else to press Save. It went by [kept] alone, and told an
+ * opened take, the demo watch and a file played to press Save, which keeps none of them
+ * (DECISIONS 195).
+ */
+internal fun leaveKeptWords(kept: Boolean, saveRefused: String?): String =
+    if (kept) "It is kept in Takes." else saveRefused ?: "It is not kept: press Save first to keep it."
+
 /** The most the plain bench's readings are enlarged by, where the width has room for more. */
 private const val PLAIN_READINGS = 1.5f
 
@@ -277,7 +286,7 @@ fun BenchScreen(vm: BenchViewModel, onListen: (test: Boolean) -> Unit) {
                 ) {
                     Txt(
                         "The app can't listen once it is left, so the take stops here. " +
-                            if (kept) "It is kept in Takes." else "It is not kept: press Save first to keep it.",
+                            leaveKeptWords(kept, vm.saveRefused(phase)),
                         Type.body(),
                         modifier = Modifier.padding(20.dp),
                     )

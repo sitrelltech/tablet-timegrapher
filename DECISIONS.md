@@ -4704,3 +4704,22 @@ made again as Android makes it (`StateRestorationTester`), and a place
 picked through a stand-in for Android's picker: the zip is written there,
 where before the change nothing was. A place with no take waiting has no
 test: the pane cannot be brought to one from outside.
+
+### 195. The Back sheet says what Save would do with the take on the bench
+
+The outside review of 2026-12-06 (T08-13) found that the sheet Back opens
+while a take is heard chose its last sentence by whether the take was to
+be kept alone. That is false for a take opened from Takes, the demo
+watch and a file played, so for each it said "It is not kept: press Save
+first to keep it.", where Save keeps none of them: an opened take is in
+Takes already, and the other two are never kept.
+
+The sentence is now the one Save itself gives where it would keep
+nothing: "This take was opened from Takes: it is kept there already.",
+or that only what the microphone hears is a take to keep. A kept take is
+still said to be kept in Takes, and a microphone's take not kept is still
+told to press Save.
+
+Test: `LeaveWordsTest` (unit): with the demo watch's or an opened take's
+reason from Save, the sheet gives that reason and does not say "press
+Save first"; before the change it did.
