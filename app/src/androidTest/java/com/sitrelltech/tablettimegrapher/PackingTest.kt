@@ -3,12 +3,15 @@
 package com.sitrelltech.tablettimegrapher
 
 import android.app.Application
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.sitrelltech.tablettimegrapher.core.TakeDoc
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -26,16 +29,36 @@ import java.util.zip.ZipFile
  */
 @RunWith(AndroidJUnit4::class)
 class PackingTest {
+    private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+
+    /** Where the test's view models are kept, as the screen keeps its own. */
+    private val store = ViewModelStore()
+
+    /**
+     * A view model made as the screen makes one, its start-up work done before a take is packed, as
+     * WhileStillTest waits for it: that work empties the exports folder (DECISIONS 191).
+     */
+    private fun benchVm(): BenchViewModel {
+        var made: BenchViewModel? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            made = ViewModelProvider(store, ViewModelProvider.AndroidViewModelFactory.getInstance(app))[BenchViewModel::class.java]
+        }
+        Thread.sleep(1_000)
+        return made!!
+    }
+
+    /** The test's view models cleared, as the screen's are when it goes: their engines are closed. */
+    @After
+    fun clearViewModels() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { store.clear() }
+    }
+
     @Test
     fun oneTakeIsPackedAtATime() = runBlocking {
-        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
-        val vm = InstrumentationRegistry.getInstrumentation().let { inst ->
-            var made: BenchViewModel? = null
-            inst.runOnMainSync { made = BenchViewModel(app) }
-            made!!
-        }
+        val vm = benchVm()
         // A take of a large sound file, so packing it takes a moment.
         val dir = File(vm.takesDir, "2026-01-01T00-00-00_DU-packing-test").apply { deleteRecursively(); mkdirs() }
+        val zips = mutableListOf<File>()
         try {
             File(dir, "audio-001.wav").outputStream().use { out -> repeat(64) { out.write(ByteArray(1 shl 20)) } }
             File(dir, "session.json").writeText("{}")
@@ -47,18 +70,20 @@ class PackingTest {
                 Thread.sleep(1)
             }
             assertNull("a second packing waits its turn", vm.zipTake(take))
-            val zip = present(first.await())
+            val zip = present(first.await()).also { zips += it }
             val names = ZipFile(zip).use { z -> z.entries().toList().map { it.name } }
             assertEquals(listOf("${dir.name}/audio-001.wav", "${dir.name}/session.json"), names)
             // Packed again, its own file: the first, which the app it was shared to may still be
             // reading, is left as it was.
             Thread.sleep(5)
-            val again = present(vm.zipTake(take))
+            val again = present(vm.zipTake(take)).also { zips += it }
             assertTrue("two files: $zip, $again", again.absolutePath != zip.absolutePath)
             assertTrue("the first still there", zip.isFile && zip.length() > 0)
             assertEquals(zip.name, again.name)
         } finally {
             dir.deleteRecursively()
+            // Each zip goes with the export folder of its own it was packed into.
+            zips.forEach { it.parentFile?.deleteRecursively() }
         }
     }
 
@@ -68,12 +93,7 @@ class PackingTest {
      */
     @Test
     fun aPackThatFailsLeavesNothingBehind() = runBlocking {
-        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
-        val vm = InstrumentationRegistry.getInstrumentation().let { inst ->
-            var made: BenchViewModel? = null
-            inst.runOnMainSync { made = BenchViewModel(app) }
-            made!!
-        }
+        val vm = benchVm()
         val exports = File(app.cacheDir, "exports")
         val dir = File(vm.takesDir, "2026-01-01T00-00-00_DU-failing-pack").apply { deleteRecursively(); mkdirs() }
         try {
@@ -102,12 +122,7 @@ class PackingTest {
      */
     @Test
     fun aCopyIsWrittenStraightToWhereItIsSaved() {
-        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
-        val vm = InstrumentationRegistry.getInstrumentation().let { inst ->
-            var made: BenchViewModel? = null
-            inst.runOnMainSync { made = BenchViewModel(app) }
-            made!!
-        }
+        val vm = benchVm()
         val exports = File(app.cacheDir, "exports")
         val dir = File(vm.takesDir, "2026-01-01T00-00-00_DU-copy").apply { deleteRecursively(); mkdirs() }
         val copy = File(app.cacheDir, "saved-copy.zip").apply { delete() }
@@ -133,12 +148,7 @@ class PackingTest {
     /** A take with no room to pack it is not packed: said, with nothing written (DECISIONS 93). */
     @Test
     fun aTakeWithNoRoomToPackItIsNotPacked() = runBlocking {
-        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
-        val vm = InstrumentationRegistry.getInstrumentation().let { inst ->
-            var made: BenchViewModel? = null
-            inst.runOnMainSync { made = BenchViewModel(app) }
-            made!!
-        }
+        val vm = benchVm()
         val exports = File(app.cacheDir, "exports")
         val dir = File(vm.takesDir, "2026-01-01T00-00-00_DU-no-room").apply { deleteRecursively(); mkdirs() }
         try {

@@ -4609,3 +4609,19 @@ Listen can only be pressed then. No code changed.
 Test: `OpenedTakeTest` (device). With its take made 300 s long, so that
 the read outlasts the picks, it failed at that line before the change,
 and passes after it.
+
+### 191. The packing tests let go of their view models and wait for their start
+
+The outside review of 2026-12-06 (T10-05) found that the device tests of
+packing a take (54 and 93) never let go of the view models they made, so
+each left its engine open; that none waited for what a view model does as
+it starts, which empties the exports folder the tests pack into; and that
+the test of one take packed at a time left both its zips in the cache.
+
+Each test now makes its view model as the screen does, in a store of its
+own that is cleared on the main thread as the test ends, which closes the
+engine; it waits a second for the start-up work, as `WhileStillTest` does,
+before it packs; and the test of one at a time deletes its two zips, each
+with the export folder it was packed into. No code changed.
+
+Test: `PackingTest` (device): its four tests pass.
