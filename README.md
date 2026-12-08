@@ -20,12 +20,12 @@ not an Open Timegrapher release: see [NOTICE.md](NOTICE.md).
 
 ![A real watch's recording played through the app](docs/screens/real-recording.png)
 
-All are the app on an emulator. The first and the last hear a real watch:
-80 s from Peter Hudson's public corpus of recordings
+All are the app on an emulator. The last hears a real watch: 80 s from
+Peter Hudson's public corpus of recordings
 (`peterhudson/timegrapher-corpus`, CC0), played with Play a File. The
-others hear core's synthetic watch; in the 24 hour picture, the full-wind
-half is a results file written for the check and dated a day back: nothing
-here was a day old.
+others, the plain bench among them, hear core's synthetic watch; in the
+24 hour picture, the full-wind half is a results file written for the
+check and dated a day back: nothing here was a day old.
 
 ## How it is put together
 
@@ -59,7 +59,8 @@ The filtering, the breaks and every reading stay core's.
 - JDK 17.
 - The Android SDK (platform 36, build-tools 36) and NDK 27.1, with
   `ANDROID_HOME` set.
-- Rust (stable), with the Android targets and cargo-ndk:
+- Rust (stable), with the Android targets and cargo-ndk 4.0.3 or later,
+  which brings `cargo ndk-test` for the scripts:
 
   ```
   rustup target add aarch64-linux-android x86_64-linux-android
@@ -68,25 +69,21 @@ The filtering, the breaks and every reading stay core's.
 
   The Gradle build and the scripts look for `cargo` where rustup puts it,
   so a terminal that was open before Rust was installed still builds.
+- Python 3, run as `python`, for `scripts/take-crosscheck.sh` alone.
 
 ## Building
-
-The native library first, for a tablet (arm64) and for the emulator
-(x86_64):
-
-```
-cd bridge
-cargo ndk -P 26 -t arm64-v8a -t x86_64 -o ../app/src/main/jniLibs build --release
-```
-
-Then the app:
 
 ```
 ./gradlew :app:assembleDebug
 ```
 
-The Gradle build runs the cargo-ndk step itself, so `./gradlew
-:app:assembleDebug` alone is enough; `-PskipCargo` leaves it out.
+builds the native library first, for a tablet (arm64) and for the
+emulator (x86_64), then the app. The library is built by the `cargoNdk`
+task in `app/build.gradle.kts`, which runs cargo-ndk in `bridge/`: the
+shared library alone, so that link-time optimisation reaches it, and from
+`bridge/Cargo.lock` as it is (DECISIONS 56 and 72).
+`./gradlew :app:cargoNdk` runs it by itself; `-PskipCargo` leaves it out,
+where the library is already built.
 
 ## Putting it on a tablet
 

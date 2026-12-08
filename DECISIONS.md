@@ -1441,8 +1441,8 @@ before it is kept as FLAC.
 
 - At Listen, a microphone's take is not begun with room for fewer than 10
   minutes of its sound (`ROOM_TO_START_MIN`), and the status line says how
-  much room there is and what to do. With room for under an hour, the take
-  begins and the status line says how many minutes fit.
+  much room there is and what to do. With room for under two hours, the
+  take begins and the status line says how many minutes fit.
 - While it is heard, the engine looks at the room left every 30 s
   (`ROOM_EVERY_MS`). With room for fewer than two minutes of its sound
   (`ROOM_LEAST_S`), it stops the take, which is kept as asked, while there
@@ -1461,9 +1461,9 @@ Listen's look and the looks while a take is heard keep to one rule
 much room stops); they were two, and disagreed. A take that would stop
 within two hours (`ROOM_TO_WARN_MIN`) is told so as it begins: "The tablet
 has room for this take to run at least about 55 minutes: it stops itself
-before the tablet fills". At least: the rule keeps room for each hour's
-FLAC as large as its WAV, and most are smaller, so a take may run on
-further. Test:
+before the tablet fills, and is kept as asked". At least: the rule keeps
+room for each hour's FLAC as large as its WAV, and most are smaller, so a
+take may run on further. Test:
 `RoomTest`, which also holds the looks every 30 s to where Listen said.
 
 These figures are the app's own: room enough to finish a take cleanly,
