@@ -4489,3 +4489,17 @@ read's thread to end and finds one look at most. The read is unchanged.
 Test: `synthetic::a_take_read_whole_says_how_far_it_has_got_and_stops_when_let_go`
 (bridge): with the read's stop taken out it now fails, the read looking
 13 times on a desktop before it ended; with it, once at most.
+
+### 184. A test that an opened take's trend leaves its breaks out
+
+The review of 1e475e7 (105) found nothing that tested that a take read
+whole gives its trend the stretches its breaks skipped, so that the time
+lost takes no share of the trend's points, as while it was heard (87).
+With none given, every test passed: no break in them was longer than the
+trend has points. A test now covers it; the code is unchanged.
+
+Test: `synthetic::a_take_with_a_long_break_opens_with_a_reading_at_every_second_heard`
+(bridge): 40 s heard with a break of ten minutes at 20 s, kept and opened
+again. With no stretches given, the opened trend counted the whole 640 s
+of its clock and kept a reading every other second; with them, every
+second heard has its reading.

@@ -818,6 +818,51 @@ fn a_take_with_breaks_opens_again_with_them() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A take whose sound stopped for longer than its trend has points, ten
+/// minutes, opens again with a reading at every second heard, as one with
+/// short breaks does: the time lost is in the opened take's clock, and
+/// takes no share of the trend's points (DECISIONS 87 and 184). Counted,
+/// its 640 s were thinned to a reading every other second.
+#[test]
+fn a_take_with_a_long_break_opens_with_a_reading_at_every_second_heard() {
+    let dir = common::Scratch::new("long-break");
+    let audio = watch(40.0, 28_800, 270.0, 5.0, 0.4);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        average_s: 10.0,
+        save_dir: Some(dir.to_string_lossy().into_owned()),
+        software: "tgbridge test".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, true).expect("a session starts");
+    let mut fed = 0;
+    feed_with_stops(&mut s, &audio, &mut fed, 40.0, &[20.0], 600.0);
+    let rec = s.stop().expect("the take's recorder");
+    let heard = s.snapshot(120.0);
+    let take = rec.finish_as_flac(s.result_doc()).expect("the take is finished");
+
+    let again = Shared::take(&Config { average_s: 10.0, ..Default::default() }, &take).expect("the take opens");
+    let started = std::time::Instant::now();
+    while !lock(&again.session).ended() {
+        assert!(started.elapsed().as_secs() < 120, "the take never ended");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    again.stop();
+    let opened = lock(&again.session).snapshot(120.0);
+    assert!(num(&opened["recorded_s"]) > 639.0, "the time lost in its clock: {}", opened["recorded_s"]);
+    let whole = |v: &Value| -> Vec<f64> {
+        v["trend"]["t_s"].as_array().expect("the trend").iter().map(num).filter(|t| t.fract() == 0.0).collect()
+    };
+    let (was, now) = (whole(&heard), whole(&opened));
+    // Nothing is read across the break, so its two edges have no reading;
+    // nor has the first second.
+    let at_an_edge = |t: f64| t < 2.0 || t == 20.0 || t == 620.0;
+    let missed: Vec<f64> = was.iter().copied().filter(|&t| !at_an_edge(t) && !now.contains(&t)).collect();
+    assert!(missed.is_empty(), "every second heard is read: {missed:?} missing from {now:?}");
+    assert!(was.len() > 30, "heard: {was:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A take opens again read as it was heard: with the input clock's
 /// correction, the Settle and the notches it was heard with, which core's
 /// record of a take does not keep, and not with the bench's today. It
