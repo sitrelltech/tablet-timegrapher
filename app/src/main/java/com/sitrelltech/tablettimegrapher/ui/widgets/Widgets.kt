@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// How a caveat's short words are written on a chip (`chipWords`) is Open
+// Timegrapher's desktop app's (`crates/timegrapher-app/src/app.rs`,
+// `chip_words`, at commit 736b0295b3d8; GPL-3.0-or-later, by Peter Hudson
+// and its contributors), in Kotlin since 2026-12-04. NOTICE.md lists what
+// was taken.
 
 package com.sitrelltech.tablettimegrapher.ui.widgets
 

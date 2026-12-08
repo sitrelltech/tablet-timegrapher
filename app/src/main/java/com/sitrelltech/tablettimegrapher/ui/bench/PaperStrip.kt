@@ -1,4 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The position track's fade and wash, the settle band's ink, the time
+// axis's steps, a lead folded into the strip's width (`wrap`) and how a
+// settle is written as its band narrows are Open Timegrapher's desktop
+// app's (`crates/timegrapher-app/src/theme.rs` and `strip.rs`, `wrap` and
+// `settle_word_for`, at commit 736b0295b3d8; GPL-3.0-or-later, by Peter
+// Hudson and its contributors), typed in or written again here on
+// 2026-12-04. NOTICE.md lists what was taken.
 
 package com.sitrelltech.tablettimegrapher.ui.bench
 

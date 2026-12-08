@@ -2040,9 +2040,9 @@ fn a_kept_tests_results_stay_beside_its_take() {
         if s.ended() {
             break;
         }
-        // Each next position as soon as the last is measured.
-        // Pressed after the last too: there it is not taken, and the test
-        // ends by itself.
+        // Each next position as soon as the last is measured. After the
+        // last, Next is pressed only while that one's reading still waits:
+        // there it is not taken, and the test ends by itself once read.
         if s.snapshot(30.0)["test"]["phase"] == "turn" {
             s.test_action("next");
         }
