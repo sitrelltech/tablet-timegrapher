@@ -4450,6 +4450,16 @@ take's position, as the desktop's does, where it showed the one picked
 for the next take. A take heard here and stopped can still be set, as
 before: the position picked is the next take's (52).
 
+The desktop's take being heard is a microphone's: its card sets a
+position only while a microphone is heard or with nothing on show, and
+never during a test (`position_editable`). The desktop plays no file as
+it is heard, and a recording opened there is read whole, so its card
+only shows. Here a file played (Play a File) and the demo watch are
+heard as they play, as a microphone's take is, and the card sets their
+positions too: neither brings positions of its own (a file is played
+for its sound alone), so a position marked as it plays is the only one
+it has.
+
 Tests: `synthetic::a_position_picked_while_a_take_is_read_whole_leaves_it_as_heard`
 (bridge): a take heard in DU, then CR, with CU picked as it is read,
 opens with its positions DU, CR; before the change they were CU, CR.
