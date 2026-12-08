@@ -25,6 +25,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
 /**
@@ -248,6 +249,41 @@ class EngineTest {
     }
 
     /**
+     * Android's report of a move to another microphone, come once its take had gone from the bench,
+     * reaches neither the app nor the take on the bench since. It is queued on the main thread, and
+     * the engine gave it to whichever take was on the bench, and the app noted the microphone as the
+     * one last heard (DECISIONS 130).
+     */
+    @Test
+    fun aMoveReportedForATakeGoneReachesNoOther() {
+        val engine = Engine()
+        val microphones = CopyOnWriteArrayList<TestMicrophone>()
+        engine.microphoneOf = { TestMicrophone(soundS = 10.0).also { microphones += it } }
+        val told = CopyOnWriteArrayList<String>()
+        engine.onReroute = { key, _ ->
+            told += key
+            true
+        }
+        val microphone = Input.Microphone(null, MediaRecorder.AudioSource.MIC, 48_000)
+        try {
+            engine.start(microphone, SessionConfig(averageS = 20.0), 0)
+            await("listening", 10_000) { engine.phase.value == Phase.Listening }
+            engine.stop()
+            await("stopped", 10_000) { engine.phase.value == Phase.Stopped }
+            engine.start(microphone, SessionConfig(averageS = 20.0), 0)
+            await("the next take heard", 10_000) { engine.phase.value == Phase.Listening && engine.meter.value.seconds > 1.0 }
+            // The first take's report, late; then a change, which lands after anything it queued.
+            microphones.first().rerouted("test:moved", "Moved Microphone", true)
+            engine.setAverage(30.0)
+            await("the change after it", 10_000) { engine.snapshot.value?.averageS == 30.0 }
+            val said = engine.snapshot.value?.status?.notices.orEmpty().filter { "Moved Microphone" in it.text }
+            assertTrue("told the app: $told; said in the next take: $said", told.isEmpty() && said.isEmpty())
+        } finally {
+            engine.close()
+        }
+    }
+
+    /**
      * A microphone heard at a microphone's pace, as core takes one no faster: core's synthetic watch
      * for [soundS] seconds, a tenth of a second a block, then nothing, as a microphone that stops
      * sending with no error.
@@ -255,6 +291,9 @@ class EngineTest {
     private class TestMicrophone(private val soundS: Double) : SoundCapture {
         @Volatile private var running = false
         private var reader: Thread? = null
+
+        /** What it tells of a move to another microphone: kept, to be told late, as Android can. */
+        @Volatile var rerouted: (String, String, Boolean) -> Unit = { _, _, _ -> }
 
         override fun open() = MicCapture.Opened(48_000, 16, "Test Microphone", MediaRecorder.AudioSource.MIC, true, emptyList())
 
@@ -265,6 +304,7 @@ class EngineTest {
             onRouted: (String, String, Boolean) -> Unit,
             onRerouted: (String, String, Boolean) -> Unit,
         ) {
+            rerouted = onRerouted
             val watch = Native.demoSound(BridgeJson.encodeToString(DemoWatch.serializer(), DemoWatch()), 48_000, soundS)
             running = true
             reader = thread(name = "test-microphone", isDaemon = true) {

@@ -3454,3 +3454,21 @@ microphone go, as before.
 No test: it needs a microphone that stops sending with no error, which
 the emulator's does not do on cue, and a stand-in for the microphone has
 no read of Android's to wake.
+
+### 130. A microphone's report for a take gone reaches no other
+
+The outside review of 2026-12-06 (t06-stale-routing-callback) found that
+Android's report of the microphone a take is heard from (68) or moved to
+(69) could reach a take after it. Android queues the report on the main
+thread, and letting the microphone go does not take back one already
+queued; the engine gave it to whichever take was on the bench, and the
+app noted its microphone as the one last heard, and with a move set the
+next take's clock correction aside where the two differ (74). It needed
+the main thread held up through a whole Stop and the next Listen, so it
+was unlikely. A take's reports now do nothing once that take has gone
+from the bench.
+
+Test: `EngineTest.aMoveReportedForATakeGoneReachesNoOther` (device): a
+stand-in microphone's report of a move, made once its take was stopped
+and another started. Before the change the app was told of the move and
+the new take broke there ("The sound now comes from …"); now neither.

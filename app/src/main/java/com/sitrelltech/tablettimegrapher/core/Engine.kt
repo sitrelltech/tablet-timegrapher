@@ -309,14 +309,20 @@ class Engine {
                         // and its own clock correction is the take's.
                         // On the changes' own queue, from whichever thread names it: the reader is not
                         // held up before its first read (DECISIONS 69).
+                        // A report Android queued on the main thread can come once the take has gone
+                        // from the bench: it is then no other take's (DECISIONS 130).
                         onRouted = { key, name, plugsIn ->
-                            change { it.setInput(key, name, plugsIn) }
-                            onInput?.invoke(key, name)
+                            if (session === s) {
+                                change { it.setInput(key, name, plugsIn) }
+                                onInput?.invoke(key, name)
+                            }
                         },
                         // Moved to another microphone as it listens: a break, named for it.
                         onRerouted = { key, name, plugsIn ->
-                            val keepsClock = onReroute?.invoke(key, name) ?: true
-                            change { it.reroute(name, plugsIn, keepsClock) }
+                            if (session === s) {
+                                val keepsClock = onReroute?.invoke(key, name) ?: true
+                                change { it.reroute(name, plugsIn, keepsClock) }
+                            }
                         },
                     )
                 }
