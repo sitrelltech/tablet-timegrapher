@@ -117,7 +117,10 @@ class OpenedTakeTest {
             assertEquals("Settings' calibre", "Seiko NH35A", s.calibre)
             assertNull("Settings' rate: the calibre's", s.bph)
             assertNull("Settings' lift: the calibre's", s.liftDeg)
-            // The next Listen starts from Settings: the NH35A at its own 21,600.
+            // The next Listen starts from Settings: the NH35A at its own 21,600. Pressed once the take
+            // has been read and stopped, as Listen can only be pressed then: while an opened take is
+            // read it is listening, the button is Stop, and a start asked for is refused (DECISIONS 190).
+            await("the take read and stopped", 60_000) { vm.engine.phase.value == Phase.Stopped }
             InstrumentationRegistry.getInstrumentation().runOnMainSync { vm.listen() }
             await("listening to the demo watch", 30_000) {
                 vm.engine.phase.value == Phase.Listening && vm.engine.snapshot.value?.source?.kind == "demo"

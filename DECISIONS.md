@@ -4591,3 +4591,21 @@ next change.
 No test: the moment lies between two steps of the read's thread, and
 nothing a test can do holds the thread there. The tests of a rate picked
 on an opened take pass as before.
+
+### 190. A test presses Listen on an opened take once it has been read
+
+The device suite run on main once groups B and G were in failed
+`OpenedTakeTest.whatIsPickedOnAnOpenedTakeStaysWithThatTake` once, at
+"listening to the demo watch". The test pressed Listen as soon as the
+take's three picks showed on its cards, and they show as each is made,
+while the take's first read may still be going on. An opened take is
+listening while it is read, so its button is Stop, and a start asked for
+then is refused (`startLocked`): the Listen did nothing, and the demo
+watch never began. The read of the test's 30 s take ends in a fraction of
+a second, and only a busy PC made it last past the picks. The app is
+right as it is: the test now waits for the take to be stopped, as a
+Listen can only be pressed then. No code changed.
+
+Test: `OpenedTakeTest` (device). With its take made 300 s long, so that
+the read outlasts the picks, it failed at that line before the change,
+and passes after it.
