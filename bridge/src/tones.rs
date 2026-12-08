@@ -85,6 +85,10 @@ const AROUND_HZ: f64 = 1000.0;
 /// A tone's frequency is given to the nearest of these, Hz: far inside a
 /// notch's width.
 const ROUND_HZ: f64 = 10.0;
+/// A steady line shows in the bins this many either side of it, the main
+/// lobe of the frames' window: no tone is picked again inside it where the
+/// line's notch is narrower than a bin (DECISIONS 171).
+const LOBE_BINS: f64 = 2.0;
 /// A tone is seen in a take once this many looks running have found it:
 /// half a minute of it, which no passing sound lasts.
 const SEEN_LOOKS: usize = 3;
@@ -344,9 +348,20 @@ impl Look {
                 hz,
                 share: takes / total,
             });
+            // Where the notch is narrower than a bin, what a line leaks into
+            // the bins beside it is let by at their centres, as reckoned
+            // here, though the notch takes it out at the line: a tone there
+            // was picked again as another, up to a bin away. So the line's
+            // main lobe counts as taken, and no later pick is made in it
+            // (DECISIONS 171).
+            let narrow = hz / (2.0 * NOTCH_Q) < self.step;
             let notch = self.notch(hz);
             for (k, l) in left.iter_mut().enumerate() {
-                *l *= let_by(self.cos[k], self.sin2[k], notch);
+                if narrow && (k as f64 * self.step - hz).abs() < LOBE_BINS * self.step {
+                    *l = 0.0;
+                } else {
+                    *l *= let_by(self.cos[k], self.sin2[k], notch);
+                }
             }
         }
         out
@@ -888,6 +903,50 @@ mod tests {
         let mut x = watch_over(LOOK_S, 0.0001);
         add_tone(&mut x, 9000.0, 0.0002);
         assert_eq!(find(&x, RATE, 1500.0), Vec::new());
+    }
+
+    /// A hump of noise about `hz`, some 250 Hz wide, `level` RMS: the
+    /// module's noise through a resonance there.
+    fn hump(n: usize, hz: f64, level: f32) -> Vec<f32> {
+        let w = 2.0 * std::f64::consts::PI * hz / f64::from(RATE);
+        let r = 1.0 - std::f64::consts::PI * 250.0 / f64::from(RATE);
+        let (mut y1, mut y2) = (0.0, 0.0);
+        let y: Vec<f64> = noise(n, 1.0, 3)
+            .iter()
+            .map(|&v| {
+                let out = f64::from(v) + 2.0 * r * w.cos() * y1 - r * r * y2;
+                y2 = y1;
+                y1 = out;
+                out
+            })
+            .collect();
+        let rms = (y.iter().map(|v| v * v).sum::<f64>() / n as f64).sqrt();
+        y.iter().map(|v| (v / rms * f64::from(level)) as f32).collect()
+    }
+
+    /// One tone where core's notch is narrower than a bin, 1.7 to 2.4 kHz
+    /// here, is found once, where it is: what it leaks into the bins beside
+    /// it was picked again as another tone, up to a bin away. A hump of
+    /// noise there is still taken, a notch to each part of it
+    /// (DECISIONS 171).
+    #[test]
+    fn a_tone_where_the_notch_is_narrower_than_a_bin_is_found_once() {
+        let x = watch(LOOK_S);
+        for i in 0..=70 {
+            let hz = 1700.0 + 10.0 * f64::from(i);
+            let mut y = x.clone();
+            add_tone(&mut y, hz, 0.02);
+            let found = find(&y, RATE, 1500.0);
+            assert_eq!(found.len(), 1, "{hz} Hz: {found:?}");
+            assert!((found[0].hz - hz).abs() <= ROUND_HZ, "{hz} Hz: {found:?}");
+        }
+        let mut y = x.clone();
+        for (v, h) in y.iter_mut().zip(hump(x.len(), 2200.0, 0.01)) {
+            *v += h;
+        }
+        let found = find(&y, RATE, 1500.0);
+        assert!(found.len() >= 2, "{found:?}");
+        assert!(found.iter().all(|t| (t.hz - 2200.0).abs() < 200.0), "{found:?}");
     }
 
     /// A sound that passes is no steady tone: one in the look's first

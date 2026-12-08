@@ -4204,3 +4204,32 @@ Test: `tones::looks_not_taken_break_the_run_a_tone_is_seen_by` (bridge):
 a tone found at 10 and 20 s, then 20 s of it with the watch off the stand,
 then found at 50 s with the watch back. Before the change it came up at
 52 s and was remembered; now nothing comes up and nothing is remembered.
+
+### 171. A tone where core's notch is narrower than a bin is notched once
+
+A look picks its notches one at a time (37): once a tone is picked, what
+its notch would let by is kept in each bin before the next is looked for,
+and that was reckoned at each bin's centre. The bins are 46.9 Hz apart,
+and core's notch reaches a sixtieth of its frequency either side of it,
+less than a bin under 2.8 kHz. The outside review of 2026-12-06 (T03-2)
+found that there a tone leaks into the bins beside it, which the notch
+lets by at their centres though it takes the tone out where it is, so
+what it leaked was picked again as another tone, up to a bin away. Of a
+loud tone at each 10 Hz from 1.7 to 2.4 kHz on the module's synthetic
+watch, every one was picked twice or more, and 33 of the 71 had a pick
+30 to 50 Hz away, too far to be taken for the same tone: a notch more
+for one tone, about 1% of a processor core on the Fire (36) and a sliver
+of the watch's own sound, and remembered for the microphone once three
+looks found it.
+
+Where the notch is narrower than a bin, the bins within two of a tone
+picked, the main lobe of the frames' window, now count as taken, and no
+later notch is picked in them. Above 2.8 kHz nothing changes; under it,
+a hump of noise is still taken, a notch to each part of it.
+
+Test: `tones::tests::a_tone_where_the_notch_is_narrower_than_a_bin_is_found_once`
+(bridge): a tone at 0.02 on the synthetic watch at each 10 Hz from 1.7
+to 2.4 kHz, then a hump of noise about 2.2 kHz. Before the change the
+1,700 Hz tone was found twice, at 1,710 Hz both times (75% and 13% of the
+quiet); now each tone is found once, within 10 Hz of it, and the hump
+is given two notches or more.
