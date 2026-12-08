@@ -3521,10 +3521,13 @@ and a stand-in for Android's effects would hold only itself.
 The outside review of 2026-12-06 (t06-demo-zero-rate-sign) found that
 the Demo Watch's Rate in Settings showed "+0 s/d" once zero was picked,
 while its menu said "0 s/d". The field and its menu now write the rate
-with one function, which writes zero with no sign.
+with one function, which writes zero with no sign, as it does a rate
+that rounds to zero from below (−0.4 had come out "−0 s/d").
 
 Test: `DemoRateTest` (unit): 0 gives "0 s/d", 5 gives "+5 s/d" and −5
-gives "−5 s/d"; before the change the field gave "+0 s/d".
+gives "−5 s/d"; before the change the field gave "+0 s/d". −0.0, −0.4
+and 0.4 give "0 s/d", and −0.6 "−1 s/d"; before the second change −0.0
+and −0.4 gave "−0 s/d".
 
 ### 135. The test of the order of changes ends each round on a value of its own
 

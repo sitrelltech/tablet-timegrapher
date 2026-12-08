@@ -595,9 +595,14 @@ private fun ClockGroup(vm: BenchViewModel, settings: AppSettings) {
     }
 }
 
-/** The synthetic watch's rate as its field and its menu write it: zero with no sign (DECISIONS 134). */
-internal fun demoRateText(sPerDay: Double): String =
-    String.format(Locale.ROOT, "%+.0f s/d", sPerDay).replace('-', '−').replace("+0", "0")
+/**
+ * The synthetic watch's rate as its field and its menu write it: zero, and a rate that rounds to it from
+ * either side, with no sign (DECISIONS 134).
+ */
+internal fun demoRateText(sPerDay: Double): String {
+    val whole = String.format(Locale.ROOT, "%+.0f", sPerDay)
+    return if (whole.drop(1) == "0") "0 s/d" else whole.replace('-', '−') + " s/d"
+}
 
 /** The synthetic watch: what it is set to, which is what the cards should then read. */
 @Composable
