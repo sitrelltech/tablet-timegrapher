@@ -3887,3 +3887,21 @@ would put the first look off for a take begun in the tablet's first
 No test: a test cannot set the tablet's clock (125). The first look made
 at once is held by `EngineTest.aTakeIsStoppedWhenTheTabletIsNearlyFull`,
 which waits only 10 s for the stop.
+
+### 155. A start refused leaves the take beginning as it was asked for
+
+The outside review of 2026-12-06 (T05-12) found that a start set the room
+its take is looked at by (53), and Listen and Open set what the bench
+says of the take (kept or not, opened from Takes), as they were asked
+for, not in the start's turn. A start refused, as one asked for while
+another begins is, still set them: Listen and Open pressed in the same
+moment, before the screen showed Listen's take starting, could leave
+Listen's microphone take listening with Open's room, none, so never
+looked at as the tablet filled, and as not kept. Each is now set in the
+start's turn, once it is the take beginning; a start refused leaves them
+as they were.
+
+Test: `NearlyFullTest.aStartRefusedLeavesTheTakeItsRoom` (device): a
+start with no room left, held as it begins, and a second start with no
+room to look at asked for meanwhile. The first take is stopped as nearly
+full; before the change it ran on.

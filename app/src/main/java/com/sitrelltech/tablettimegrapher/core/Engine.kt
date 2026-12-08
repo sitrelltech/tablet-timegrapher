@@ -249,7 +249,9 @@ class Engine {
 
     /**
      * Start a take. [lengthSeconds] 0 runs until [stop]. [beforeStart] is run first, once the take
-     * before has finished and before this one is opened: where the takes are written is tidied then.
+     * before has finished and before this one is opened: where the takes are written is tidied then,
+     * and what the bench says of the take is set. A start asked for while a take begins or listens
+     * is refused, and [beforeStart] is not run.
      */
     fun start(
         input: Input,
@@ -259,14 +261,22 @@ class Engine {
         room: (() -> Long)? = null,
         beforeStart: () -> Unit = {},
     ) {
-        roomLeft = room
         work.launch(Dispatchers.IO) {
-            gate.withLock { startLocked(input, config, lengthSeconds, beforeStart) }
+            gate.withLock { startLocked(input, config, lengthSeconds, room, beforeStart) }
         }
     }
 
-    private suspend fun startLocked(input: Input, config: SessionConfig, lengthSeconds: Int, beforeStart: () -> Unit) {
+    private suspend fun startLocked(
+        input: Input,
+        config: SessionConfig,
+        lengthSeconds: Int,
+        room: (() -> Long)?,
+        beforeStart: () -> Unit,
+    ) {
         if (_phase.value == Phase.Listening || _phase.value == Phase.Starting) return
+        // Set in the start's turn, once it is the take beginning: set as it was asked for, a start
+        // refused here gave the take listening its own room, or none (DECISIONS 155).
+        roomLeft = room
         _phase.value = Phase.Starting
         _problem.value = null
         _note.value = null

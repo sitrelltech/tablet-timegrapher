@@ -271,14 +271,18 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val s = settings.value
-        _kept.value = false
-        benchTake = null
-        benchTakeDeleted = false
         val config = SessionConfig(averageS = averageS, settleS = settleS, notchHz = s.notchHz, software = software)
         FlacKeeper.hold()
         engine.setStripSeconds(stripSeconds(s))
-        _openedTake.value = take
-        engine.start(Input.Take(take.dir), config, 0)
+        // What the bench says of the take is set in the start's turn, once it is the take beginning:
+        // set as Open was pressed, a press in the same moment as Listen's left Listen's take listening
+        // as not kept (DECISIONS 155).
+        engine.start(Input.Take(take.dir), config, 0) {
+            _kept.value = false
+            benchTake = null
+            benchTakeDeleted = false
+            _openedTake.value = take
+        }
         update { it.copy(pane = Pane.PaperStrip) }
     }
 
@@ -855,10 +859,6 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             )
             return
         }
-        _kept.value = keep
-        _openedTake.value = null
-        benchTake = null
-        benchTakeDeleted = false
         val config = SessionConfig(
             bph = s.bph,
             liftDeg = s.liftDeg,
@@ -895,6 +895,12 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         if (recording) TakeService.start(app)
         // A test runs until its last position is read, whatever the test length set.
         engine.start(input, config, if (test) 0 else s.testLengthS, room = if (recording) ({ scratchDir.usableSpace }) else null) {
+            // What the bench says of the take is set in the start's turn, once it is the take
+            // beginning, as Open's is (DECISIONS 155).
+            _kept.value = keep
+            _openedTake.value = null
+            benchTake = null
+            benchTakeDeleted = false
             // The last take that was not kept goes now; one left unstopped and to be kept is kept, and
             // said as the app's start says it: it was kept here without a word (DECISIONS 152).
             val rescued = if (recording) scratch.tidy(clear = true) else 0
