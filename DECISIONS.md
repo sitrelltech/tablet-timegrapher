@@ -3697,3 +3697,17 @@ already raised stands.
 No test: the app's text is never null (`Native`'s parameters cannot be),
 so the one way left is the runtime failing to copy a short string, out of
 memory.
+
+### 145. The session's stop on being dropped, which never ran, is gone
+
+The outside review of 2026-12-06 (T02-10) found that the bridge's
+session raised its stop flag as it was dropped. It is dropped only once
+every thread holding it has ended, the threads that read the flag among
+them, so the flag was raised for no one. Nothing relied on it: the app's
+close stops a session before it lets it go. It is gone.
+
+The review's other half, that Stop raises its flag before it closes a
+microphone's queue, stays: a thread that finds its queue closed with the
+flag down takes its input to have gone (142), so the flag comes first.
+
+No test: nothing that runs has changed.

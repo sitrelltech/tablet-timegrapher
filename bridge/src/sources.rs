@@ -811,12 +811,6 @@ fn boot_s() -> f64 {
     FIRST.get_or_init(Instant::now).elapsed().as_secs_f64()
 }
 
-impl Drop for Shared {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-    }
-}
-
 /// Play the synthetic watch at its own speed (times `demo.speed`) in
 /// blocks of a fiftieth of a second, as core's replay sends a file's.
 fn play_demo(shared: &Shared, demo: &Demo, rate: u32, tx: &SyncSender<Event>) {
