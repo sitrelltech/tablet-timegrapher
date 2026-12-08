@@ -3607,3 +3607,21 @@ before the test.
 Test: `BridgeTest` (device), on the emulator, where it passed before the
 change and passes after it; a device slow enough to fail it is not run
 here.
+### 140. A trend read again goes on at the step it had reached
+
+The trend over a whole take is kept in at most 600 points, a step apart,
+the step doubling as the take grows (30). The outside review of
+2026-12-06 (T01 S01) found that a trend read again after a change
+(Average Over, the beat rate, the lift angle, the calibre or the clock
+correction) began its step again at a second. The readings before the
+change stood a step apart as they had, but those heard after it were kept
+a second apart, closer than the rest, until the step had grown back:
+about 40 minutes on a take of four hours. Nothing was lost; the Charts
+drew the stretch after a change denser than the rest. The read now gives
+the step a trend kept while listening reaches over its seconds, and the
+trend goes on at it.
+
+Test: `trend::a_long_take_read_again_keeps_its_trends_step` (bridge): 13
+minutes heard, which the trend keeps 2 s apart, Average Over changed, the
+trend read again and a minute more heard. Before the change the readings
+since were kept 1 s apart; they are now 2 s apart, as before it.

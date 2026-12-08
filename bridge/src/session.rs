@@ -442,8 +442,10 @@ fn inside(stretches: &[(f64, f64)], t: f64) -> bool {
 /// of its steps, and the newest. No second inside one of `settles` is
 /// among them, nor one inside a stretch `skipped` for a break: nothing is
 /// read while the watch settles, nor where there was no sound, and those
-/// seconds take no share of the points (DECISIONS 87).
-fn kept_seconds(to_s: f64, settles: &[(f64, f64)], skipped: &[(f64, f64)]) -> Vec<f64> {
+/// seconds take no share of the points (DECISIONS 87). With them, the
+/// step the trend has reached by then, which the seconds after are kept
+/// at (DECISIONS 140).
+fn kept_seconds(to_s: f64, settles: &[(f64, f64)], skipped: &[(f64, f64)]) -> (Vec<f64>, f64) {
     let (mut kept, mut step, mut newest) = (Vec::new(), 1.0, None);
     // The breaks come in order, one after another: only the first not yet
     // passed can hold the second, so a take of many is not looked through
@@ -461,7 +463,7 @@ fn kept_seconds(to_s: f64, settles: &[(f64, f64)], skipped: &[(f64, f64)]) -> Ve
         t += 1.0;
     }
     kept.extend(newest);
-    kept
+    (kept, step)
 }
 
 /// The trend to be read again after a change to what its readings rest
@@ -494,8 +496,9 @@ pub struct TrendJob {
 /// The last minute's readings a [`TrendJob`] read.
 pub struct TrendRecent(Vec<TrendPoint>);
 
-/// The whole take's readings a [`TrendJob`] read.
-pub struct TrendWhole(Vec<TrendPoint>);
+/// The whole take's readings a [`TrendJob`] read, and the step the trend
+/// had reached at their seconds ([`kept_seconds`]).
+pub struct TrendWhole(Vec<TrendPoint>, f64);
 
 impl TrendJob {
     /// Whether what the readings rest on has changed again since this
@@ -529,14 +532,15 @@ impl TrendJob {
     /// for them any more, or the read has gone stale.
     pub fn whole(&self, recent: &TrendRecent, gone: impl Fn() -> bool) -> Option<TrendWhole> {
         let mut out = Vec::new();
-        for t in kept_seconds(self.read_to, &self.settles, &self.skipped) {
+        let (seconds, step_s) = kept_seconds(self.read_to, &self.settles, &self.skipped);
+        for t in seconds {
             if gone() || self.stale() {
                 return None;
             }
             let read = recent.0.iter().find(|p| p.t == t).copied();
             out.extend(read.or_else(|| self.point(t)));
         }
-        Some(TrendWhole(out))
+        Some(TrendWhole(out, step_s))
     }
 }
 
@@ -1990,10 +1994,15 @@ impl Session {
             return false;
         }
         let since = self.since(job, self.trend.iter().chain(&self.trend_newest));
+        let TrendWhole(points, step_s) = whole;
         self.trend.clear();
-        self.trend_step_s = 1.0;
+        // The trend goes on at the step it had reached. Begun again at a
+        // second, it kept the readings heard after a change a second apart,
+        // closer than those before, until the step had grown back
+        // (DECISIONS 140).
+        self.trend_step_s = step_s;
         self.trend_newest = None;
-        for p in whole.0.into_iter().chain(since) {
+        for p in points.into_iter().chain(since) {
             self.keep_in_trend(p);
         }
         self.trend_read = job.rev;

@@ -191,6 +191,30 @@ fn a_long_take_is_read_again_at_the_seconds_its_trend_keeps() {
     assert_eq!(again["trend"]["rate"][i], again["reading"]["rate_s_per_day"]);
 }
 
+/// A long take's trend read again goes on at the step it had reached: the
+/// readings heard after the change are kept as far apart as those before.
+/// It began again at a second, and they were kept a second apart until the
+/// step had doubled back (DECISIONS 140).
+#[test]
+fn a_long_take_read_again_keeps_its_trends_step() {
+    let (mut s, round) = listening(10.0);
+    let mut at = 0;
+    feed(&mut s, &round, &mut at, 780.0);
+    let before = times(&s.snapshot(30.0));
+    assert_eq!(before[2] - before[1], 2.0, "a step of 2 s past 599 points");
+
+    s.set_average(4.0);
+    s.read_trend_now();
+    feed(&mut s, &round, &mut at, 60.0);
+    let t = times(&s.snapshot(30.0));
+    // The newest is given after the points kept, wherever it falls.
+    let since: Vec<f64> = t[..t.len() - 1].iter().copied().filter(|&x| x > 780.0).collect();
+    assert!(since.len() >= 20, "kept since the change: {since:?}");
+    for w in since.windows(2) {
+        assert_eq!(w[1] - w[0], 2.0, "kept a step apart since the change: {since:?}");
+    }
+}
+
 /// A move to another microphone that sets the take's clock correction
 /// aside reads its trend again, as any change of what the readings rest on
 /// does. The cards were read again at once, but nothing started the trend's
