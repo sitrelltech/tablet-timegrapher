@@ -36,4 +36,15 @@ class StretchesTest {
         // A stretch with no settle is settled from its start.
         assertEquals(0.0, stretches(Strip(moves = listOf(Move(0.0, "DU", "Dial Up"))), end = 30.0)[0].settled, 0.0)
     }
+
+    @Test
+    fun aSettleBegunBeforeAStretchSettlesItToo() {
+        // A move to Dial Down at 30 s settles to 60 s. Settle is then set to none, and a move to Crown Down
+        // at 40 s has no settle of its own: the watch settles from the first move until 60 s.
+        val strip = Strip(
+            moves = listOf(Move(0.0, "DU", "Dial Up"), Move(30.0, "DD", "Dial Down"), Move(40.0, "CD", "Crown Down")),
+            settles = listOf(listOf(30.0, 60.0)),
+        )
+        assertEquals(listOf(0.0, 40.0, 60.0), stretches(strip, end = 100.0).map { it.settled })
+    }
 }

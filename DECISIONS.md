@@ -4028,9 +4028,24 @@ the latest end of any settle reaching into it. It is solid from its
 start to the end of the Restart's settle, then fades: one band for the
 stretch, not one for each settle.
 
-Test: `StretchesTest.aRestartsSettleIsItsStretchs` (unit): a Restart's
+A settle begun before the stretch counts too. A move made while the
+watch still settles from the one before, once Settle is set to none,
+has no settle of its own, and the watch settles to the end of the
+earlier. The desktop's `settled_from` takes such a settle too; the rule
+that takes only the settles begun inside a stretch is the desktop's for
+reading a stretch's figures (`settled_position_spans`), not for its
+track. So the track agrees with the strip, which draws the beats inside
+any settle faint, and with the bridge, which reads the trend again with
+no reading inside any settle, whichever stretch it began in (its
+`inside`).
+
+Tests: `StretchesTest.aRestartsSettleIsItsStretchs` (unit): a Restart's
 settle from 30 to 50 s, in a stretch from 0 s, settles the stretch at
 50 s; before the change it was settled at 0 s.
+`StretchesTest.aSettleBegunBeforeAStretchSettlesItToo` (unit): a settle
+from 30 to 60 s, and a move at 40 s with none of its own, settles the
+move's stretch at 60 s; taking only the settles begun inside a stretch,
+it was settled at 40 s.
 
 ### 162. The lines over the beats end at the pen
 
