@@ -4164,8 +4164,10 @@ sound, and its end begins core's stretch again at the right second.
 Test:
 `positions::a_restart_while_the_first_sound_is_held_settles_from_its_second`
 (bridge): a Restart 2 s into a take, inside its first look. Before the
-change the countdown read 5 s at 2 s, and the test was measuring at 6.5 s;
-it now reads 3 s, and the test settles until 7 s.
+change the countdown read 5 s at 2 s, the test's part of the snapshot,
+which every screen shows, had no settle yet, and the test was measuring
+at 6.5 s; it now reads 3 s, that part's settle runs to 2 s, and the test
+settles until 7 s.
 
 ### 169. A Pause that comes once the position is measured is not taken
 

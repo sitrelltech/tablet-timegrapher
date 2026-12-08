@@ -389,6 +389,16 @@ fn a_restart_while_the_first_sound_is_held_settles_from_its_second() {
     assert_eq!(snap["status"]["tones"]["finding"], true, "the first sound is held");
     assert_eq!(snap["settling_left_s"], SETTLE_S - 2.0, "the opening settle counts the sound held");
     assert_eq!(s.positions_doc()["banner"]["detail"], "Letting the watch settle, 3 s");
+    // So does the test's part of the snapshot, which every screen shows:
+    // its settle so far runs to the second heard.
+    let settle: Vec<(f64, f64)> = snap["test"]["unused"]
+        .as_array()
+        .expect("the time not used")
+        .iter()
+        .filter(|u| u["settling"] == true)
+        .map(|u| (num(&u["from_s"]), num(&u["to_s"])))
+        .collect();
+    assert_eq!(settle, [(0.0, 2.0)], "the test's settle so far: {}", snap["test"]);
     // Restarted at 2 s: settled again until 7 s, so still settling at 6.5 s.
     s.test_action("redo");
     assert_eq!(s.snapshot(30.0)["settling_left_s"], SETTLE_S);
