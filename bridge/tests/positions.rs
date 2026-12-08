@@ -364,6 +364,42 @@ fn sound_lost_while_measuring_measures_the_position_again() {
     assert_eq!(phase(&s), "settling", "measured again, from a settle");
 }
 
+/// While the take's first sound is held from core for its steady tones to
+/// be found (Find Steady Tones, on by default), the test goes by the
+/// seconds heard: its settle counts down through them, and a Restart
+/// pressed there settles the watch again from that second. Core's time,
+/// 0 until the sound is let go, was taken: the countdown stood still, and
+/// the Restart settled from 0, so it did nothing (DECISIONS 168).
+#[test]
+fn a_restart_while_the_first_sound_is_held_settles_from_its_second() {
+    let cfg = Config {
+        sample_rate: RATE,
+        settle_s: SETTLE_S,
+        test_measure_s: Some(MEASURE_S),
+        find_tones: true,
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    let mut fed = Vec::new();
+    let sound = watch(10.0, WATCH[0]);
+    let second = RATE as usize;
+    // Two seconds, held while the first look listens.
+    feed(&mut s, &sound[..2 * second], &mut fed);
+    let snap = s.snapshot(30.0);
+    assert_eq!(snap["status"]["tones"]["finding"], true, "the first sound is held");
+    assert_eq!(snap["settling_left_s"], SETTLE_S - 2.0, "the opening settle counts the sound held");
+    assert_eq!(s.positions_doc()["banner"]["detail"], "Letting the watch settle, 3 s");
+    // Restarted at 2 s: settled again until 7 s, so still settling at 6.5 s.
+    s.test_action("redo");
+    assert_eq!(s.snapshot(30.0)["settling_left_s"], SETTLE_S);
+    feed(&mut s, &sound[2 * second..13 * second / 2], &mut fed);
+    let snap = s.snapshot(30.0);
+    assert_eq!(snap["status"]["tones"]["finding"], false, "the first look is done");
+    assert_eq!(phase(&s), "settling", "{}", snap["test"]);
+    feed(&mut s, &sound[13 * second / 2..8 * second], &mut fed);
+    assert_eq!(phase(&s), "measuring");
+}
+
 /// A Positions Test that hears no watch on Auto has no beat to read its
 /// positions by. After the sixth it ends by itself and says why, its Stop
 /// question counts nothing read, and it is not kept as a test to set a

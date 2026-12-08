@@ -4144,3 +4144,25 @@ the pen on a still paper, the test's clock moved by hand: it looks for
 the next beat about ten times a second while shown, not at all in two
 seconds with the activity stopped, and again once it is shown. Before
 the change it looked 20 times while stopped.
+### 168. A Positions Test goes by the seconds heard while the first sound is held
+
+With Find Steady Tones on, as it is unless switched off, a take's first
+2.4 to 4.8 s of sound are held from core while its first look finds the
+tones to notch (37). The outside review of 2026-12-06 (T01 S08) found
+that the Positions Test's buttons took the second from core, which is 0
+until the sound is let go: a Restart pressed in those seconds settled the
+watch again from 0, which did nothing, and a Pause or Resume was placed at
+0. The settle's countdown on the cards and in the test's step panel stood
+at its whole length for those seconds too.
+
+They now go by the seconds heard, the sound held counted, as the take's
+length on the screen already did. Such a Restart still begins core's
+stretch again at core's 0, where it reads nothing; but a test's settle is
+5 s at the least, more than is ever held, so it ends after core has the
+sound, and its end begins core's stretch again at the right second.
+
+Test:
+`positions::a_restart_while_the_first_sound_is_held_settles_from_its_second`
+(bridge): a Restart 2 s into a take, inside its first look. Before the
+change the countdown read 5 s at 2 s, and the test was measuring at 6.5 s;
+it now reads 3 s, and the test settles until 7 s.

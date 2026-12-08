@@ -2687,8 +2687,13 @@ impl Session {
     /// `wants` names.
     pub fn snapshot_for(&self, strip_s: f64, rows: Rows, wants: Wants) -> Value {
         let t = self.live.duration_s();
+        // A test's step and a settle's countdown go by the second heard,
+        // the sound held for the take's first look counted, as the test's
+        // buttons do: by core's, 0 until that sound is let go, they stood
+        // still (DECISIONS 168).
+        let now = self.duration_s();
         let running = self.state == State::Listening;
-        let settling = if running { self.settle_left(t) } else { None };
+        let settling = if running { self.settle_left(now) } else { None };
         let r = self.last.as_ref();
         let period = self.live.bph().map(|b| 3600.0 / f64::from(b));
 
@@ -2789,7 +2794,7 @@ impl Session {
             "beats_heard": beats.len(),
             "passes": self.passes,
             "position": position_doc(self.position),
-            "test": self.test.as_ref().map(|test| test.summary(t, self.test_bph().is_some())),
+            "test": self.test.as_ref().map(|test| test.summary(now, self.test_bph().is_some())),
             "calibre": self.resolved.calibre.as_ref().map(|c| c.name.clone()),
             // What the take is read with, as it was given: its calibre's
             // name, and the beat rate and lift set for it, none where they
@@ -3089,7 +3094,12 @@ impl Session {
         if self.state != State::Listening {
             return;
         }
-        let now = self.live.duration_s();
+        // The second heard, with the sound held from core while the take's
+        // first look listens: core's is 0 until then, and a Restart pressed
+        // there settled from 0, which did nothing. Its settle, 5 s at the
+        // least, ends after core has the sound, and starts core's stretch
+        // again there (DECISIONS 168).
+        let now = self.duration_s();
         let Some(test) = self.test.as_mut().filter(|t| t.running()) else {
             return;
         };
@@ -3135,7 +3145,9 @@ impl Session {
         let now = self.live.duration_s();
         if let Some(test) = &self.test {
             return (
-                test.doc(now, self.test_live),
+                // The step panel at the second heard, as the snapshot has
+                // it (DECISIONS 168).
+                test.doc(self.duration_s(), self.test_live),
                 test.readings_so_far().to_vec(),
                 test.order().to_vec(),
             );
