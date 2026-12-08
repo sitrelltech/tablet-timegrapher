@@ -4166,3 +4166,21 @@ Test:
 (bridge): a Restart 2 s into a take, inside its first look. Before the
 change the countdown read 5 s at 2 s, and the test was measuring at 6.5 s;
 it now reads 3 s, and the test settles until 7 s.
+
+### 169. A Pause that comes once the position is measured is not taken
+
+The Positions Test's step panel offers Pause while a position settles or
+is measured. The outside review of 2026-12-06 (POS-06) found that the
+bridge took a Pause in any step, where it takes Start and Resume only in
+their own. The app passes taps on in turn, so a Pause tapped as the
+measuring ended could reach the test once the position was measured and
+waited to be turned, and threw that position away: Resume then settled
+and measured it all again.
+
+A Pause is now taken only while the position settles or is measured; one
+that comes later leaves the position as measured.
+
+Test: `positions::a_pause_after_the_window_keeps_the_position_measured`
+(bridge): Dial Up measured, then a Pause. Before the change the test was
+paused with no position measured; it now waits to be turned, Dial Up
+measured.

@@ -3118,7 +3118,11 @@ impl Session {
                 test.redo(now);
                 self.settle_again(now);
             }
-            "pause" => test.pause(now),
+            // Only where the panel offers it, as the position settles or is
+            // measured: a Pause tapped as the window ended came after it,
+            // the app's taps queued, and threw away the position just
+            // measured (DECISIONS 169).
+            "pause" if matches!(phase, TestPhase::Settling(_) | TestPhase::Measuring(_)) => test.pause(now),
             "resume" if phase == TestPhase::Paused => {
                 test.resume(now);
                 self.settle_again(now);

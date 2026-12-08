@@ -400,6 +400,34 @@ fn a_restart_while_the_first_sound_is_held_settles_from_its_second() {
     assert_eq!(phase(&s), "measuring");
 }
 
+/// A Pause that reaches the test once its position is measured, as one
+/// tapped as the window ends does (the app queues taps), is not taken: the
+/// step panel offers Pause only while the position settles or is measured.
+/// It threw away the position just measured (DECISIONS 169).
+#[test]
+fn a_pause_after_the_window_keeps_the_position_measured() {
+    let cfg = Config {
+        sample_rate: RATE,
+        settle_s: SETTLE_S,
+        test_measure_s: Some(MEASURE_S),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    let mut fed = Vec::new();
+    let sound = watch(SETTLE_S + MEASURE_S + 10.0, WATCH[0]);
+    let second = RATE as usize;
+    let mut at = 0;
+    while phase(&s) != "turn" {
+        assert!(at + second <= sound.len(), "Dial Up was never measured");
+        feed(&mut s, &sound[at..at + second], &mut fed);
+        at += second;
+    }
+    s.test_action("pause");
+    let test = &s.snapshot(30.0)["test"];
+    assert_eq!(test["phase"], "turn", "{test}");
+    assert_eq!(test["measured_count"], 1, "the position measured is kept: {test}");
+}
+
 /// A Positions Test that hears no watch on Auto has no beat to read its
 /// positions by. After the sixth it ends by itself and says why, its Stop
 /// question counts nothing read, and it is not kept as a test to set a
