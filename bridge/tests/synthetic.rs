@@ -559,8 +559,11 @@ fn a_watch_heard_in_real_time_reads_settles_and_reads_again() {
             std::thread::sleep(std::time::Duration::from_millis(250));
         }
     };
+    // The limits count wall time and are wide, so that only an analysis
+    // that has stopped fails them: on a busy computer it trails the sound
+    // (DECISIONS 66). The times printed say how long the figures took.
     // Under 10 s of sound: no figures yet, and the cards say why.
-    let early = wait_for("a first pass", 6, &|s| num(&s["recorded_s"]) > 3.0);
+    let early = wait_for("a first pass", 20, &|s| num(&s["recorded_s"]) > 3.0);
     assert!(figure(&early).is_none(), "no figure in the first seconds");
     let title = early["cards"]["unheard"]["title"].as_str().expect("the cards say why");
     assert!(
@@ -568,7 +571,7 @@ fn a_watch_heard_in_real_time_reads_settles_and_reads_again() {
             .contains(&title),
         "{title}"
     );
-    let first = wait_for("the first figures", 20, &|s| figure(s).is_some());
+    let first = wait_for("the first figures", 60, &|s| figure(s).is_some());
     println!(
         "real time: first figures at {:.1} s: {} s/d {} {} ms",
         num(&first["recorded_s"]),
@@ -587,7 +590,7 @@ fn a_watch_heard_in_real_time_reads_settles_and_reads_again() {
     assert!(figure(&settling).is_none());
     assert_eq!(settling["position"]["code"], "CU");
     assert_eq!(settling["position"]["witschi"], "3H");
-    let again = wait_for("figures in the new position", moved_at + 25, &|s| figure(s).is_some());
+    let again = wait_for("figures in the new position", moved_at + 60, &|s| figure(s).is_some());
     println!(
         "real time: figures again at {:.1} s, {} trend points, {} sparkline points, level {:?}",
         num(&again["recorded_s"]),

@@ -1827,6 +1827,15 @@ review's computer, 1 of 4 here). It now stops the take first, so the take
 is read as a file, as `synthetic::nothing_is_read_across_a_move_to_another_microphone`
 does: 4 of 4 runs of its file passed.
 
+In the round of 2026-12-08, with several builds running on the computer,
+`synthetic::a_watch_heard_in_real_time_reads_settles_and_reads_again`
+failed once here and once on the review's computer: "the first figures
+did not come by 20 s", where the first figures need 10 s of sound. It
+passed alone. Its limits count wall time from the start and were twice
+what the sound takes; they are now wide (20 s for the first pass, 60 s
+for the first figures and for those after the move), so only an analysis
+that has stopped fails them. The test still prints how long they took.
+
 ### 67. A USB microphone is known by its kind and name, not its card number
 
 The app keeps three things by microphone: the input picked in Settings,
