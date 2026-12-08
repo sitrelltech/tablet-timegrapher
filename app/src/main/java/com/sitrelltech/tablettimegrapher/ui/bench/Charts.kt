@@ -234,7 +234,9 @@ private fun TimeChart(
     modifier: Modifier = Modifier,
 ) {
     val p = LocalPalette.current
-    val measurer = rememberTextMeasurer()
+    // The marks, the times and the key are measured at each drawing, some twenty words: enough are kept
+    // to measure each once, where the eight kept by default were each measured again (DECISIONS 178).
+    val measurer = rememberTextMeasurer(cacheSize = 64)
     val small = Type.small()
     Canvas(modifier) {
         val titleH = 20.dp.toPx()

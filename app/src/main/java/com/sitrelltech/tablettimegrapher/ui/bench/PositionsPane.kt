@@ -677,7 +677,10 @@ private fun BesideOrUnder(gap: Dp, least: Dp, first: @Composable () -> Unit, sec
 @Composable
 private fun PositionLine(line: PositionLineDoc, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    val measurer = rememberTextMeasurer()
+    // Its title, its axis's numbers, its averages and its lanes' names are measured at each drawing:
+    // enough are kept to measure each once, where the eight kept by default were each measured again
+    // (DECISIONS 178).
+    val measurer = rememberTextMeasurer(cacheSize = 64)
     val small = Type.small()
     val axis = line.axis ?: return
     if (axis.size < 3 || axis[1] <= axis[0]) return

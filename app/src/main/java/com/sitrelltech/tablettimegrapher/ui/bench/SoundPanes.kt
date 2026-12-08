@@ -270,7 +270,9 @@ private fun ProfilePlot(
     modifier: Modifier = Modifier,
 ) {
     val p = LocalPalette.current
-    val measurer = rememberTextMeasurer()
+    // Its words are measured at each drawing, dozens of them: enough are kept to measure each once,
+    // where the eight kept by default were each measured again (DECISIONS 178).
+    val measurer = rememberTextMeasurer(cacheSize = 64)
     val small = Type.small()
     Canvas(modifier) {
         val lane = 18.dp.toPx()
@@ -407,7 +409,8 @@ private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 @Composable
 private fun ScopePlot(scope: ScopeTraces, profiles: Profiles?, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    val measurer = rememberTextMeasurer()
+    // As the profile's: each word measured once, not at each drawing (DECISIONS 178).
+    val measurer = rememberTextMeasurer(cacheSize = 64)
     val small = Type.small()
     Canvas(modifier) {
         val lane = if (scope.marks) 18.dp.toPx() else 4.dp.toPx()

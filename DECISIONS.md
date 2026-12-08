@@ -4374,3 +4374,17 @@ never matches. Before the change the trend came every time.
 `SnapshotTrendTest` (device): the snapshot after one whose trend was
 left out has the trend kept; with the kept one not put back, it had
 none.
+
+### 178. The charts' words are measured once
+
+The outside review of 2026-12-06 (D10) found that the Charts, the Tick
+Tock Profile, the Scope and the Positions Test's position lines
+measured their words with Compose's text measurer as it comes, which
+keeps the last eight it measured. Each measures some fifteen to fifty
+at every drawing, always in the same order, so none was ever kept long
+enough to be used again, and every word was laid out afresh each time:
+each snapshot for the Charts, each fetch for the sound panes. The Paper
+Strip already kept 64 for this reason. All four now keep 64.
+
+No test: what changes is only how often a word is measured, not what is
+drawn, and a test cannot see the measurer's keep.
