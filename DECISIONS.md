@@ -4374,6 +4374,11 @@ again, it comes again; a take begun since never matches. Before the
 change the trend came every time; with no new revision for a point
 kept, it was left out as the take went on, and the Charts would stand
 still while a take is heard.
+`snapshot_parts::a_trend_read_again_to_no_point_is_sent_again`
+(bridge): a silent take, read again after a change of Average Over,
+keeps no point and is sent again, no longer behind; with no new
+revision for that read, it was left out, and the Charts would say the
+trend was being read again for good.
 `SnapshotTrendTest` (device): the snapshot after one whose trend was
 left out has the trend kept; with the kept one not put back, it had
 none.

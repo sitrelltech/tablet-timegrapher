@@ -197,6 +197,34 @@ fn a_trend_held_already_is_left_out_until_it_changes() {
     assert!(none.get("trend_rev").is_none() && none.get("trend_unchanged").is_none());
 }
 
+/// A trend read again that keeps no point, as a take with no reading in it
+/// is read after a change of Average Over, is no longer behind, and is sent
+/// again to say so. Left out as held at the revision it had while behind,
+/// the Charts would say it was being read again for good (DECISIONS 177).
+#[test]
+fn a_trend_read_again_to_no_point_is_sent_again() {
+    let silence = tg::Audio {
+        samples: vec![0.0; 10 * 48_000],
+        sample_rate: 48_000,
+    };
+    let cfg = Config {
+        sample_rate: silence.sample_rate,
+        average_s: 10.0,
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, true).expect("a session starts");
+    feed(&mut s, &silence, 10.0, &[], 1.2);
+    let charts = Wants::from_bits(1);
+    s.set_average(20.0);
+    let behind = s.snapshot_for(30.0, Rows::AtTheBeat, charts);
+    assert_eq!(behind["trend"]["behind"], true, "behind, to be read again");
+    let rev = behind["trend_rev"].as_u64().expect("its revision");
+    s.read_trend_now();
+    let read = s.snapshot_for(30.0, Rows::AtTheBeat, Wants { trend_held: rev, ..charts });
+    assert_eq!(read["trend"]["behind"], false, "read again, and sent to say so");
+    assert!(read_times(&read).is_empty(), "no point in silence: {:?}", read_times(&read));
+}
+
 /// The cards show the reading at the newest whole second the figures have
 /// reached, the trend's own newest point: one reading a second.
 #[test]
