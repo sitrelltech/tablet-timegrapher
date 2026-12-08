@@ -450,6 +450,11 @@ fun PositionCard(
     modifier: Modifier = Modifier,
     /** The names the positions are shown in, one of core's flags (#1994). */
     names: String = "crown",
+    /**
+     * The card shows the position and sets none, its other positions in the faintest ink, as the
+     * desktop app's card while a Positions Test runs or a take's positions are on show (DECISIONS 179).
+     */
+    locked: Boolean = false,
 ) {
     val p = LocalPalette.current
     val now = positions.firstOrNull { it.code == current }
@@ -487,7 +492,7 @@ fun PositionCard(
                                         },
                                     )
                                     .semantics { contentDescription = pos.shown(names).label }
-                                    .clickable(source, indication = null, role = Role.RadioButton) {
+                                    .clickable(source, indication = null, enabled = !locked, role = Role.RadioButton) {
                                         if (!on) onPick(pos.code)
                                     },
                                 contentAlignment = Alignment.Center,
@@ -495,8 +500,12 @@ fun PositionCard(
                                 Txt(
                                     pos.shown(names).short,
                                     Type.body().copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal),
-                                    // Words on solid teal are dark in both themes.
-                                    color = if (on) Color(0xFF1D1D1F) else p.textSecondary,
+                                    color = when {
+                                        // Words on solid teal are dark in both themes.
+                                        on -> Color(0xFF1D1D1F)
+                                        locked -> p.textTertiary
+                                        else -> p.textSecondary
+                                    },
                                     maxLines = 1,
                                 )
                             }

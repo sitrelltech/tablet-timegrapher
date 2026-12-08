@@ -399,6 +399,19 @@ internal fun benchGiven(snapshot: Snapshot?, settings: AppSettings): Given =
     snapshot?.given ?: Given(settings.calibre, settings.bph, settings.liftDeg)
 
 /**
+ * The position the Position card shows, and whether it only shows it. As the desktop app's card, it
+ * sets none while a Positions Test runs, which sets them itself, nor on a take opened from Takes, whose
+ * positions are its history, and it shows that take's (DECISIONS 179). A take heard here and
+ * stopped can still be set: the position picked is the next take's (DECISIONS 52).
+ */
+internal fun positionShown(phase: Phase, snapshot: Snapshot?, picked: String): Pair<String, Boolean> {
+    val locked = snapshot?.test?.running == true || snapshot?.source?.kind == "take"
+    // While a take is heard, or one opened is on show, the position it is in; otherwise the one picked for the next take.
+    val shown = if (phase == Phase.Listening || locked) snapshot?.position?.code ?: picked else picked
+    return shown to locked
+}
+
+/**
  * The six readings cards: Position, Calibre, Listen, Rate, Amplitude, Beat
  * Error. With [plain], the whole plain bench: Listen, Calibre and the three
  * readings enlarged in one row, and under them what [plain] draws.
@@ -446,11 +459,12 @@ private fun ReadingsCards(
         core.positions.sortedBy { order.indexOf(it.code).let { i -> if (i < 0) order.size else i } }
     }
 
-    // While a take is heard, the position it is in; otherwise the one picked for the next take.
-    val shownPosition = if (phase == Phase.Listening) snapshot?.position?.code ?: settings.position else settings.position
+    // The position the take is in, or the one picked for the next take; not set here during a test or on an opened take.
+    val (shownPosition, positionLocked) = positionShown(phase, snapshot, settings.position)
 
     @Composable
-    fun position(m: Modifier) = PositionCard(positions, shownPosition, vm::setPosition, m, names = settings.positionNames)
+    fun position(m: Modifier) =
+        PositionCard(positions, shownPosition, vm::setPosition, m, names = settings.positionNames, locked = positionLocked)
 
     @Composable
     fun calibre(m: Modifier) = CalibreCard(

@@ -1758,6 +1758,60 @@ fn a_rate_picked_while_a_take_is_read_whole_reads_it_again() {
     assert!((rate - 5.0).abs() < 0.3, "{rate}");
 }
 
+/// A position picked while a take is read whole leaves it as it was heard:
+/// a take's positions are its history, as the desktop app keeps them. Made
+/// before any of its sound was in, the pick became the take's first
+/// stretch's position, and the take opened labelled and tabled under it,
+/// though it was heard in another (DECISIONS 179).
+#[test]
+fn a_position_picked_while_a_take_is_read_whole_leaves_it_as_heard() {
+    let dir = common::Scratch::new("position-reading");
+    let audio = watch(50.0, 28_800, 270.0, 5.0, 0.4);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        position: "DU".into(),
+        settle_s: 0.0,
+        save_dir: Some(dir.to_string_lossy().into_owned()),
+        software: "tgbridge test".into(),
+        ..Default::default()
+    };
+    // Heard in DU, then CR.
+    let mut s = Session::new(&cfg, false).expect("a session starts");
+    let rate = audio.sample_rate as usize;
+    feed(&mut s, &audio.samples[..25 * rate], audio.sample_rate);
+    s.set_position("CR");
+    feed(&mut s, &audio.samples[25 * rate..], audio.sample_rate);
+    let rec = s.stop().expect("the take's recorder");
+    let take = rec.finish_as_flac(s.result_doc()).expect("the take is finished");
+    let kept = catalog::read_take(&take).expect("the take reads");
+    assert_eq!(kept.first_position, "DU");
+
+    // Opened as the app opens a take, in the position it began in.
+    let cfg = Config { sample_rate: audio.sample_rate, position: kept.first_position.clone(), ..Default::default() };
+    let mut opened = Session::new(&cfg, false).expect("a session");
+    opened.begin_reading();
+    let settings = opened.whole_settings();
+    let read = tg::take::open_files(&kept.sound, None, &settings, |_| Ok(None), |_| Ok(None), |_, _| {}).expect("read whole");
+    // Picked as it is read.
+    opened.set_position("CU");
+    opened.read_whole(read, &kept, &settings.stream, None);
+    opened.opened();
+    let snap = opened.snapshot(1.0e9);
+    let moves: Vec<&str> = snap["strip"]["moves"].as_array().expect("its moves").iter().filter_map(|m| m["code"].as_str()).collect();
+    assert_eq!(moves, ["DU", "CR"], "the positions it was heard in");
+    assert_eq!(snap["position"]["code"], "CR");
+    // Its own table reads them so.
+    let table = opened.positions_doc();
+    let read: Vec<&str> = table["rows"]
+        .as_array()
+        .expect("its rows")
+        .iter()
+        .filter(|r| r["state"] == "read")
+        .filter_map(|r| r["code"].as_str())
+        .collect();
+    assert_eq!(read, ["DU", "CR"], "{table}");
+}
+
 /// A take of more than an hour whose last hour was kept as FLAC after its
 /// `session.json` was written, which still names that hour's WAV, now gone:
 /// read whole, the FLAC is read in its place, and the take opens with both

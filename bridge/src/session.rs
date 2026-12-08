@@ -2271,6 +2271,13 @@ impl Session {
         if self.test.as_ref().is_some_and(positions::Test::running) {
             return;
         }
+        // A take opened from Takes keeps the positions it was heard in, as
+        // the desktop app keeps a take's: they are its history. One picked
+        // as it was first read, before any sound, was made its first
+        // stretch's position (DECISIONS 179).
+        if self.whole {
+            return;
+        }
         if let Some(pos) = Position::parse(name) {
             self.move_to(pos);
         }

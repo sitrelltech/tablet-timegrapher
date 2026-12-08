@@ -4388,3 +4388,35 @@ Strip already kept 64 for this reason. All four now keep 64.
 
 No test: what changes is only how often a word is measured, not what is
 drawn, and a test cannot see the measurer's keep.
+
+### 179. The Position card sets nothing during a test or on an opened take
+
+The outside review of 2026-12-06 (T08-11) found that the Position card
+could always be pressed. A position picked as a take opened from Takes
+was first read, before any of its sound was in, became the position of
+its first stretch, as before any sound of a take heard (52): the take
+opened marked and tabled as begun in the position picked, though it was
+heard in another. During a Positions Test, whose positions the session
+would not let a pick move, a press still changed, unseen, the position
+the next take starts in.
+
+The desktop app's card sets the position only on a take being heard or
+with none on show, and never during a test, which sets the positions
+itself: a take's positions are its history. The session now leaves a
+take opened from Takes as it was heard, whenever a position is picked.
+The card is locked while a Positions Test runs and while a take opened
+from Takes is on show, as it is read and after, its other positions in
+the faintest ink, as the desktop's are. On an opened take it shows the
+take's position, as the desktop's does, where it showed the one picked
+for the next take. A take heard here and stopped can still be set, as
+before: the position picked is the next take's (52).
+
+Tests: `synthetic::a_position_picked_while_a_take_is_read_whole_leaves_it_as_heard`
+(bridge): a take heard in DU, then CR, with CU picked as it is read,
+opens with its positions DU, CR; before the change they were CU, CR.
+`PositionShownTest` (unit): the card's position and lock during a test,
+on an opened take as it is read and once on show, and on a take heard
+here, listening and stopped; before the change neither the test nor the
+opened take locked it. `PositionCardLockTest` (device): a locked card's
+buttons cannot be pressed, and a press picks nothing; with the lock
+taken out of the card, they could be.
