@@ -214,6 +214,29 @@ fn the_trend_read_again_reads_nothing_in_a_break() {
     assert!(again.iter().any(|&t| t < 20.0) && again.iter().any(|&t| t > 620.0), "readings either side: {again:?}");
 }
 
+/// The last minutes read again, which the sparklines and the strip's lines
+/// draw, leave a break out too. A break short enough for the beats before
+/// it to reach into it tells: each of its seconds would be read from them
+/// (DECISIONS 87 and 148).
+#[test]
+fn the_last_minutes_read_again_read_nothing_in_a_break() {
+    let audio = watch(40.0);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        average_s: 10.0,
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, true).expect("a session starts");
+    feed(&mut s, &audio, 40.0, &[30.0], 20.0);
+    s.set_average(20.0);
+    s.read_trend_now();
+    let snap = s.snapshot(30.0);
+    let spark: Vec<f64> = snap["spark"]["t_s"].as_array().expect("the last minute").iter().filter_map(Value::as_f64).collect();
+    let inside: Vec<f64> = spark.iter().copied().filter(|&t| t > 30.0 && t < 50.0).collect();
+    assert!(inside.is_empty(), "no reading in the 20 s with no sound: {inside:?}");
+    assert!(spark.iter().any(|&t| t < 30.0) && spark.iter().any(|&t| t > 50.0), "readings either side: {spark:?}");
+}
+
 /// A beat rate picked on a stopped take keeps its strip. The strip's
 /// anchor was let go with the rate and set again only as more sound came:
 /// a take stopped, or opened and played to its end, showed an empty strip

@@ -3743,3 +3743,19 @@ core, and is left.
 Test: `session::tests::a_stale_read_of_the_trend_reads_nothing_of_its_last_minutes`
 (bridge): a read taken, then another change made. Before the change the
 stale read still read its last minutes; it now reads none of them.
+
+### 148. A test that the last minutes read again leave a break out
+
+A trend read again leaves a break out of both its reads: the whole
+take's, and the last five minutes' that the sparklines and the strip's
+lines draw (87). The review of e6fac17 (87) found the second untested:
+the test there looks only at the whole take's trend, and its break of ten
+minutes leaves no beats within reach of the last minutes, so it passed
+with their exclusion taken out. A test now covers it; the code is
+unchanged.
+
+Test: `snapshot_parts::the_last_minutes_read_again_read_nothing_in_a_break`
+(bridge): 40 s with a break of 20 s at 30 s, Average Over changed and the
+trend read again. With the exclusion taken out the last minutes held a
+reading at each second from 31 to 48 s, read from the beats before the
+break; with it they hold none.
