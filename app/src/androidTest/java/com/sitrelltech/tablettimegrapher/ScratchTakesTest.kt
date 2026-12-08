@@ -2,14 +2,23 @@
 
 package com.sitrelltech.tablettimegrapher
 
+import android.Manifest
+import android.app.Application
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
 import com.sitrelltech.tablettimegrapher.core.BridgeJson
 import com.sitrelltech.tablettimegrapher.core.DemoWatch
+import com.sitrelltech.tablettimegrapher.core.FlacKeeper
 import com.sitrelltech.tablettimegrapher.core.Native
+import com.sitrelltech.tablettimegrapher.core.Phase
 import com.sitrelltech.tablettimegrapher.core.ScratchTakes
 import com.sitrelltech.tablettimegrapher.core.Session
 import com.sitrelltech.tablettimegrapher.core.SessionConfig
+import com.sitrelltech.tablettimegrapher.settings.AppSettings
+import com.sitrelltech.tablettimegrapher.settings.InputKind
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -23,6 +32,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -33,6 +43,9 @@ import java.io.File
  */
 @RunWith(AndroidJUnit4::class)
 class ScratchTakesTest {
+    @get:Rule
+    val microphone: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO)
+
     private lateinit var root: File
     private lateinit var scratchDir: File
     private lateinit var takesDir: File
@@ -222,5 +235,59 @@ class ScratchTakesTest {
         val kept = File(takesDir, left.name)
         assertTrue("kept in Takes", kept.isDirectory)
         for (name in sound) assertTrue("with $name", File(kept, name).isFile)
+    }
+
+    /**
+     * A take to keep left behind once the app's start has tidied, kept by the next microphone Listen,
+     * is said as the start says it. Listen kept it without a word, and the start's tidy, run at once
+     * with Listen's, could leave it to Listen's (DECISIONS 152).
+     */
+    @Test
+    fun aTakeKeptAtListenIsSaid() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application
+        // Listen is pressed on the bench, on screen, its microphone a stand-in.
+        val screen = ActivityScenario.launch(MainActivity::class.java)
+        var made: BenchViewModel? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { made = BenchViewModel(app) }
+        val vm = made!!
+        // What the view model keeps as it starts is done before the take is left.
+        Thread.sleep(1_000)
+        val benchScratch = File(app.getExternalFilesDir(null) ?: app.filesDir, "scratch")
+        val left: File
+        Session.microphone(SessionConfig(sampleRate = 48_000, device = "Test Microphone", saveDir = benchScratch.absolutePath)).use { s ->
+            hear(s, 3.0)
+            left = File(s.snapshot(30.0)!!.status.takeDir!!)
+        }
+        ScratchTakes(benchScratch, vm.takesDir).markKeep(left)
+        vm.engine.microphoneOf = { NoBeatStopTest.StoppingWatch(runsS = 600.0) }
+        vm.update { AppSettings(input = InputKind.Microphone, saveTakes = false) }
+        var heard: String? = null
+        try {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { vm.listen() }
+            val until = System.currentTimeMillis() + 15_000
+            while (vm.engine.phase.value != Phase.Listening) {
+                assertTrue("listening: ${vm.engine.problem.value}", System.currentTimeMillis() < until)
+                Thread.sleep(20)
+            }
+            heard = vm.engine.takeFolder
+            assertTrue("kept in Takes", File(vm.takesDir, left.name).isDirectory)
+            assertTrue(
+                "said: ${vm.engine.problem.value}",
+                vm.engine.problem.value?.contains("A take the app could not stop was kept in Takes") == true,
+            )
+        } finally {
+            vm.engine.close()
+            val until = System.currentTimeMillis() + 30_000
+            while (vm.engine.phase.value.let { it == Phase.Listening || it == Phase.Stopping } && System.currentTimeMillis() < until) {
+                Thread.sleep(50)
+            }
+            // Not while its hour is being kept as FLAC.
+            runBlocking { FlacKeeper.whileStill(vm.takesDir) { File(vm.takesDir, left.name).deleteRecursively() } }
+            left.deleteRecursively()
+            File(benchScratch, left.name + ".keep").delete()
+            heard?.let { File(it).deleteRecursively() }
+            vm.update { AppSettings() }
+            screen.close()
+        }
     }
 }

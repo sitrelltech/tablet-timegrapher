@@ -888,13 +888,13 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         if (recording) TakeService.start(app)
         // A test runs until its last position is read, whatever the test length set.
         engine.start(input, config, if (test) 0 else s.testLengthS, room = if (recording) ({ scratchDir.usableSpace }) else null) {
-            if (recording) {
-                // The last take that was not kept goes now; one left unstopped and to be kept is kept.
-                val rescued = scratch.tidy(clear = true)
-                if (rescued > 0) _takes.value = listTakes()
-            }
+            // The last take that was not kept goes now; one left unstopped and to be kept is kept, and
+            // said as the app's start says it: it was kept here without a word (DECISIONS 152).
+            val rescued = if (recording) scratch.tidy(clear = true) else 0
+            if (rescued > 0) _takes.value = listTakes()
             // Said once the take begins, which clears the status line first.
-            roomWarning?.let { engine.report(it) }
+            val said = listOfNotNull(rescued.takeIf { it > 0 }?.let(::keptSaid), roomWarning)
+            if (said.isNotEmpty()) engine.report(said.joinToString(" "))
         }
     }
 
@@ -1036,20 +1036,24 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         engine.setStripSeconds(seconds)
     }
 
+    /** What is said of [kept] takes the app could not stop, kept in Takes as it starts or at a Listen. */
+    private fun keptSaid(kept: Int): String =
+        if (kept == 1) "A take the app could not stop was kept in Takes, up to where its sound ends."
+        else "$kept takes the app could not stop were kept in Takes, up to where their sound ends."
+
     // Last, once everything above is in place: a take an earlier run could not stop, and was to be
     // kept, is kept now.
     init {
         viewModelScope.launch(Dispatchers.IO) {
             // What was packed before: nothing reads it any more.
             exportsDir.deleteRecursively()
-            val kept = scratch.tidy(clear = false)
+            // In its turn with a Listen's own tidy: run at once with it, the take was Listen's to keep,
+            // unsaid (DECISIONS 152).
+            val kept = engine.inTurn { scratch.tidy(clear = false) }
             if (!listening) FlacKeeper.keepPending(takesDir)
             if (kept > 0) {
                 _takes.value = listTakes()
-                engine.report(
-                    if (kept == 1) "A take the app could not stop was kept in Takes, up to where its sound ends."
-                    else "$kept takes the app could not stop were kept in Takes, up to where their sound ends.",
-                )
+                engine.report(keptSaid(kept))
             }
         }
     }

@@ -3840,3 +3840,20 @@ saved after its Stop, its hour is kept as FLAC; before the change it
 stayed a WAV. `aTakeSavedWhileItStopsIsKept`: saved while its Stop is
 held 1.5 s once it has passed the take over, it is in Takes within 10 s
 of the Stop; before the change it stayed behind.
+
+### 152. The tidy at the app's start takes its turn, and Listen says a take it keeps
+
+The outside review of 2026-12-06 (T05-07) found that the tidy of the
+scratch folder as the app starts, which keeps a take the app could not
+stop, ran outside the engine's turn, so a Listen just after the app
+started could tidy at the same time. Nothing could be lost: core mends a
+take's record in one step, and only one of the two moves a take. But the
+take could then be kept by Listen's tidy, which said nothing, where the
+start's says so. The start's tidy now takes its turn under the engine's
+lock, as Listen's does, and Listen says a take it keeps in the start's
+words, before the room it warns of, if any.
+
+Test: `ScratchTakesTest.aTakeKeptAtListenIsSaid` (device): a take to keep
+left in the scratch folder once the start has tidied, then a microphone
+Listen. It is kept and said; before the change it was kept, and nothing
+said.
