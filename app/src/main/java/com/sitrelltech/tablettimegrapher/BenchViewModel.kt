@@ -14,6 +14,7 @@ import android.text.format.Formatter
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -1128,28 +1129,29 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         if (kept == 1) "A take the app could not stop was kept in Takes, up to where its sound ends."
         else "$kept takes the app could not stop were kept in Takes, up to where their sound ends."
 
-    // Last, once everything above is in place: a take an earlier run could not stop, and was to be
-    // kept, is kept now.
-    init {
-        viewModelScope.launch(Dispatchers.IO) {
-            // What was packed before: nothing reads it any more. Emptied under the packing's flag, as
-            // Share empties it: emptied at once with a Share, it went under the zip being made. Left
-            // while the flag is held; Share empties it of those over an hour old (DECISIONS 192).
-            if (_packing.compareAndSet(expect = false, update = true)) {
-                try {
-                    exportsDir.deleteRecursively()
-                } finally {
-                    _packing.value = false
-                }
+    /**
+     * The work done as the view model is made, last, once everything above is in place: a take an
+     * earlier run could not stop, and was to be kept, is kept now. Kept as a job so a test can wait
+     * for it to end, where it slept a second and hoped (DECISIONS 197).
+     */
+    internal val startUp: Job = viewModelScope.launch(Dispatchers.IO) {
+        // What was packed before: nothing reads it any more. Emptied under the packing's flag, as
+        // Share empties it: emptied at once with a Share, it went under the zip being made. Left
+        // while the flag is held; Share empties it of those over an hour old (DECISIONS 192).
+        if (_packing.compareAndSet(expect = false, update = true)) {
+            try {
+                exportsDir.deleteRecursively()
+            } finally {
+                _packing.value = false
             }
-            // In its turn with a Listen's own tidy: run at once with it, the take was Listen's to keep,
-            // unsaid (DECISIONS 152).
-            val kept = engine.inTurn { scratch.tidy(clear = false) }
-            if (!listening) FlacKeeper.keepPending(takesDir)
-            if (kept > 0) {
-                showTakes()
-                engine.report(keptSaid(kept))
-            }
+        }
+        // In its turn with a Listen's own tidy: run at once with it, the take was Listen's to keep,
+        // unsaid (DECISIONS 152).
+        val kept = engine.inTurn { scratch.tidy(clear = false) }
+        if (!listening) FlacKeeper.keepPending(takesDir)
+        if (kept > 0) {
+            showTakes()
+            engine.report(keptSaid(kept))
         }
     }
 }

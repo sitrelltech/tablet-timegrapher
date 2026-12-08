@@ -13,6 +13,7 @@ import com.sitrelltech.tablettimegrapher.core.Phase
 import com.sitrelltech.tablettimegrapher.core.TakeDoc
 import com.sitrelltech.tablettimegrapher.core.takesIn
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,8 +36,8 @@ class WhileStillTest {
     private val bench = lazy {
         var made: BenchViewModel? = null
         InstrumentationRegistry.getInstrumentation().runOnMainSync { made = BenchViewModel(app) }
-        // What the view model keeps as it starts is done before a take is made here.
-        Thread.sleep(1_000)
+        // What the view model keeps as it starts is done before a take is made here (DECISIONS 197).
+        runBlocking { withTimeout(30_000) { made!!.startUp.join() } }
         made!!
     }
     private val vm: BenchViewModel by bench

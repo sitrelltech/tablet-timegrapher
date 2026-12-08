@@ -11,6 +11,7 @@ import com.sitrelltech.tablettimegrapher.core.TakeDoc
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -36,14 +37,14 @@ class PackingTest {
 
     /**
      * A view model made as the screen makes one, its start-up work done before a take is packed, as
-     * WhileStillTest waits for it: that work empties the exports folder (DECISIONS 191).
+     * WhileStillTest waits for it: that work empties the exports folder (DECISIONS 191 and 197).
      */
     private fun benchVm(): BenchViewModel {
         var made: BenchViewModel? = null
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             made = ViewModelProvider(store, ViewModelProvider.AndroidViewModelFactory.getInstance(app))[BenchViewModel::class.java]
         }
-        Thread.sleep(1_000)
+        runBlocking { withTimeout(30_000) { made!!.startUp.join() } }
         return made!!
     }
 

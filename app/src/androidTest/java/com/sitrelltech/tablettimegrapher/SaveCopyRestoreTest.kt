@@ -26,6 +26,8 @@ import com.sitrelltech.tablettimegrapher.core.Phase
 import com.sitrelltech.tablettimegrapher.settings.AppSettings
 import com.sitrelltech.tablettimegrapher.ui.bench.TakesPane
 import com.sitrelltech.tablettimegrapher.ui.theme.TimegrapherTheme
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -67,8 +69,8 @@ class SaveCopyRestoreTest {
         }
         val vm = made!!
         // What the view model does as it starts is done first: it empties the exports folder under the
-        // packing's flag, which Save a Copy takes too.
-        Thread.sleep(1_000)
+        // packing's flag, which Save a Copy takes too (DECISIONS 197).
+        runBlocking { withTimeout(30_000) { vm.startUp.join() } }
         val dir = File(vm.takesDir, "2026-01-08T00-00-00_DU-copy-restored").apply { deleteRecursively(); mkdirs() }
         val copy = File(app.cacheDir, "restored-copy.zip").apply { delete() }
         val picker = Picker()

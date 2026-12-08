@@ -4,6 +4,7 @@ package com.sitrelltech.tablettimegrapher
 
 import android.Manifest
 import android.app.Application
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -19,6 +20,7 @@ import com.sitrelltech.tablettimegrapher.core.SessionConfig
 import com.sitrelltech.tablettimegrapher.settings.AppSettings
 import com.sitrelltech.tablettimegrapher.settings.InputKind
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -250,8 +252,11 @@ class ScratchTakesTest {
         var made: BenchViewModel? = null
         InstrumentationRegistry.getInstrumentation().runOnMainSync { made = BenchViewModel(app) }
         val vm = made!!
-        // What the view model keeps as it starts is done before the take is left.
-        Thread.sleep(1_000)
+        // What the screen's view model and this one keep as they start is done before the take is
+        // left: either would keep it as it starts, and Listen would have none to keep (DECISIONS 197).
+        var shown: BenchViewModel? = null
+        screen.onActivity { shown = ViewModelProvider(it)[BenchViewModel::class.java] }
+        runBlocking { withTimeout(30_000) { shown!!.startUp.join(); vm.startUp.join() } }
         val benchScratch = File(app.getExternalFilesDir(null) ?: app.filesDir, "scratch")
         val left: File
         Session.microphone(SessionConfig(sampleRate = 48_000, device = "Test Microphone", saveDir = benchScratch.absolutePath)).use { s ->

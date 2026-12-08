@@ -4738,3 +4738,19 @@ its breaks and before its size; a take that noted none names none.
 
 Test: `TakeFactsTest` (unit): a take that noted "USB Audio Device (USB)"
 names it in that line, where before the change it was left out.
+
+### 197. Tests wait for the view model's start-up to end
+
+The review of the second group of fixes (2026-12-08) found that
+`ScratchTakesTest.aTakeKeptAtListenIsSaid` slept a second for the view
+model's start-up work before leaving a take for Listen to keep, and a busy
+device could take longer: the work empties the exports folder and keeps a
+take an earlier run left unstopped. `PackingTest`, `WhileStillTest` and
+`SaveCopyRestoreTest` slept the same second for the same work. That work
+is now kept as a job (`BenchViewModel.startUp`), run as before, and the
+tests wait for it to end, for 30 s at the most. The take test waits for
+the screen's own view model's start-up too, as either would keep the take
+as it starts. The app runs the same work, at the same moment.
+
+Tests: those four (device) pass. None can make the start-up last longer
+than the second it was given, so none failed before the change.
