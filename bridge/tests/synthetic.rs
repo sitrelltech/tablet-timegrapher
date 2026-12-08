@@ -2155,6 +2155,46 @@ fn a_kept_tests_results_stay_beside_its_take() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A Positions Test's results that can't be written beside its take are
+/// said on the status line, as the desktop app says it, and the take stays
+/// kept. The failed write went unsaid while the status line said Take
+/// Kept, and the take lost its test (DECISIONS 180). A folder in the
+/// file's place makes the write fail, as the desktop app's own test does.
+#[test]
+fn a_tests_results_that_cannot_be_written_are_said() {
+    use tgbridge::positions;
+    let dir = common::Scratch::new("test-take-unwritten");
+    let cfg = Config {
+        save_dir: Some(dir.to_string_lossy().into_owned()),
+        watch: "Bench Watch".into(),
+        settle_s: 5.0,
+        test_measure_s: Some(20.0),
+        ..Default::default()
+    };
+    let demo = Demo {
+        rate_s_per_day: 3.0,
+        speed: 20.0,
+        ..Default::default()
+    };
+    let shared = Shared::demo(&cfg, &demo).expect("the demo watch starts");
+    // Stopped once the first position is measured: the test keeps it.
+    let started = std::time::Instant::now();
+    while lock(&shared.session).snapshot(30.0)["test"]["phase"] != "turn" {
+        assert!(started.elapsed().as_secs() < 60, "the first position was never measured");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let take = std::path::PathBuf::from(
+        lock(&shared.session).snapshot(30.0)["status"]["take_dir"].as_str().expect("a take folder").to_string(),
+    );
+    std::fs::create_dir(take.join(positions::RESULTS_FILE)).expect("a folder in the file's place");
+    shared.stop();
+    let status = lock(&shared.session).snapshot(30.0)["status"].clone();
+    let said = status["record_error"].as_str().unwrap_or_else(|| panic!("the failed write is said: {status}"));
+    assert!(said.starts_with("Couldn't write positions-test.json: "), "{said}");
+    assert_eq!(status["take_dir"].as_str(), Some(take.to_string_lossy().as_ref()), "the take is kept");
+    assert!(positions::Kept::in_take(&take).is_none());
+}
+
 /// A take stopped while the watch settles after a move reads nothing of
 /// the stretch it settles in, as while listening: no figure, no trend point
 /// and no result kept. It read the disturbed beats and kept them as the

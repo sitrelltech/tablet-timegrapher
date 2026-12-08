@@ -2425,6 +2425,14 @@ impl Session {
         self.passes += 1;
     }
 
+    /// The Positions Test's results could not be written beside the take,
+    /// `why`: said on the status line, as the take's record's error. The
+    /// take stays kept (DECISIONS 180).
+    pub fn results_not_kept(&mut self, why: String) {
+        self.rec_error = Some(why);
+        self.passes += 1;
+    }
+
     /// What every reading card says in its figure's place while there is
     /// no figure to show: no regular beat, Finding the Beat, Listening, or
     /// a wait. The desktop app's `cards_state`, in core's words.

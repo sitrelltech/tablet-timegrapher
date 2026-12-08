@@ -738,9 +738,7 @@ impl Shared {
         // kept beside it, before the app keeps it (DECISIONS 79).
         if let Some(dir) = unfinished {
             let _ = crate::catalog::left_behind(&dir, true);
-            if let Some(results) = lock(&self.session).kept_test_json() {
-                let _ = std::fs::write(dir.join(crate::positions::RESULTS_FILE), results);
-            }
+            self.keep_test_results(&dir);
         }
         if let Some(rec) = rec {
             // The readings at the end go into the take's session.json, as
@@ -755,17 +753,30 @@ impl Shared {
                     // against, so the take stays on the input's own clock
                     // with core's "input clock not corrected" caveat.
                     let _ = std::fs::remove_file(dir.join(tg::take::CLOCK_LOG));
-                    // A Positions Test's results stay beside its take, in
-                    // the file the desktop app keeps them in.
-                    if let Some(results) = lock(&self.session).kept_test_json() {
-                        let _ = std::fs::write(dir.join(crate::positions::RESULTS_FILE), results);
-                    }
+                    self.keep_test_results(&dir);
                     dir
                 });
             lock(&self.session).finished(saved);
         }
         self.passes
             .store(lock(&self.session).passes(), Ordering::Relaxed);
+    }
+
+    /// A Positions Test's results stay beside its take in `dir`, in the
+    /// file the desktop app keeps them in, written whole as it writes them.
+    /// A write that fails is said on the status line, as the desktop app
+    /// says it, and the take stays kept: it was dropped unsaid, and the
+    /// take lost its test (DECISIONS 180). The results are taken first,
+    /// so the session is not held through the write.
+    fn keep_test_results(&self, dir: &Path) {
+        let results = lock(&self.session).kept_test_json();
+        let Some(results) = results else {
+            return;
+        };
+        let file = crate::positions::RESULTS_FILE;
+        if let Err(e) = tg::library::write_atomic(&dir.join(file), results.as_bytes()) {
+            lock(&self.session).results_not_kept(format!("Couldn't write {file}: {e}"));
+        }
     }
 }
 

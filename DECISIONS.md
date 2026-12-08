@@ -4420,3 +4420,23 @@ here, listening and stopped; before the change neither the test nor the
 opened take locked it. `PositionCardLockTest` (device): a locked card's
 buttons cannot be pressed, and a press picks nothing; with the lock
 taken out of the card, they could be.
+### 180. A Positions Test's results that can't be written are said
+
+The outside review of 2026-12-06 (T02-6 and POS-10) found that Stop wrote
+a Positions Test's results beside its take (76) and dropped any error. A
+write that failed (a full or failing store) left the take without its
+results, so without its test in the pane, its "Positions Test" in Takes
+and its use as a full-wind test for a 24 hour half, while the status line
+said Take Kept. The session was held through the write, too. The results
+are now taken first and written whole, as the desktop app writes them
+(core's `write_atomic`); a write that fails is said on the status line in
+the desktop app's words ("Couldn't write positions-test.json: ..."), and
+the take stays kept. POS-10's other point, that the results' JSON could
+fail unsaid, does not hold: nothing in them can fail to be written, and it
+is left.
+
+Test: `synthetic::a_tests_results_that_cannot_be_written_are_said`
+(bridge): the demo watch's test stopped once its first position is
+measured, with a folder in the results file's place, as the desktop app's
+own test makes the write fail. Before the change the status line had no
+error; it now names the file, and the take is still kept.
