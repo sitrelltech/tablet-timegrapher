@@ -752,7 +752,7 @@ pub struct Session {
     /// beats read, keeps no sound of its own.
     tail: Option<(f64, Vec<f32>)>,
     /// A take opened from Takes, read whole: a beat rate or escapement
-    /// picked for it reads it whole again ([`Self::take_read_again`]).
+    /// picked for it reads it whole again ([`Self::read_again_pending`]).
     whole: bool,
     /// A beat rate or escapement was picked for the take read whole that
     /// its read was not made at: it is to be read whole again.
@@ -1495,6 +1495,14 @@ impl Session {
     /// or escapement picked since its read was made; taken once.
     pub fn take_read_again(&mut self) -> bool {
         std::mem::take(&mut self.read_again_whole)
+    }
+
+    /// Whether the take read whole is to be read whole again, at a beat rate
+    /// or escapement picked since its read was made: looked at, not taken.
+    /// Only a read's beginning clears it ([`Self::begin_reading`]), so a
+    /// pick made as a read ends is never lost (DECISIONS 189).
+    pub fn read_again_pending(&self) -> bool {
+        self.read_again_whole
     }
 
     /// Whether a take is being read whole.

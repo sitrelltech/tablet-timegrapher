@@ -4572,3 +4572,22 @@ Test: `whole::tests::a_wavs_last_seconds_read_from_where_they_start_are_those_re
 more than it holds and none, read from where they start, are the samples
 read to its end gave, and a take let go gets none. With the reader moved
 one frame early it fails at the first sample.
+
+### 189. A rate picked as an opened take's read ends is read
+
+The review of 33b29e1 (106) found a race in reading an opened take whole
+again at a beat rate or escapement picked (106). At the end of a read its
+thread looked for one picked meanwhile and, finding none, let its flag
+fall a moment later. One picked in that moment was taken by the change
+that made it, which found the read's thread still at work and started no
+other: the pick was lost, and the take stayed read at the rate it was
+read at, with nothing said. A change now only looks at a pick; it is
+taken only as a read begins. And the read's thread, its flag fallen,
+looks once more and starts a read where one is still to be made, as the
+thread that reads the trend again does (`read_trends`). A rate picked as
+a read that fails is made is now read at once, where it waited for the
+next change.
+
+No test: the moment lies between two steps of the read's thread, and
+nothing a test can do holds the thread there. The tests of a rate picked
+on an opened take pass as before.

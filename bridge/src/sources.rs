@@ -323,6 +323,13 @@ impl Shared {
         let spawned = std::thread::Builder::new().name("tg-open".into()).spawn(move || {
             me.read_whole(&kept);
             me.reader.store(false, Ordering::Release);
+            // A rate picked after the read's last look and before the flag
+            // fell found a reader still at work and started none: it is
+            // read here, as the trend is (`read_trends`, DECISIONS 189).
+            let again = !me.let_go_already() && lock(&me.session).read_again_pending();
+            if again {
+                me.spawn_reader(kept);
+            }
         });
         if let Err(e) = spawned {
             self.reader.store(false, Ordering::Release);
@@ -403,7 +410,7 @@ impl Shared {
                 lock(&self.meter).reached(s.duration_s());
                 self.passes.store(s.passes(), Ordering::Relaxed);
                 self.ended.store(true, Ordering::Relaxed);
-                s.take_read_again()
+                s.read_again_pending()
             }
             Ok(Err(why)) => {
                 let mut s = lock(&self.session);
@@ -629,7 +636,10 @@ impl Shared {
             self.passes.store(s.passes(), Ordering::Relaxed);
             // A take read whole, at a beat rate or escapement picked since: read
             // whole again, unless a read under way will read it again itself.
-            let again = !s.reading_whole() && s.take_read_again();
+            // Only looked at: the read it starts takes it as it begins, and
+            // where a reader is still at work, that reader reads it as it
+            // ends (DECISIONS 189).
+            let again = !s.reading_whole() && s.read_again_pending();
             (s.trend_behind(), again)
         };
         if again {
