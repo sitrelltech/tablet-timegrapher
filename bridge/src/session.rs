@@ -3378,6 +3378,14 @@ impl Session {
     /// core's beats); a take's own table is read again for any (DECISIONS 61
     /// and 75).
     fn about(&self, read_at: Option<u32>) -> positions::About {
+        // A test's start, and in its 24 hour half the full-wind test's with
+        // the hours since, whichever settings the rest is from. Its text's
+        // Date is the start in this device's time, as the desktop's is for
+        // a take whose name it can't read: a take's folder here is named by
+        // core's UTC stamp, which no Date is read from (DECISIONS 173).
+        let began_utc = self.test.as_ref().map(positions::Test::began_utc);
+        let date = began_utc.as_deref().and_then(tg::library::date_time_text);
+        let full_wind = self.test.as_ref().and_then(|t| t.full.as_ref()).map(|(k, h)| (k.began_utc.clone(), *h));
         match self.test.as_ref().filter(|t| t.lift_deg.is_some()) {
             Some(test) => positions::About {
                 watch: self.info.watch.clone(),
@@ -3387,6 +3395,9 @@ impl Session {
                 settle_s: Some(test.settle_s),
                 measure_s: Some(test.measure_s),
                 names: self.names,
+                began_utc,
+                full_wind,
+                date,
             },
             None => positions::About {
                 watch: self.info.watch.clone(),
@@ -3396,6 +3407,9 @@ impl Session {
                 settle_s: Some(self.settle_s),
                 measure_s: self.test.as_ref().map(|t| t.measure_s),
                 names: self.names,
+                began_utc,
+                full_wind,
+                date,
             },
         }
     }

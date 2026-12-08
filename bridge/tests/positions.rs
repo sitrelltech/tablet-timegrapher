@@ -677,6 +677,11 @@ fn a_test_24_hours_after_is_set_against_the_full_wind_test() {
     assert_eq!(kept.positions.len(), 6);
     assert!(kept.wind_h.is_none() && kept.against.is_none(), "a full-wind test");
     assert_eq!(kept.measure_s, Some(MEASURE_S));
+    // Its CSV says when it began, as its results kept do; it follows no
+    // full-wind test (DECISIONS 173).
+    let csv = full.positions_report("csv");
+    assert!(csv.lines().any(|l| l == format!("Test Began (UTC),{}", kept.began_utc)), "{csv}");
+    assert!(!csv.contains("Full-Wind"), "{csv}");
     let now = positions::unix_now();
     kept.began_unix = now - 24.2 * 3600.0;
     kept.began_utc = "2026-12-03T05:30:00.000Z".into();
@@ -786,6 +791,22 @@ fn a_test_24_hours_after_is_set_against_the_full_wind_test() {
     let report = s.positions_report("text");
     assert!(report.contains(reading::IM_NAME) && report.contains("24.2 h"), "{report}");
     println!("{report}");
+    // Its table as copied says when it began, when the full-wind test
+    // began and the hours since. Its text's Date is the desktop's for a
+    // take whose name it can't read: when the test began, in this device's
+    // time, as core's take_date reads a take's name (DECISIONS 173).
+    let tsv = s.positions_report("tsv");
+    for line in [
+        format!("Test Began (UTC)\t{}", half.began_utc),
+        "Full-Wind Test Began (UTC)\t2026-12-03T05:30:00.000Z".to_string(),
+        "Hours After Full Wind\t24.2".to_string(),
+    ] {
+        assert!(tsv.lines().any(|l| l == line), "{line} in:\n{tsv}");
+    }
+    let date = tg::library::date_time_text(&half.began_utc).expect("a time");
+    assert_eq!(tg::text_report::take_date(&date.replace(':', ".")), Some(date.clone()), "the desktop's form");
+    let dated: Vec<&str> = report.lines().filter_map(|l| l.strip_prefix("Date ")).map(str::trim).collect();
+    assert_eq!(dated, [date.as_str()], "{report}");
 
     // A folder with no results in it is refused in words.
     let bad = Config {

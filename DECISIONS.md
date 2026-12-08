@@ -4256,3 +4256,30 @@ without a rumble of lines from 750 to 1,220 Hz, 30 dB over the quiet.
 Before the change its share of the quiet fell with the rumble, from
 21.63% to 21.62%, a two-thousandth of itself; now it is the same to a
 millionth.
+
+### 173. A test's Copy says when it began, and its Share gives a Date
+
+Copy and Share of a Positions Test are core's own report (16), as the
+desktop app's are. The outside review of 2026-12-06 (POS-09) found that
+the bridge gave core none of the test's times, though the test keeps when
+it began and, in the 24 Hours After half (25), the full-wind test it is
+set against: the table copied had no "Test Began (UTC)" line, nor, in the
+24 hour half, core's "Full-Wind Test Began (UTC)" and "Hours After Full
+Wind", and the text shared had no Date.
+
+They are given now, as the desktop gives them: when the test began, in
+UTC as its kept results have it, and in the 24 hour half when the
+full-wind test began and the hours since. The desktop's Date is when the
+take began, read from the take's name, or for a test not yet saved its
+start written the same way. A take's folder here is named by core's UTC
+stamp, from which no Date is read, so the Date is the test's start, as
+the desktop's is for a test with no take name to read: in the tablet's
+own time, "2026-12-08 01:53".
+
+Test: `positions::a_test_24_hours_after_is_set_against_the_full_wind_test`
+(bridge): the full-wind test's CSV says when it began, as its kept
+results do; the 24 hour half's table copied says when it began, that the
+full-wind test began at 2026-12-03T05:30:00.000Z and that it is 24.2
+hours after; its text's Date is its start in the computer's own time, in
+the form core reads from a take's name. Before the change none of these
+lines was there.

@@ -386,6 +386,11 @@ impl Test {
         self.full.as_ref().map(|f| f.1)
     }
 
+    /// When the test was started: `2026-10-08T21:04:05.123Z`.
+    pub fn began_utc(&self) -> String {
+        tg::recorder::utc(std::time::UNIX_EPOCH + std::time::Duration::from_secs_f64(self.began_unix))
+    }
+
     /// The lifts of the full-wind test and of this one, None where not
     /// recorded: do amplitudes compare.
     pub fn lifts(&self) -> [Option<f64>; 2] {
@@ -408,9 +413,7 @@ impl Test {
         })?;
         Some(Kept {
             format: RESULTS_FORMAT.into(),
-            began_utc: tg::recorder::utc(
-                std::time::UNIX_EPOCH + std::time::Duration::from_secs_f64(self.began_unix),
-            ),
+            began_utc: self.began_utc(),
             began_unix: self.began_unix,
             watch: about.watch.trim().to_string(),
             calibre: about.calibre.clone(),
@@ -1510,6 +1513,15 @@ pub struct About {
     pub measure_s: Option<f64>,
     /// The names the report gives positions (#1994).
     pub names: PositionNames,
+    /// A test's start, `2026-10-08T21:04:05.123Z`, and in its 24 hour half
+    /// the full-wind test's with the hours since, as the desktop app's Copy
+    /// and CSV give them (DECISIONS 173).
+    pub began_utc: Option<String>,
+    pub full_wind: Option<(String, f64)>,
+    /// The Date a test's text gives: its start in this device's time,
+    /// `2026-10-08 17:04`, as the desktop app's for a test whose take's
+    /// name it can't read.
+    pub date: Option<String>,
 }
 
 /// The table as text for Copy and Share, written by core: its text report
@@ -1536,8 +1548,8 @@ pub fn report(
                 calibre: about.calibre.clone(),
                 bph: about.bph,
                 lift_angle_deg: Some(about.lift_deg),
-                began_utc: None,
-                full_wind: None,
+                began_utc: about.began_utc.clone(),
+                full_wind: about.full_wind.clone(),
                 settle_s: about.settle_s,
                 measure_s: about.measure_s,
                 names: about.names,
@@ -1555,7 +1567,7 @@ pub fn report(
         _ => {
             let header = text_report::Header {
                 watch: some(&about.watch),
-                date: None,
+                date: about.date.clone(),
                 calibre: some(&about.calibre),
                 bph: about.bph,
                 lift_angle_deg: Some(about.lift_deg),
