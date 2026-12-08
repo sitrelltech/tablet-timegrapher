@@ -688,6 +688,45 @@ fn with_no_watch_on_the_stand_no_tone_is_taken() {
     assert_eq!(inputs, 0, "nothing remembered: {known}");
 }
 
+/// A look not taken, with nothing ticking and no watch heard, breaks the
+/// run of looks a tone is seen by: three running are half a minute of it,
+/// which no passing sound lasts. A tone found in two looks with the watch
+/// on, then in none for the 20 s it was off the stand, and in one more once
+/// it was back, was seen, said, and remembered for 30 days (DECISIONS 170).
+#[test]
+fn looks_not_taken_break_the_run_a_tone_is_seen_by() {
+    let folder = scratch("run-broken");
+    let file = folder.join("tones.json");
+    // The watch, and a tone from 6 s, after the first look; from 25 s to
+    // 45 s the tone alone, the watch off the stand; then both again.
+    let mut sound = watch_with(55.0, &[Tone(13_330.0, 0.012, 6.0)]);
+    let (off, back) = (25 * RATE as usize, 45 * RATE as usize);
+    for (i, v) in sound.iter_mut().enumerate().take(back).skip(off) {
+        *v = 0.012 * (2.0 * std::f64::consts::PI * 13_330.0 * i as f64 / f64::from(RATE)).sin() as f32;
+    }
+    let cfg = Config {
+        find_tones: true,
+        tones_file: Some(file.to_string_lossy().into_owned()),
+        input_key: "usb".into(),
+        device: "usb microphone".into(),
+        settle_s: 20.0,
+        ..Default::default()
+    };
+    let mut s = Session::new(&config(cfg), true).expect("a session starts");
+    let start = SystemTime::now();
+    feed(&mut s, &sound[..off], start);
+    // Put back in another position: while it settles no reading is kept,
+    // so none of the watch, which core gives some seconds behind the
+    // sound, says it is heard while it is off the stand.
+    s.set_position("CU");
+    feed(&mut s, &sound[off..], start + Duration::from_secs(25));
+    let _ = s.stop();
+    let snap = s.snapshot(30.0);
+    assert_eq!(snap["status"]["tones"]["came_up"], json!([]), "{}", snap["status"]["tones"]);
+    let known = tgbridge::tones::known_doc(&file, tgbridge::tones::today());
+    assert!(known["inputs"].as_array().is_none_or(Vec::is_empty), "nothing remembered: {known}");
+}
+
 /// A watch that a steady tone hides from core: faint, under a loud 4 kHz
 /// line, with its ticks hardly over the quiet. Without the tone finder core
 /// hears no watch. The take's first look notches the tone whatever it

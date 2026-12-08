@@ -4184,3 +4184,23 @@ Test: `positions::a_pause_after_the_window_keeps_the_position_measured`
 (bridge): Dial Up measured, then a Pause. Before the change the test was
 paused with no position measured; it now waits to be turned, Dial Up
 measured.
+
+### 170. A look not taken breaks a tone's run of looks
+
+A tone that comes up as a microphone's take is heard is seen once three
+looks running find it, ten seconds apart (37): half a minute of it, which
+no passing sound lasts. It is then said, and remembered for the
+microphone for 30 days. A look is taken only where core hears a watch or
+something ticks (55). The outside review of 2026-12-06 (T03-7) found that
+a look not taken left the run as it was, so the three ran only among the
+looks taken: a tone found in two looks with the watch on, then in none
+while it was off the stand, and in one more once it was back, was seen
+and remembered, though no half minute held it.
+
+A look not taken now breaks the run, as a move to another microphone
+does (90).
+
+Test: `tones::looks_not_taken_break_the_run_a_tone_is_seen_by` (bridge):
+a tone found at 10 and 20 s, then 20 s of it with the watch off the stand,
+then found at 50 s with the watch back. Before the change it came up at
+52 s and was remembered; now nothing comes up and nothing is remembered.

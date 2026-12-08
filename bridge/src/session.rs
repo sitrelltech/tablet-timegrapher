@@ -1212,8 +1212,13 @@ impl Session {
             }
             // A look takes a tone to remember only where core hears a watch
             // or something ticks over the quiet: with no watch on the stand
-            // faint lines were remembered for 30 days (DECISIONS 55).
+            // faint lines were remembered for 30 days (DECISIONS 55). One not
+            // taken breaks the run of looks a tone is seen by, as a move to
+            // another microphone does (DECISIONS 90): a tone found either
+            // side of such looks was seen in three that were not half a
+            // minute of it (DECISIONS 170).
             if !ticks && !self.last.as_ref().is_some_and(|r| r.watch_heard) {
+                self.follow.take(at_s, &[]);
                 continue;
             }
             let new = self.follow.take(at_s, &found);
