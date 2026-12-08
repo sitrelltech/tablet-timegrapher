@@ -4440,3 +4440,21 @@ Test: `synthetic::a_tests_results_that_cannot_be_written_are_said`
 measured, with a folder in the results file's place, as the desktop app's
 own test makes the write fail. Before the change the status line had no
 error; it now names the file, and the take is still kept.
+
+### 181. A kept take's clock log goes whatever its length
+
+The outside review of 2026-12-06 (T03-1) found that a take left
+unfinished and made ready to keep (45) lost its clock log only where the
+length of its sound could be read. The app keeps a take marked to keep
+that holds sound whatever its length, and Stop mends a take whose sound
+could not be written the same way (79); core gives no length where an hour
+its record lists is missing or a sound file can't be read. Such a take was
+kept with the clock log no kept take may carry (9). It now goes whenever
+a take is made ready to keep. The desktop app keeps its clock log on
+purpose; taking it out is this app's own rule (9). Nothing on the tablet
+reads it, so only a copy opened elsewhere was corrected by it.
+
+Test: `left_behind::a_take_whose_length_cannot_be_read_is_kept_without_its_clock_log`
+(bridge): a take left unstopped whose record lists an hour not in its
+folder, made ready to keep. Before the change its clock log stayed; it
+now goes, its length still unknown and its one sound file counted.

@@ -110,6 +110,23 @@ fn a_take_left_unstopped_is_brought_up_to_its_sound_to_keep() {
     shared.stop();
 }
 
+/// A take left unstopped whose length can't be read (its record lists an
+/// hour not in its folder) is made ready to keep all the same, as the app
+/// keeps one marked to keep that holds sound: its clock log goes, as no
+/// kept take may carry one. It was left in (DECISIONS 181).
+#[test]
+fn a_take_whose_length_cannot_be_read_is_kept_without_its_clock_log() {
+    let scratch_dir = scratch("unread");
+    let dir = left_unstopped(&scratch_dir);
+    let mut said = record(&dir);
+    said["segments"] = serde_json::json!(["audio-001.wav", "audio-002.wav"]);
+    std::fs::write(dir.join(tg::take::RECORD), said.to_string()).unwrap();
+    let mended = catalog::left_behind(&dir, true);
+    assert!(mended["length_s"].is_null(), "an hour it lists is not there: {mended}");
+    assert_eq!(mended["sound_files"], 1, "its sound is: {mended}");
+    assert!(!dir.join(tg::take::CLOCK_LOG).exists(), "no clock log");
+}
+
 /// Copy every file of the folder `from` into `to`, as they stand on disk.
 fn copy_folder(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();

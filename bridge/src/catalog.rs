@@ -493,9 +493,9 @@ pub fn left_behind(dir: &std::path::Path, mend: bool) -> Value {
     let length_s = if mend {
         tg::recorder::remove_stale_lock(dir);
         let length_s = tg::recorder::mend_stopped(dir).unwrap_or_else(|_| tg::recorder::sound_on_disk_s(dir));
-        if length_s.is_some() {
-            let _ = std::fs::remove_file(dir.join(tg::take::CLOCK_LOG));
-        }
+        // Its clock log goes whatever its length: one whose length can't be
+        // read is kept with its sound all the same (DECISIONS 181).
+        let _ = std::fs::remove_file(dir.join(tg::take::CLOCK_LOG));
         length_s
     } else {
         tg::recorder::sound_on_disk_s(dir)
