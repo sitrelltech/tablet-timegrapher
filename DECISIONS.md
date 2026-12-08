@@ -3644,3 +3644,29 @@ Test: `trend::the_same_rate_lift_or_calibre_again_reads_nothing_again`
 calibre picked, the trend read again, and the same picked again. Before
 the change the same rate picked again left the trend behind again; it
 now stays as read, and a new rate still reads it again.
+
+### 142. A take whose analysis fails, or whose input goes without its End, ends
+
+The outside review of 2026-12-06 (T02-2) found three ways the thread that
+hands a take's sound to its session could stop and leave the take
+Listening. A panic in the analysis was caught and said, but did not mark
+the input ended; off screen the app reads only the meter, and stops a
+take there when the meter says its input has ended (48), so a
+microphone's take stayed Listening, the microphone and the notification
+(91) held, until the app was looked at. A demo watch or a replay whose
+thread failed went without its End: the thread left without a word, and
+the take stood Listening with no sound coming, on screen too. And Stop's
+last look at a microphone's queue went on giving sound to a session that
+had failed.
+
+A caught panic now marks the input ended; an input gone while Stop's flag
+is down is said ("The input stopped unexpectedly.") and ended; and Stop's
+last look gives nothing more once the session has failed. Stop raises its
+flag before it closes a microphone's queue, so its own close is not taken
+for an input gone. A panic cannot be made in a test without a hook in the
+analysis: that part was checked by reading.
+
+Test: `sources::tests::an_input_gone_without_its_end_ends_the_take_as_failed`
+(bridge): a worker whose input has gone with no End. Before the change
+the meter did not say the take had ended, and nothing was said; it now
+says both, and a microphone's Stop is still no failure.

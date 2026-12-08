@@ -475,7 +475,10 @@ impl Shared {
             if self.stop.load(Ordering::Relaxed) {
                 if drain {
                     while let Ok(ev) = rx.try_recv() {
-                        self.give(ev);
+                        // A session that failed is given nothing more.
+                        if !self.give(ev) {
+                            break;
+                        }
                     }
                 }
                 break;
@@ -488,7 +491,20 @@ impl Shared {
                     }
                 }
                 Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Disconnected) => {
+                    // Stop raises its flag before it closes a microphone's
+                    // queue. Closed with the flag down, the input went
+                    // without its End: a demo watch or a replay whose thread
+                    // failed. The take ends, said as failed, for the app's
+                    // poll on screen or off; it stood Listening with no sound
+                    // coming (DECISIONS 142).
+                    if !self.stop.load(Ordering::Relaxed) {
+                        *lock(&self.failed) = Some("The input stopped unexpectedly.".to_string());
+                        self.ended.store(true, Ordering::Relaxed);
+                        self.passes.fetch_add(1, Ordering::Relaxed);
+                    }
+                    break;
+                }
             }
         }
     }
@@ -517,6 +533,10 @@ impl Shared {
                     .or_else(|| panic.downcast_ref::<&str>().map(|s| (*s).to_string()))
                     .unwrap_or_else(|| "the analysis stopped unexpectedly".to_string());
                 *lock(&self.failed) = Some(why);
+                // Ended, for the app's poll, which off screen reads only the
+                // meter: the take stayed Listening, its microphone held, until
+                // the app was looked at (DECISIONS 142).
+                self.ended.store(true, Ordering::Relaxed);
                 self.passes.fetch_add(1, Ordering::Relaxed);
                 false
             }
@@ -687,6 +707,8 @@ impl Shared {
     /// late in an hour. A take that is kept is turned into FLAC afterwards
     /// ([`crate::catalog::keep_as_flac`]); one not kept never is.
     pub fn stop(&self) {
+        // The flag first: a worker that finds the queue closed with the
+        // flag down has lost its input (DECISIONS 142).
         self.stop.store(true, Ordering::Relaxed);
         *lock(&self.queue) = None;
         for thread in [&self.feeder, &self.worker] {
@@ -884,5 +906,27 @@ mod tests {
         give(&hiss(15));
         assert_eq!(shared.meter()[6], 1.0, "ten minutes after");
         shared.stop();
+    }
+
+    /// An input gone without its End (a demo watch's or a replay's thread
+    /// that failed) ends the take as failed, as the meter the app's poll
+    /// reads off screen says: the take stood Listening with no sound
+    /// coming, and nothing was said (DECISIONS 142). A microphone's Stop
+    /// is no failure.
+    #[test]
+    fn an_input_gone_without_its_end_ends_the_take_as_failed() {
+        let cfg = Config::default();
+        let shared = Shared::new(&cfg, false, "demo").expect("a session starts");
+        let (tx, rx) = sync_channel::<Event>(4);
+        drop(tx);
+        shared.spawn_worker(rx, false);
+        let worker = lock(&shared.worker).take().expect("a worker");
+        worker.join().expect("the worker ends");
+        assert_eq!(shared.meter()[5], 1.0, "ended, for the poll off screen");
+        assert!(shared.failed().is_some(), "and said why");
+
+        let mic = Shared::microphone(&cfg).expect("a microphone's session starts");
+        mic.stop();
+        assert_eq!(mic.failed(), None);
     }
 }
