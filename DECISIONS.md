@@ -4121,3 +4121,26 @@ Test: `PaperStripTest.aChangeOfPositionIsALineAcrossTheTrackDrawnDown`
 (device): a move half way along the paper, drawn down: a pixel row of
 the track at the move is the axis colour laid over the track. Before the
 change every row there was the track's own colour.
+
+### 167. The strip's pen rests while the screen is not shown
+
+The outside review of 2026-12-06 (LT11, its third part) asked whether
+the pen that draws the strip while listening goes on running when the
+strip is not on the screen. It did. Compose's window recomposer (UI
+1.9.3, read from its classes) only pauses its frame clock when the
+activity stops, which holds what waits for a frame, and the pen waits
+with delays: its dispatcher on the main thread has no timer of its own,
+so they are timed by kotlinx's own and pass whether frames come or not.
+With the screen off or another app over it while listening, the pen
+woke twelve times a second on a moving paper, and ten on a still one
+with no beat to come, to draw nothing.
+
+It now runs only while the screen is shown (its lifecycle at least
+started, through `repeatOnLifecycle`), and when it is shown again it
+joins the sound as it does when listening begins.
+
+Test: `PenOffScreenTest.thePenRestsWhileTheScreenIsNotShown` (device):
+the pen on a still paper, the test's clock moved by hand: it looks for
+the next beat about ten times a second while shown, not at all in two
+seconds with the activity stopped, and again once it is shown. Before
+the change it looked 20 times while stopped.

@@ -38,6 +38,9 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -93,33 +96,42 @@ private const val PEN_LEAST_NS = 16_000_000L
  * The pen sleeps until the next drawing is due. Woken for every frame of
  * the screen to see whether one was, it took a slow tablet's main thread
  * sixty turns a second to draw six times.
+ *
+ * It runs only while the screen is shown (its lifecycle at least started),
+ * and joins the sound again when it is shown again. Its sleeps are delays,
+ * which the screen's frames do not hold: with the screen off or another app
+ * over it, it went on waking a dozen times a second to draw nothing
+ * (DECISIONS 167).
  */
 @Composable
-private fun rememberPen(heardS: Double, steady: Boolean, still: Boolean, nextBeat: (Double) -> Double?): DoubleState {
+internal fun rememberPen(heardS: Double, steady: Boolean, still: Boolean, nextBeat: (Double) -> Double?): DoubleState {
     val heard = rememberUpdatedState(heardS)
     val next = rememberUpdatedState(nextBeat)
     val pen = remember { mutableDoubleStateOf(heardS) }
-    LaunchedEffect(steady, still) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(steady, still, lifecycle) {
         if (!steady) return@LaunchedEffect
-        var t = Pen.place(heard.value)
-        pen.doubleValue = t
-        var last = System.nanoTime()
-        var moved = last
-        while (true) {
-            // The first beat not yet on the paper, and how long until the pen is at it.
-            val beat = if (still) next.value(pen.doubleValue) else null
-            val wait = when {
-                !still -> PEN_FRAME_NS
-                beat == null -> PEN_LOOK_NS
-                else -> ((beat - t) * 1e9).toLong().coerceIn(PEN_LEAST_NS, PEN_IDLE_NS)
-            }
-            delay(wait / 1_000_000L)
-            val now = System.nanoTime()
-            t = Pen.move(t, heard.value, (now - last) / 1e9)
-            last = now
-            if (!still || (beat != null && t >= beat) || now - moved >= PEN_IDLE_NS) {
-                pen.doubleValue = t
-                moved = now
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var t = Pen.place(heard.value)
+            pen.doubleValue = t
+            var last = System.nanoTime()
+            var moved = last
+            while (true) {
+                // The first beat not yet on the paper, and how long until the pen is at it.
+                val beat = if (still) next.value(pen.doubleValue) else null
+                val wait = when {
+                    !still -> PEN_FRAME_NS
+                    beat == null -> PEN_LOOK_NS
+                    else -> ((beat - t) * 1e9).toLong().coerceIn(PEN_LEAST_NS, PEN_IDLE_NS)
+                }
+                delay(wait / 1_000_000L)
+                val now = System.nanoTime()
+                t = Pen.move(t, heard.value, (now - last) / 1e9)
+                last = now
+                if (!still || (beat != null && t >= beat) || now - moved >= PEN_IDLE_NS) {
+                    pen.doubleValue = t
+                    moved = now
+                }
             }
         }
     }
