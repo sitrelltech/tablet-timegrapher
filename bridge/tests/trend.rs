@@ -73,6 +73,31 @@ fn the_same_clock_correction_again_reads_nothing_again() {
     assert!(s.trend_behind());
 }
 
+/// The beat rate, lift angle or calibre picked again as it stands reads
+/// nothing again, as a clock correction does (DECISIONS 63). Each read the
+/// trend and the take's table again, and wrote the take's session.json
+/// again (DECISIONS 141); a new pick still reads it again.
+#[test]
+fn the_same_rate_lift_or_calibre_again_reads_nothing_again() {
+    let (mut s, round) = listening(2.0);
+    let mut at = 0;
+    feed(&mut s, &round, &mut at, 60.0);
+    let picked = |s: &mut Session, what: &str, pick: &dyn Fn(&mut Session)| {
+        pick(s);
+        assert!(s.trend_behind(), "a new {what} reads the trend again");
+        s.read_trend_now();
+        assert!(!s.trend_behind());
+        pick(s);
+        assert!(!s.trend_behind(), "the same {what} again reads nothing again");
+        assert!(s.trend_job().is_none());
+    };
+    picked(&mut s, "beat rate", &|s| s.set_bph(Some(28_800)));
+    picked(&mut s, "lift angle", &|s| s.set_lift(Some(50.0)));
+    picked(&mut s, "calibre", &|s| s.set_calibre("ETA 2824-2"));
+    s.set_bph(Some(21_600));
+    assert!(s.trend_behind());
+}
+
 /// A change of Average Over reads the cards again at once and leaves the
 /// trend as it is, behind; the trend is read again from a copy while the
 /// take goes on, and put in place with the readings heard since after it.

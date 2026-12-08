@@ -2047,6 +2047,13 @@ impl Session {
     /// Set the beat rate, the lift angle and the calibre anew, each by the
     /// engine's own setter, as the desktop app retunes a take.
     pub fn retune(&mut self, bph: Option<u32>, lift_deg: Option<f64>, calibre: &str) {
+        // Picked again as they stand: the take is not read again for
+        // nothing, as for Average Over and the clock correction (DECISIONS
+        // 63). Its trend and table were read again, and its session.json
+        // written again (DECISIONS 141).
+        if bph == self.given_bph && lift_deg == self.given_lift && calibre == self.calibre_name {
+            return;
+        }
         let was_lift = self.resolved.lift_deg();
         let was = &self.resolved.live.analysis;
         let (was_bph, was_known, was_esc) = (was.bph, was.lift_known, was.amplitude.escapement);

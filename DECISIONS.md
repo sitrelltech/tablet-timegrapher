@@ -3625,3 +3625,22 @@ Test: `trend::a_long_take_read_again_keeps_its_trends_step` (bridge): 13
 minutes heard, which the trend keeps 2 s apart, Average Over changed, the
 trend read again and a minute more heard. Before the change the readings
 since were kept 1 s apart; they are now 2 s apart, as before it.
+
+### 141. A beat rate, lift angle or calibre picked again as it stands reads nothing again
+
+A clock correction or Average Over set to what it already is leaves the
+take alone (63). The outside review of 2026-12-06 (T01 S10) found that a
+beat rate, lift angle or calibre picked again as it stood did not: the
+take's trend was read again in the background, its cards and its table
+of positions too (the table's key counts each change), and while
+listening its session.json was written again. It is now left alone when
+the rate, the lift and the calibre given are those already given. The
+review's other half, that a calibre's escape teeth are not passed on, is
+left: core uses them only in its search for periods over a whole
+analysis, which the review's checker found nothing here uses.
+
+Test: `trend::the_same_rate_lift_or_calibre_again_reads_nothing_again`
+(bridge): a minute heard, then each of a beat rate, a lift angle and a
+calibre picked, the trend read again, and the same picked again. Before
+the change the same rate picked again left the trend behind again; it
+now stays as read, and a new rate still reads it again.
