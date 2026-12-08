@@ -4368,9 +4368,12 @@ changes.
 
 Tests: `snapshot_parts::a_trend_held_already_is_left_out_until_it_changes`
 (bridge): asked again holding the first snapshot's revision, with no
-new second heard, the trend is left out; after a change of Average
-Over, and after it is read again, it comes again; a take begun since
-never matches. Before the change the trend came every time.
+new second heard, the trend is left out; once the take heard on has a
+point kept, after a change of Average Over, and after it is read
+again, it comes again; a take begun since never matches. Before the
+change the trend came every time; with no new revision for a point
+kept, it was left out as the take went on, and the Charts would stand
+still while a take is heard.
 `SnapshotTrendTest` (device): the snapshot after one whose trend was
 left out has the trend kept; with the kept one not put back, it had
 none.

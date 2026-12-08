@@ -31,11 +31,16 @@ fn watch(seconds: f64) -> tg::Audio {
 /// stamped as a microphone's would be: `gap_s` later for each of `stops`
 /// it has passed, so each stop is a break.
 fn feed(s: &mut Session, audio: &tg::Audio, to_s: f64, stops: &[f64], gap_s: f64) {
+    feed_from(s, audio, 0.0, to_s, stops, gap_s);
+}
+
+/// [`feed`] from `from_s` on: the sound after what the session was fed.
+fn feed_from(s: &mut Session, audio: &tg::Audio, from_s: f64, to_s: f64, stops: &[f64], gap_s: f64) {
     let rate = f64::from(audio.sample_rate);
     let frames = (audio.sample_rate / 10) as usize;
     let base = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
     let to = ((to_s * rate) as usize).min(audio.samples.len());
-    let mut fed = 0;
+    let mut fed = ((from_s * rate) as usize).min(to);
     while fed < to {
         let end = (fed + frames).min(to);
         let end_s = end as f64 / rate;
@@ -135,7 +140,14 @@ fn the_parts_no_pane_draws_are_left_out() {
 /// second at most, and it was most of each (DECISIONS 48 and 177).
 #[test]
 fn a_trend_held_already_is_left_out_until_it_changes() {
-    let mut s = heard(30.0, &[]);
+    let audio = watch(60.0);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        average_s: 10.0,
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, true).expect("a session starts");
+    feed(&mut s, &audio, 30.0, &[], 1.2);
     let charts = Wants::from_bits(1);
     let first = s.snapshot_for(30.0, Rows::AtTheBeat, charts);
     let rev = first["trend_rev"].as_u64().expect("the trend's revision");
@@ -148,12 +160,28 @@ fn a_trend_held_already_is_left_out_until_it_changes() {
     assert_eq!(again["trend_unchanged"], true);
     assert_eq!(again["trend_rev"].as_u64(), Some(rev));
     assert_eq!(again["cards"], first["cards"]);
+    // Heard on, a second at a time, until the figures reach a second more,
+    // as they do some seconds at a time: its point is kept, and the trend
+    // sent again with a new revision. So the Charts follow a take while it
+    // is heard.
+    let (mut to, mut on) = (30.0, again.clone());
+    while on["trend_rev"].as_u64() == Some(rev) && to < 60.0 {
+        feed_from(&mut s, &audio, to, to + 1.0, &[], 1.2);
+        to += 1.0;
+        on = s.snapshot_for(30.0, Rows::AtTheBeat, held);
+    }
+    let kept = on["trend_rev"].as_u64().expect("its revision");
+    assert_ne!(kept, rev, "a point kept by {to} s, sent with a new revision");
+    let newest = |snap: &Value| read_times(snap).last().copied();
+    assert!(newest(&on) > newest(&first), "the points kept: {:?} after {:?}", newest(&on), newest(&first));
+    println!("the trend's newest point {:?} at 30 s, {:?} at {to} s", newest(&first), newest(&on));
     // Average Over changed: the trend is behind, and sent again.
+    let held = Wants { trend_held: kept, ..charts };
     s.set_average(20.0);
     let changed = s.snapshot_for(30.0, Rows::AtTheBeat, held);
     assert_eq!(changed["trend"]["behind"], true, "the trend behind, sent");
     let behind = changed["trend_rev"].as_u64().expect("its revision");
-    assert_ne!(behind, rev);
+    assert_ne!(behind, kept);
     // Read again: sent again, and then left out again.
     s.read_trend_now();
     let read = s.snapshot_for(30.0, Rows::AtTheBeat, Wants { trend_held: behind, ..charts });
