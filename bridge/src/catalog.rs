@@ -238,7 +238,8 @@ pub struct Kept {
     pub settles: Vec<(f64, f64)>,
     /// Each microphone it noted it was heard from
     /// ([`crate::session::INPUT_NOTE`]), at its second of sound, oldest
-    /// first: the first as it began, then any it was moved to.
+    /// first: the first as it began (and its name, where Android gave it
+    /// only after), then any it was moved to.
     pub inputs: Vec<(f64, String)>,
     /// The take's sound, every hour of it, in the order it was recorded.
     pub sound: Vec<std::path::PathBuf>,
@@ -306,7 +307,10 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
         .filter_map(|n| Some((n["audio_s"].as_f64()?, crate::session::settle_noted(n["text"].as_str()?)?)))
         .collect();
     // The input it was heard from first, as it noted it; core's record
-    // names the one asked for (DECISIONS 68).
+    // names the one asked for (DECISIONS 68). A move to another is noted
+    // at the break it made; where Android named the first only after the
+    // take began, its name was noted after the one assumed: so the last
+    // noted at no break (DECISIONS 182).
     let inputs: Vec<(f64, String)> = notes()
         .filter_map(|n| {
             let name = n["text"].as_str()?.strip_prefix(crate::session::INPUT_NOTE)?;
@@ -314,7 +318,14 @@ pub fn read_take(dir: &std::path::Path) -> Option<Kept> {
         })
         .filter(|(_, name)| !name.trim().is_empty())
         .collect();
-    let heard_from = inputs.first().map_or_else(|| word("device"), |i| i.1.clone());
+    let at_a_break = |s: f64| {
+        breaks.iter().any(|&(frame, _)| (tg::take_length::length_s(frame, rate) - s).abs() <= 1e-9)
+    };
+    let heard_from = inputs
+        .iter()
+        .filter(|i| !at_a_break(i.0))
+        .last()
+        .map_or_else(|| word("device"), |i| i.1.clone());
     // The positions in the order the watch was in them, each once.
     let mut positions: Vec<Position> = Vec::new();
     for p in Position::parse(&first).into_iter().chain(moves.iter().map(|m| m.1)) {

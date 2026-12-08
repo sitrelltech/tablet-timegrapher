@@ -920,6 +920,34 @@ fn a_take_names_the_microphone_android_routed_it_to() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Where Android names the microphone only after the take has begun, the
+/// take notes the one assumed ("Microphone") and then the one named, which
+/// is no move to another: the Takes list names the take by the one named.
+/// It named it by the one assumed (DECISIONS 182).
+#[test]
+fn a_take_whose_microphone_is_named_late_is_listed_by_that_name() {
+    let dir = common::Scratch::new("routed-late");
+    let audio = watch(4.0, 28_800, 270.0, 5.0, 0.4);
+    let cfg = Config {
+        sample_rate: audio.sample_rate,
+        device: "Microphone".into(),
+        save_dir: Some(dir.to_string_lossy().into_owned()),
+        software: "tgbridge test".into(),
+        ..Default::default()
+    };
+    let mut s = Session::new(&cfg, true).expect("a session starts");
+    s.routed("unnamed", "Microphone", false);
+    let mut fed = 0;
+    feed_with_stops(&mut s, &audio, &mut fed, 2.0, &[], 0.0);
+    s.routed("11:USB Audio Device", "USB Audio Device (USB)", true);
+    feed_with_stops(&mut s, &audio, &mut fed, 4.0, &[], 0.0);
+    let rec = s.stop().expect("the take's recorder");
+    let take = rec.finish_as_flac(s.result_doc()).expect("the take is finished");
+    let kept = catalog::read_take(&take).expect("the take reads");
+    assert_eq!(kept.doc["device"], "USB Audio Device (USB)");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The Rate card says when its figure is corrected for the input's clock,
 /// and for which microphone the correction was typed, so a correction meant
 /// for another can be seen. It said only when the clock was not corrected

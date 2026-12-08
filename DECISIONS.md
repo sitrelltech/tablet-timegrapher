@@ -4458,3 +4458,20 @@ Test: `left_behind::a_take_whose_length_cannot_be_read_is_kept_without_its_clock
 (bridge): a take left unstopped whose record lists an hour not in its
 folder, made ready to keep. Before the change its clock log stayed; it
 now goes, its length still unknown and its one sound file counted.
+
+### 182. A take is listed by the microphone Android names late
+
+The outside review of 2026-12-06 (T03-5) found that the Takes list named
+a take by the first microphone it noted (68). Where Android has not named
+the microphone within the app's 200 ms wait as a take begins, the take
+begins on the one assumed ("Microphone", or the one picked) and notes the
+one Android names when it does: a second note, and no move. The take was
+listed by the one assumed. It is now listed by the last microphone it
+noted at no break, as a move to another is noted at the break it makes
+(69).
+
+Test: `synthetic::a_take_whose_microphone_is_named_late_is_listed_by_that_name`
+(bridge): a take begun on "Microphone", named USB Audio Device (USB) 2 s
+in. Before the change it was listed as Microphone; it is now listed by
+the name given. `a_take_moved_to_another_microphone_breaks_there` still
+lists a take moved part way by the microphone it began on.
