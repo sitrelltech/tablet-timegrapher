@@ -483,8 +483,11 @@ private fun MicrophoneSection(vm: BenchViewModel, settings: AppSettings) {
                     Switch(settings.findTones, { v -> vm.update { it.copy(findTones = v) } })
                 }
                 val known by vm.tonesKnown.collectAsStateWithLifecycle()
-                // Read again whenever a take ends: it may have found more.
-                LaunchedEffect(busy) { vm.refreshTones() }
+                // No take on the bench, or the one there stopped and its files written.
+                val stopped = phase == Phase.Idle || phase == Phase.Stopped
+                // Read again whenever a take ends: it may have found more. Once it has stopped, not as
+                // it begins to stop: it writes what it saw as it stops (DECISIONS 131).
+                LaunchedEffect(stopped) { vm.refreshTones() }
                 if (known.inputs.isNotEmpty()) {
                     SettingsRow(
                         "Tones Found",
@@ -492,7 +495,7 @@ private fun MicrophoneSection(vm: BenchViewModel, settings: AppSettings) {
                             " One not heard for 30 days is forgotten.",
                     ) {
                         // Not until the take has stopped: it writes what it saw as it stops (DECISIONS 59).
-                        WordButton("Forget", vm::forgetTones, enabled = phase == Phase.Idle || phase == Phase.Stopped)
+                        WordButton("Forget", vm::forgetTones, enabled = stopped)
                     }
                 }
             }

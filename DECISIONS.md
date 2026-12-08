@@ -3472,3 +3472,18 @@ Test: `EngineTest.aMoveReportedForATakeGoneReachesNoOther` (device): a
 stand-in microphone's report of a move, made once its take was stopped
 and another started. Before the change the app was told of the move and
 the new take broke there ("The sound now comes from …"); now neither.
+
+### 131. Tones Found is read again once a take has stopped
+
+The outside review of 2026-12-06 (t06-tones-refresh-on-stopping) found
+that Settings read Tones Found again as a take stopped being heard,
+which is at Stopping, before the take writes what it saw a last time at
+Stop (59). A tone first seen in the sound the take finished with at
+Stop, or a change in which tones are kept, was missing from the list
+until the Microphone section was shown again. The list is now read again
+once the take has stopped, or the bench is idle: when Forget may be
+pressed, the same test.
+
+No test: it needs a take that first sees a tone in the sound it finishes
+with at Stop, which no stand-in gives on cue, for a change of when two
+lines run.
