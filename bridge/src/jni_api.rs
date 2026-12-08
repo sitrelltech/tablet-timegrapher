@@ -25,8 +25,13 @@ type Handle = Arc<Shared>;
 /// changing while it is built: past that the last one built is reported.
 const REPORT_BUILDS: u32 = 3;
 
-fn text(env: &mut JNIEnv, s: &JString) -> String {
-    env.get_string(s).map(Into::into).unwrap_or_default()
+/// The text of `s`. Text that cannot be read ends the call with the
+/// reason: read as empty, it went on with nothing given, a path or a name
+/// of none (DECISIONS 144).
+fn text(env: &mut JNIEnv, s: &JString) -> Result<String, String> {
+    env.get_string(s)
+        .map(Into::into)
+        .map_err(|e| format!("the text given could not be read: {e}"))
 }
 
 fn throw(env: &mut JNIEnv, why: &str) {
@@ -76,7 +81,7 @@ fn doc(env: &mut JNIEnv, f: impl FnOnce(&mut JNIEnv) -> Result<Value, String>) -
 }
 
 fn config(env: &mut JNIEnv, json: &JString) -> Result<Config, String> {
-    let json = text(env, json);
+    let json = text(env, json)?;
     serde_json::from_str(&json).map_err(|e| format!("the session's settings could not be read: {e}"))
 }
 
@@ -112,7 +117,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_calibr
     limit: jint,
 ) -> jstring {
     doc(&mut env, |env| {
-        let query = text(env, &query);
+        let query = text(env, &query)?;
         Ok(catalog::calibre_search(&query, limit.max(1) as usize))
     })
 }
@@ -124,7 +129,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_calibr
     name: JString<'l>,
 ) -> jstring {
     doc(&mut env, |env| {
-        let name = text(env, &name);
+        let name = text(env, &name)?;
         Ok(catalog::calibre_detail(&name))
     })
 }
@@ -156,7 +161,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_checkB
     typed: JString<'l>,
 ) -> jstring {
     doc(&mut env, |env| {
-        let typed = text(env, &typed);
+        let typed = text(env, &typed)?;
         Ok(catalog::check_bph(&typed))
     })
 }
@@ -201,7 +206,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_openFi
 ) -> jlong {
     guard(&mut env, 0, |env| {
         let cfg = config(env, &settings)?;
-        let path = text(env, &path);
+        let path = text(env, &path)?;
         open(Shared::file(&cfg, Path::new(&path), speed))
     })
 }
@@ -215,7 +220,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_openDe
 ) -> jlong {
     guard(&mut env, 0, |env| {
         let cfg = config(env, &settings)?;
-        let demo = text(env, &demo);
+        let demo = text(env, &demo)?;
         let demo: Demo = serde_json::from_str(&demo)
             .map_err(|e| format!("the demo watch's settings could not be read: {e}"))?;
         open(Shared::demo(&cfg, &demo))
@@ -234,7 +239,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_demoSo
     seconds: jdouble,
 ) -> jfloatArray {
     guard(&mut env, std::ptr::null_mut(), |env| {
-        let demo = text(env, &demo);
+        let demo = text(env, &demo)?;
         let demo: Demo = serde_json::from_str(&demo)
             .map_err(|e| format!("the demo watch's settings could not be read: {e}"))?;
         let sound = crate::sources::demo_loop(&demo, sample_rate.max(1) as u32, seconds);
@@ -378,7 +383,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_scope<
 ) -> jstring {
     doc(&mut env, |env| {
         let s = unsafe { session(handle) }?;
-        let span = text(env, &span);
+        let span = text(env, &span)?;
         let v = lock(&s.session).scope(&span, ring.max(1) as usize);
         Ok(v)
     })
@@ -413,7 +418,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_retune
 ) {
     guard(&mut env, (), |env| {
         let s = unsafe { session(handle) }?;
-        let calibre = text(env, &calibre);
+        let calibre = text(env, &calibre)?;
         let bph = (bph > 0).then_some(bph as u32);
         let lift = lift_deg.is_finite().then_some(lift_deg);
         s.change(|session| session.retune(bph, lift, &calibre));
@@ -431,7 +436,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setCal
 ) {
     guard(&mut env, (), |env| {
         let s = unsafe { session(handle) }?;
-        let calibre = text(env, &calibre);
+        let calibre = text(env, &calibre)?;
         s.change(|session| session.set_calibre(&calibre));
         Ok(())
     })
@@ -483,7 +488,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setPos
 ) {
     guard(&mut env, (), |env| {
         let s = unsafe { session(handle) }?;
-        let names = PositionNames::parse(&text(env, &flag)).unwrap_or_default();
+        let names = PositionNames::parse(&text(env, &flag)?).unwrap_or_default();
         s.change(|session| session.set_position_names(names));
         Ok(())
     })
@@ -558,7 +563,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setPos
 ) {
     guard(&mut env, (), |env| {
         let s = unsafe { session(handle) }?;
-        let position = text(env, &position);
+        let position = text(env, &position)?;
         s.change(|session| session.set_position(&position));
         Ok(())
     })
@@ -578,8 +583,8 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_setInp
 ) {
     guard(&mut env, (), |env| {
         let s = unsafe { session(handle) }?;
-        let key = text(env, &key);
-        let name = text(env, &name);
+        let key = text(env, &key)?;
+        let name = text(env, &name)?;
         s.set_input(&key, &name, plugs_in != 0);
         Ok(())
     })
@@ -599,7 +604,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_rerout
 ) {
     guard(&mut env, (), |env| {
         let s = unsafe { session(handle) }?;
-        let name = text(env, &name);
+        let name = text(env, &name)?;
         s.reroute(&name, plugs_in != 0, keeps_clock != 0);
         Ok(())
     })
@@ -614,7 +619,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_tonesK
     path: JString<'l>,
 ) -> jstring {
     doc(&mut env, |env| {
-        let path = text(env, &path);
+        let path = text(env, &path)?;
         Ok(crate::tones::known_doc(Path::new(&path), crate::tones::today()))
     })
 }
@@ -627,7 +632,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_holdin
     dir: JString<'l>,
 ) -> jstring {
     doc(&mut env, |env| {
-        let dir = text(env, &dir);
+        let dir = text(env, &dir)?;
         Ok(catalog::holding_wav(Path::new(&dir)))
     })
 }
@@ -640,7 +645,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_keepAs
     dir: JString<'l>,
 ) -> jstring {
     doc(&mut env, |env| {
-        let dir = text(env, &dir);
+        let dir = text(env, &dir)?;
         Ok(catalog::keep_as_flac(Path::new(&dir)))
     })
 }
@@ -669,7 +674,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_leftBe
     mend: jni::sys::jboolean,
 ) -> jstring {
     doc(&mut env, |env| {
-        let dir = text(env, &dir);
+        let dir = text(env, &dir)?;
         Ok(catalog::left_behind(Path::new(&dir), mend != 0))
     })
 }
@@ -682,7 +687,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_takes<
     dir: JString<'l>,
 ) -> jstring {
     doc(&mut env, |env| {
-        let dir = text(env, &dir);
+        let dir = text(env, &dir)?;
         Ok(catalog::takes(&dir))
     })
 }
@@ -696,7 +701,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_checkT
     dir: JString<'l>,
 ) -> jstring {
     doc(&mut env, |env| {
-        let dir = text(env, &dir);
+        let dir = text(env, &dir)?;
         Ok(catalog::check_take(std::path::Path::new(&dir)))
     })
 }
@@ -709,7 +714,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_fullWi
     dir: JString<'l>,
 ) -> jstring {
     doc(&mut env, |env| {
-        let dir = text(env, &dir);
+        let dir = text(env, &dir)?;
         Ok(catalog::full_winds(&dir))
     })
 }
@@ -725,7 +730,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_openTa
 ) -> jlong {
     guard(&mut env, 0, |env| {
         let cfg = config(env, &settings)?;
-        let dir = text(env, &dir);
+        let dir = text(env, &dir)?;
         open(Shared::take(&cfg, Path::new(&dir)))
     })
 }
@@ -741,7 +746,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_testAc
 ) {
     guard(&mut env, (), |env| {
         let s = unsafe { session(handle) }?;
-        let action = text(env, &action);
+        let action = text(env, &action)?;
         s.change(|session| session.test_action(&action));
         Ok(())
     })
@@ -786,7 +791,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_positi
 ) -> jstring {
     let out = guard(&mut env, None, |env| {
         let s = unsafe { session(handle) }?;
-        let format = text(env, &format);
+        let format = text(env, &format)?;
         // The table read to now, built off the session's lock first: the
         // report then takes it as built (DECISIONS 50). Where the take
         // changed while it was built (a move, a setting, Stop), it is built

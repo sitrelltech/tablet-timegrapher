@@ -3683,3 +3683,17 @@ came. The start now fails with the reason, and the app's failed start
 
 No test: it needs the system to refuse a thread, which on Android means
 the app is already in trouble.
+
+### 144. Text from the app that cannot be read ends the call
+
+The outside review of 2026-12-06 (T02-9) found that the bridge took any
+text the app gives it (a path, a calibre's name, the session's settings)
+as empty when the Java runtime could not give it, and went on: a call
+could act on a path or a name of none, or call into the runtime again
+with its error still pending. Such text now ends the call with the
+reason, as the bridge's other failures do, and an error the runtime has
+already raised stands.
+
+No test: the app's text is never null (`Native`'s parameters cannot be),
+so the one way left is the runtime failing to copy a short string, out of
+memory.
