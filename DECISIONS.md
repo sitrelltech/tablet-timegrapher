@@ -4533,3 +4533,22 @@ break's gap, where core's true time counts the gap. Nothing read changes.
 No new test: `whole::tests::the_takes_clock_holds_the_time_lost_at_its_breaks`
 (bridge) holds both, a change at the break at 20 s staying at 20 s and a
 stretch from there starting at 23 s, and passes as before.
+
+### 187. Two of the status line's sentences written once
+
+The review of 1e475e7 (105) found two of the status line's sentences
+written out more than once in the session: "The sound stopped for ... s.
+That time is left out as a break." as a break is heard and where an opened
+take lists one, and "The sound now comes from ..." as a move to another
+microphone is heard, where an opened take lists one and in
+`replay_break`. A change to one copy would have left the others saying it
+the old way. Each is now written once and said from there. The note on
+`replay_break` still told of the replay that gave an opened take its
+breaks, which 1e475e7 took out (105); it now says what it does, and that
+only the tests give a break by it. Nothing said changes.
+
+No new test: the words are the same, and the tests that hold them pass as
+before, `synthetic::a_gap_in_a_live_input_is_a_break_as_record_takes_it`,
+`a_take_with_breaks_opens_again_with_them`,
+`a_take_moved_to_another_microphone_breaks_there` and
+`a_microphone_that_keeps_cutting_out_is_said_to` (bridge).

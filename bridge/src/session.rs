@@ -62,6 +62,22 @@ pub const INPUT_NOTE: &str = "input ";
 pub const SET_ASIDE: &str = "Its clock correction is set aside: the two microphones' differ, and one \
      cannot serve the whole take, which is now read on the input's own clock.";
 
+/// What the status line says where the sound stopped for `gap_s` seconds:
+/// as it is heard, and where an opened take lists such a break.
+fn stopped_text(gap_s: f64) -> String {
+    format!(
+        "The sound stopped for {} s. That time is left out as a break.",
+        figure_text::fixed_text(gap_s, 1)
+    )
+}
+
+/// What the status line says where the sound moves to the microphone
+/// `name`: as it is heard, and where an opened take lists such a move
+/// (DECISIONS 69).
+fn comes_from_text(name: &str) -> String {
+    format!("The sound now comes from {name}.")
+}
+
 /// The Settle a take's note `text` records. None where it is not such a
 /// note.
 pub fn settle_noted(text: &str) -> Option<f64> {
@@ -1172,7 +1188,7 @@ impl Session {
             None => self.give(Live::Cut),
         }
         // Said where it was made, the sound held for the first look counted.
-        self.notices.push_back((at, format!("The sound now comes from {name}.")));
+        self.notices.push_back((at, comes_from_text(name)));
         if !keeps_clock && self.clock_ppm.is_some() {
             self.set_clock_ppm(None);
             self.notices.push_back((at, SET_ASIDE.to_string()));
@@ -1623,10 +1639,7 @@ impl Session {
             let at = clock.at(s) + gap.max(0.0);
             let moved = kept.inputs.iter().find(|m| (m.0 - s).abs() <= 1e-9).map(|m| m.1.clone());
             let text = if gap > 0.0 {
-                Some(format!(
-                    "The sound stopped for {} s. That time is left out as a break.",
-                    figure_text::fixed_text(gap, 1)
-                ))
+                Some(stopped_text(gap))
             } else if moved.is_none() {
                 Some(breaks::GLITCH_TEXT.to_string())
             } else {
@@ -1636,7 +1649,7 @@ impl Session {
                 self.notices.push_back((at, text));
             }
             if let Some(name) = moved {
-                self.notices.push_back((at, format!("The sound now comes from {name}.")));
+                self.notices.push_back((at, comes_from_text(&name)));
                 self.input_name = Some(name);
             }
         }
@@ -1671,12 +1684,14 @@ impl Session {
         })
     }
 
-    /// A break an opened take lists, where its replay reaches it: given as
-    /// the sound's stopping was given when the take was heard, so the time
-    /// lost is in its clock again and nothing is read across it. A break
-    /// of no time lost is a glitch (DECISIONS 64), but where the take moved
-    /// to another microphone there, `now_from`, which is said as it was
-    /// (DECISIONS 69).
+    /// A break here, given as the input gives one while a take is heard:
+    /// written into the take and said, the `gap_s` seconds lost kept on its
+    /// clock and nothing read across it. One of no time lost is a glitch
+    /// (DECISIONS 64), but where the sound moved to another microphone
+    /// there, `now_from`, it is that move, said as it is heard (DECISIONS
+    /// 69). Named for the replay that gave an opened take its breaks this
+    /// way; an opened take is read whole by core now, its breaks said by
+    /// [`Self::read_whole`] (DECISIONS 105), and only the tests give one.
     pub fn replay_break(&mut self, gap_s: f64, now_from: Option<&str>) {
         let l = match (gap_s > 0.0, now_from) {
             (true, _) => Live::Break(gap_s),
@@ -1686,7 +1701,7 @@ impl Session {
         self.take(l);
         if let Some(name) = now_from {
             self.input_name = Some(name.to_string());
-            self.notices.push_back((self.live.duration_s(), format!("The sound now comes from {name}.")));
+            self.notices.push_back((self.live.duration_s(), comes_from_text(name)));
             while self.notices.len() > MAX_NOTICES {
                 self.notices.pop_front();
             }
@@ -1758,10 +1773,7 @@ impl Session {
                         "{} of sound was lost (the input's queue filled). It is left out as a break.",
                         breaks::lost_text(gap)
                     )),
-                    Live::Break(gap) => Some(format!(
-                        "The sound stopped for {} s. That time is left out as a break.",
-                        figure_text::fixed_text(gap, 1)
-                    )),
+                    Live::Break(gap) => Some(stopped_text(gap)),
                     Live::Glitch => Some(breaks::GLITCH_TEXT.to_string()),
                     Live::Block(_) | Live::Cut => None,
                 };
