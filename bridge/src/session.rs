@@ -513,11 +513,13 @@ impl TrendJob {
 
     /// The readings at each whole second of the last [`RECENT_S`], which
     /// the cards' sparklines and the lines and rows of the strip draw: read
-    /// first, as they are what is on show.
+    /// first, as they are what is on show. A read gone stale stops, as one
+    /// of the whole take does: none of it would be put, and it read on to
+    /// the end all the same (DECISIONS 147).
     pub fn recent(&self) -> TrendRecent {
         let mut out = Vec::new();
         let mut t = (self.read_to - RECENT_S).max(1.0);
-        while t <= self.read_to {
+        while t <= self.read_to && !self.stale() {
             // No reading from inside a settle or a break, as while listening.
             if !inside(&self.settles, t) && !inside(&self.skipped, t) {
                 out.extend(self.point(t));
@@ -3886,6 +3888,31 @@ mod tests {
             steady_aheads(&moved, 590.0, ROWS_OVER_S).last(),
             Some(&(600.0, 0.9))
         );
+    }
+
+    /// A read of the trend made stale by a newer change reads nothing of
+    /// its last minutes, as it reads nothing more of the whole take: it
+    /// read them all, for none to be put (DECISIONS 147).
+    #[test]
+    fn a_stale_read_of_the_trend_reads_nothing_of_its_last_minutes() {
+        let cfg = Config {
+            average_s: 2.0,
+            ..Config::default()
+        };
+        let mut s = Session::new(&cfg, false).expect("a session starts");
+        let round = crate::sources::demo_loop(&crate::sources::Demo::default(), cfg.sample_rate, 60.0);
+        for block in round.chunks((cfg.sample_rate / 50) as usize) {
+            s.feed(Event::Audio(tg::capture::Block {
+                samples: block.to_vec(),
+                at: std::time::SystemTime::now(),
+            }));
+        }
+        s.set_average(10.0);
+        let job = s.trend_job().expect("the trend is behind");
+        assert!(!job.recent().0.is_empty(), "read while it stands");
+        s.set_average(20.0);
+        assert!(job.stale());
+        assert!(job.recent().0.is_empty(), "a stale read reads nothing");
     }
 
     /// A position measured at length is read again less often than once a

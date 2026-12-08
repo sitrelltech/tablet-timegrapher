@@ -3726,3 +3726,20 @@ no sound came. They are now stored while the session is held.
 No test: the count goes back only when the trend's thread stores in the
 few instructions between the feed letting the session go and its own
 store, which no test can time.
+
+### 147. A stale read of the trend's last minutes stops
+
+A trend read again after a change is read off the session's lock, on a
+copy of the engine: its last five minutes first, then the whole take
+(30). A newer change makes a read in hand stale, and nothing of it is
+put. The outside review of 2026-12-06 (L01 LT03) found that the read of
+the whole take stopped then, but the read of the last five minutes did
+not: it read its 300 readings to the end, for none to be put. It now
+stops too. A read for a take let go is still stopped just after its last
+minutes, as before. The review's other half, that the copy of the engine
+is made under the lock and grows with the take, would need a change in
+core, and is left.
+
+Test: `session::tests::a_stale_read_of_the_trend_reads_nothing_of_its_last_minutes`
+(bridge): a read taken, then another change made. Before the change the
+stale read still read its last minutes; it now reads none of them.
