@@ -4344,3 +4344,33 @@ Before the change the trend went from one side to the other with no row
 between; it now has one empty row in the gap, named, and still 150
 readings. `LabelsTest.theChartsHeadingCountsTheReadingsNotTheEmptyRows`
 (unit): four readings and an empty row are four.
+
+### 177. The trend is sent only when it has changed
+
+The outside review of 2026-12-06 (LT11) found that while the Charts
+show, every snapshot carried the whole trend, though it changes once a
+second at most and the snapshot comes twice a second. It was most of
+each snapshot (48: 63.6 KB of 75.6 KB at ten minutes, whose hand-over
+took about 12% of a core on the tablet in a debug build).
+
+The trend now has a revision, new at each change to what the snapshot
+sends of it: a point kept, the trend read again, or its being behind
+after a change of setting. The count runs on over every session, so no
+two trends share one, of one take or of takes one after another. The
+app's session keeps the last trend it was sent, with its revision, and
+asks for each snapshot saying which it holds; while that is still the
+trend's, the bridge leaves the trend out and says so, and the session
+puts the one it keeps in its place. Every snapshot it gives is whole,
+and nothing above it changes. A snapshot dropped on the way leaves
+nothing stale: the kept trend is put in only where the bridge has just
+said it is still the take's. Where the trend is not asked for, nothing
+changes.
+
+Tests: `snapshot_parts::a_trend_held_already_is_left_out_until_it_changes`
+(bridge): asked again holding the first snapshot's revision, with no
+new second heard, the trend is left out; after a change of Average
+Over, and after it is read again, it comes again; a take begun since
+never matches. Before the change the trend came every time.
+`SnapshotTrendTest` (device): the snapshot after one whose trend was
+left out has the trend kept; with the kept one not put back, it had
+none.

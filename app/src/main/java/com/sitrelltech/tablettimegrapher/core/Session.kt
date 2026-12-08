@@ -54,12 +54,42 @@ class Session private constructor(handle: Long) : AutoCloseable {
         )
     }
 
+    /** The take's trend as the bridge last sent it, and its revision. */
+    private class KeptTrend(val revision: Long, val trend: Trend)
+
+    /**
+     * The trend last sent, kept to stand in for one left out. Read once by each [snapshot] before it
+     * asks, so a snapshot asked from another thread meanwhile can only make it older, which costs a
+     * trend sent again, never one put in the wrong place.
+     */
+    @Volatile private var keptTrend: KeptTrend? = null
+
     /**
      * Everything the screen draws. With [rowsAtUnlock] the strip's two rows of dots are set where each
      * side's unlock came, so they stand the unlock's beat error apart; without, each dot is at its beat.
+     * The trend, where [wants] asks for it, comes only when it has changed: it changes once a second at
+     * most and the Charts ask twice a second, and it was most of each snapshot. Left out, the one kept
+     * is put in its place, so the snapshot given is always whole (DECISIONS 177). [fetch] stands in
+     * for the bridge's call in a test.
      */
-    fun snapshot(stripSeconds: Double, rowsAtUnlock: Boolean = false, wants: Int = SnapshotParts.ALL): Snapshot? = use { h ->
-        BridgeJson.decodeFromString(Snapshot.serializer(), Native.snapshot(h, stripSeconds, rowsAtUnlock, wants))
+    fun snapshot(
+        stripSeconds: Double,
+        rowsAtUnlock: Boolean = false,
+        wants: Int = SnapshotParts.ALL,
+        fetch: (Long, Double, Boolean, Int, Long) -> String = Native::snapshot,
+    ): Snapshot? = use { h ->
+        val trendWanted = wants and SnapshotParts.TREND != 0
+        val held = if (trendWanted) keptTrend else null
+        val snap = BridgeJson.decodeFromString(
+            Snapshot.serializer(),
+            fetch(h, stripSeconds, rowsAtUnlock, wants, held?.revision ?: 0L),
+        )
+        when {
+            !trendWanted -> snap
+            // The trend held, which the bridge left out: the one it said is still the take's.
+            snap.trendUnchanged -> snap.copy(trend = held?.trend ?: Trend())
+            else -> snap.also { keptTrend = KeptTrend(it.trendRev, it.trend) }
+        }
     }
 
     fun readingOver(endSeconds: Double, measureSeconds: Double): ReadingOver? = use { h ->
@@ -163,6 +193,7 @@ class Session private constructor(handle: Long) : AutoCloseable {
         lock.write {
             val h = handle
             handle = 0
+            keptTrend = null
             if (h != 0L) Native.close(h)
         }
     }

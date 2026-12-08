@@ -327,6 +327,9 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_meter<
     })
 }
 
+/// Everything the screen draws: the parts `wants` names, and the trend left
+/// out where `held_trend`, the revision of the one the app holds, is still
+/// the take's (DECISIONS 177); zero holds none.
 #[no_mangle]
 pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_snapshot<'l>(
     mut env: JNIEnv<'l>,
@@ -335,6 +338,7 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_snapsh
     strip_s: jdouble,
     rows_at_unlock: jni::sys::jboolean,
     wants: jni::sys::jint,
+    held_trend: jlong,
 ) -> jstring {
     doc(&mut env, |_| {
         let s = unsafe { session(handle) }?;
@@ -346,7 +350,11 @@ pub extern "system" fn Java_com_sitrelltech_tablettimegrapher_core_Native_snapsh
         } else {
             Rows::AtTheBeat
         };
-        let mut snap = lock(&s.session).snapshot_for(strip_s, rows, crate::session::Wants::from_bits(wants as u32));
+        let wants = crate::session::Wants {
+            trend_held: u64::try_from(held_trend).unwrap_or(0),
+            ..crate::session::Wants::from_bits(wants as u32)
+        };
+        let mut snap = lock(&s.session).snapshot_for(strip_s, rows, wants);
         if let Some(o) = snap.as_object_mut() {
             o.insert(
                 "source".into(),

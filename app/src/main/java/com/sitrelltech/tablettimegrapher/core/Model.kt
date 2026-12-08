@@ -340,6 +340,13 @@ data class Snapshot(
     val status: Status = Status(),
     val strip: Strip = Strip(),
     val trend: Trend = Trend(),
+    /** The trend's revision, where it was asked for: sent, or left out as the one held ([trendUnchanged]). */
+    @SerialName("trend_rev") val trendRev: Long = 0,
+    /**
+     * The trend was left out, being the one at [trendRev] that the asker said it holds: [Session] puts
+     * the one it keeps in its place, so every snapshot it gives is whole (DECISIONS 177).
+     */
+    @SerialName("trend_unchanged") val trendUnchanged: Boolean = false,
     val spark: Spark = Spark(),
     val source: SourceDoc? = null,
 ) {

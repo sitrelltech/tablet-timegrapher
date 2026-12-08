@@ -130,6 +130,10 @@ pub struct Wants {
     /// Which readings are drawn over the strip, in [`crate::overlay::KINDS`]'s
     /// order: rate, amplitude, and the beat error by its unlock and its drop.
     pub overlays: [bool; 4],
+    /// The revision of the trend the asker holds already, from a snapshot
+    /// before: while it is still the trend's, the trend is left out and the
+    /// snapshot says so (DECISIONS 177). Zero holds none.
+    pub trend_held: u64,
 }
 
 impl Wants {
@@ -139,6 +143,7 @@ impl Wants {
         spark: true,
         reading: true,
         overlays: [true; 4],
+        trend_held: 0,
     };
 
     /// From the bits the app sends: 1 the trend, 2 the last minute's, 4 the
@@ -151,8 +156,20 @@ impl Wants {
             spark: on(2),
             reading: on(4),
             overlays: [on(8), on(16), on(32), on(32)],
+            trend_held: 0,
         }
     }
+}
+
+/// The trend's revisions, one count for every session: each change to a
+/// session's trend as the snapshot sends it takes the next, so no two
+/// trends share one, of one take or of takes one after another
+/// (DECISIONS 177).
+static TREND_REVISIONS: AtomicU64 = AtomicU64::new(1);
+
+/// A revision no trend has had.
+fn next_trend_revision() -> u64 {
+    TREND_REVISIONS.fetch_add(1, Ordering::Relaxed)
 }
 
 /// What the app asks of a session when it starts one.
@@ -630,6 +647,11 @@ pub struct Session {
     /// The count the trend on show was read at; behind `trend_rev`, the
     /// trend waits to be read again.
     trend_read: u64,
+    /// The trend's revision as the snapshot sends it, new at each change
+    /// to what it sends: a point kept, the trend read again, or its being
+    /// behind. A snapshot asked by one that holds the trend at this
+    /// revision leaves it out (DECISIONS 177).
+    trend_revision: u64,
 
     /// The reading the cards show; none while the watch settles.
     last: Option<LiveReading>,
@@ -1010,6 +1032,7 @@ impl Session {
             skipped_ahead: 0,
             trend_rev: Arc::new(AtomicU64::new(0)),
             trend_read: 0,
+            trend_revision: next_trend_revision(),
             last: None,
             passes: 0,
             notices: VecDeque::new(),
@@ -1927,6 +1950,7 @@ impl Session {
             |p| p.t,
             p,
         );
+        self.trend_revision = next_trend_revision();
         true
     }
 
@@ -1946,6 +1970,8 @@ impl Session {
     /// on show until then, as the desktop app keeps its run.
     fn trend_stale(&mut self) {
         self.trend_rev.fetch_add(1, Ordering::AcqRel);
+        // Said to be behind: a trend sent anew (DECISIONS 177).
+        self.trend_revision = next_trend_revision();
         self.passes += 1;
     }
 
@@ -2033,6 +2059,8 @@ impl Session {
             self.keep_in_trend(p);
         }
         self.trend_read = job.rev;
+        // Read again, and no longer behind, though no point came of it.
+        self.trend_revision = next_trend_revision();
         self.passes += 1;
         true
     }
@@ -2860,6 +2888,16 @@ impl Session {
             },
         });
         if wants.trend {
+            // The trend changes once a second at most, and the Charts ask
+            // twice a second: one the asker holds already is left out, and
+            // said to be. It was nearly all of each snapshot (DECISIONS 48
+            // and 177).
+            doc["trend_rev"] = json!(self.trend_revision);
+            if wants.trend_held == self.trend_revision {
+                doc["trend_unchanged"] = json!(true);
+            }
+        }
+        if wants.trend && wants.trend_held != self.trend_revision {
             let points: Vec<&TrendPoint> = self.trend.iter().chain(&self.trend_newest).collect();
             // An empty row in each gap, where the Charts' lines break.
             let rows = trend_rows(&points);

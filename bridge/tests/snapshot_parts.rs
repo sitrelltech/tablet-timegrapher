@@ -129,6 +129,46 @@ fn the_parts_no_pane_draws_are_left_out() {
     assert_eq!(keys, of_all, "the beat error's, by the unlock and by the drop where each was read");
 }
 
+/// A trend the app holds already is left out of the snapshot, which says
+/// so, until the trend changes. With the Charts on show the whole trend
+/// came with every snapshot, twice a second, though it changes once a
+/// second at most, and it was most of each (DECISIONS 48 and 177).
+#[test]
+fn a_trend_held_already_is_left_out_until_it_changes() {
+    let mut s = heard(30.0, &[]);
+    let charts = Wants::from_bits(1);
+    let first = s.snapshot_for(30.0, Rows::AtTheBeat, charts);
+    let rev = first["trend_rev"].as_u64().expect("the trend's revision");
+    assert!(first["trend"]["t_s"].as_array().is_some_and(|t| !t.is_empty()), "the trend");
+    // Asked again holding it, with no new second heard: left out, and said
+    // to be. The rest is as it was.
+    let held = Wants { trend_held: rev, ..charts };
+    let again = s.snapshot_for(30.0, Rows::AtTheBeat, held);
+    assert!(again.get("trend").is_none(), "the trend held, sent again");
+    assert_eq!(again["trend_unchanged"], true);
+    assert_eq!(again["trend_rev"].as_u64(), Some(rev));
+    assert_eq!(again["cards"], first["cards"]);
+    // Average Over changed: the trend is behind, and sent again.
+    s.set_average(20.0);
+    let changed = s.snapshot_for(30.0, Rows::AtTheBeat, held);
+    assert_eq!(changed["trend"]["behind"], true, "the trend behind, sent");
+    let behind = changed["trend_rev"].as_u64().expect("its revision");
+    assert_ne!(behind, rev);
+    // Read again: sent again, and then left out again.
+    s.read_trend_now();
+    let read = s.snapshot_for(30.0, Rows::AtTheBeat, Wants { trend_held: behind, ..charts });
+    assert_eq!(read["trend"]["behind"], false, "the trend read again, sent");
+    let now = read["trend_rev"].as_u64().expect("its revision");
+    assert!(s.snapshot_for(30.0, Rows::AtTheBeat, Wants { trend_held: now, ..charts }).get("trend").is_none());
+    // A take begun since never has this one's revision.
+    let next = heard(30.0, &[]);
+    let other = next.snapshot_for(30.0, Rows::AtTheBeat, Wants { trend_held: now, ..charts });
+    assert!(other.get("trend").is_some(), "another take's trend, left out");
+    // Not asked for, nothing of it is said.
+    let none = s.snapshot_for(30.0, Rows::AtTheBeat, Wants::from_bits(0));
+    assert!(none.get("trend_rev").is_none() && none.get("trend_unchanged").is_none());
+}
+
 /// The cards show the reading at the newest whole second the figures have
 /// reached, the trend's own newest point: one reading a second.
 #[test]
