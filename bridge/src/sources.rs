@@ -526,15 +526,16 @@ impl Shared {
         let fed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut s = lock(&self.session);
             s.feed(ev);
-            (s.passes(), s.ended(), s.no_beat_due())
+            // Stored while the session is held, as a change and the trend's
+            // read store theirs. Stored after, the count of passes could go
+            // back past one the trend's thread had stored meanwhile, and the
+            // screen miss what it put until the next block (DECISIONS 146).
+            self.passes.store(s.passes(), Ordering::Relaxed);
+            self.ended.store(s.ended(), Ordering::Relaxed);
+            self.no_beat.store(s.no_beat_due(), Ordering::Relaxed);
         }));
         match fed {
-            Ok((passes, ended, no_beat)) => {
-                self.passes.store(passes, Ordering::Relaxed);
-                self.ended.store(ended, Ordering::Relaxed);
-                self.no_beat.store(no_beat, Ordering::Relaxed);
-                true
-            }
+            Ok(()) => true,
             Err(panic) => {
                 let why = panic
                     .downcast_ref::<String>()

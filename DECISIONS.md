@@ -3711,3 +3711,18 @@ microphone's queue, stays: a thread that finds its queue closed with the
 flag down takes its input to have gone (142), so the flag comes first.
 
 No test: nothing that runs has changed.
+
+### 146. The thread that feeds a take stores its count of passes while it holds the session
+
+The app draws the screen again when the bridge's count of passes moves.
+The outside review of 2026-12-06 (L02-11) found that the thread feeding a
+take stored the count, with whether the input has ended and whether Stop
+With No Beat is due, after it had let the session go, where a setting
+changed and the trend's read store theirs while they hold it. A trend
+read put in between could have its count set back, and the screen miss
+it until the next block came, a tenth of a second later, or longer while
+no sound came. They are now stored while the session is held.
+
+No test: the count goes back only when the trend's thread stores in the
+few instructions between the feed letting the session go and its own
+store, which no test can time.
