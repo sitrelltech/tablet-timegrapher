@@ -3924,3 +3924,17 @@ of their own: they read the tablet's free room, which a test cannot set.
 
 Test: `NearlyFullTest.aMicrophonesTakeStoppedForRoomIsFinishedAndHandedOnToBeKept`
 (device). It passed before too: it covers what had no test.
+
+### 157. Keeping as FLAC's count of pauses has a test
+
+The review session found, as it checked the outside review of
+2026-12-06, that the count of pauses by which keeping as FLAC begun
+before a take is heard never goes on after it (49) had no test of its
+own. A new test catches keeping mid-hour in the first of two kept takes,
+each holding its hour as a WAV, and pauses it: the hour under way is
+finished, the second take is left a WAV, and is kept once keeping is
+asked for again, as after the next Stop. No code changed.
+
+Test: `FlacKeeperTest.keepingPausedMidHourGoesOnOnlyWhenAskedAgain`
+(device). With the count's two checks taken out, it fails: the second
+take was kept straight after the pause.
