@@ -222,25 +222,33 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     /** The steady tones remembered, microphone by microphone, as the file had them when last read. */
     val tonesKnown: StateFlow<TonesKnown> = _tonesKnown.asStateFlow()
 
+    /** Held while what is remembered is read and shown, or forgotten (DECISIONS 193). */
+    private val tonesTurn = Any()
+
+    /**
+     * Read what is remembered and show it, [first] done before it in the same turn: one at a time, so
+     * what is shown last was read last. Each in a coroutine of its own, a read begun before Forget and
+     * ended after it showed the tones forgotten again (DECISIONS 193).
+     */
+    private fun showTones(first: () -> Unit = {}) = synchronized(tonesTurn) {
+        first()
+        _tonesKnown.value = try {
+            tonesKnownIn(tonesFile.absolutePath)
+        } catch (_: IllegalStateException) {
+            TonesKnown()
+        } catch (_: IllegalArgumentException) {
+            TonesKnown()
+        }
+    }
+
     /** Read what is remembered again. */
     fun refreshTones() {
-        viewModelScope.launch(Dispatchers.IO) {
-            _tonesKnown.value = try {
-                tonesKnownIn(tonesFile.absolutePath)
-            } catch (_: IllegalStateException) {
-                TonesKnown()
-            } catch (_: IllegalArgumentException) {
-                TonesKnown()
-            }
-        }
+        viewModelScope.launch(Dispatchers.IO) { showTones() }
     }
 
     /** Forget every tone found: the next take of each microphone starts from what its own sound holds. */
     fun forgetTones() {
-        viewModelScope.launch(Dispatchers.IO) {
-            tonesFile.delete()
-            _tonesKnown.value = TonesKnown()
-        }
+        viewModelScope.launch(Dispatchers.IO) { showTones { tonesFile.delete() } }
     }
 
     private val _takes = MutableStateFlow<List<TakeDoc>>(emptyList())
@@ -260,9 +268,20 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         emptyList()
     }
 
+    /** Held while the Takes folder is read and what it holds shown (DECISIONS 193). */
+    private val takesTurn = Any()
+
+    /**
+     * Read the Takes folder and show what it holds, one read at a time, so what is shown last was read
+     * last: each place read and showed it in a coroutine of its own, and a read begun before a Delete
+     * that ended after it put the take deleted back in the list, where opening it failed
+     * (DECISIONS 193).
+     */
+    private fun showTakes() = synchronized(takesTurn) { _takes.value = listTakes() }
+
     /** Read the Takes folder again. */
     fun refreshTakes() {
-        viewModelScope.launch(Dispatchers.IO) { _takes.value = listTakes() }
+        viewModelScope.launch(Dispatchers.IO) { showTakes() }
     }
 
     /** Open a kept take again on the bench: its sound, with its own watch, calibre and positions. */
@@ -350,7 +369,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
                     // still the one opened: a take begun since is left as it is.
                     engine.clear()
                 }
-                _takes.value = listTakes()
+                showTakes()
             } finally {
                 // Once the list no longer holds it.
                 _deleting.update { it - take.dir }
@@ -633,7 +652,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
                 _transfer.value = null
                 _packing.value = false
             }
-            _takes.value = listTakes()
+            showTakes()
             // An hour brought in as a WAV is kept as FLAC, as a take's last hour is after Stop (DECISIONS 49).
             FlacKeeper.keepPending(takesDir)
             _transferReport.value = TransferReport(
@@ -770,7 +789,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             _kept.value = false
             engine.report("The take could not be moved into Takes.")
         }
-        _takes.value = listTakes()
+        showTakes()
     }
 
     fun update(change: (AppSettings) -> AppSettings) = store.update(change)
@@ -944,7 +963,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             // The last take that was not kept goes now; one left unstopped and to be kept is kept, and
             // said as the app's start says it: it was kept here without a word (DECISIONS 152).
             val rescued = if (recording) scratch.tidy(clear = true) else 0
-            if (rescued > 0) _takes.value = listTakes()
+            if (rescued > 0) showTakes()
             // Said once the take begins, which clears the status line first.
             val said = listOfNotNull(rescued.takeIf { it > 0 }?.let(::keptSaid), roomWarning)
             if (said.isNotEmpty()) engine.report(said.joinToString(" "))
@@ -1113,7 +1132,7 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
             val kept = engine.inTurn { scratch.tidy(clear = false) }
             if (!listening) FlacKeeper.keepPending(takesDir)
             if (kept > 0) {
-                _takes.value = listTakes()
+                showTakes()
                 engine.report(keptSaid(kept))
             }
         }

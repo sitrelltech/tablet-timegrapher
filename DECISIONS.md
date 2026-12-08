@@ -4662,3 +4662,21 @@ stays, where before it was deleted under the read.
 waits on its hour being kept as FLAC, then opened: the bench stays idle
 and says why, where before the take opened. The exports folder has no
 test: the race needs a Share within milliseconds of the app's start.
+
+### 193. The take list and the tones remembered are shown as last read
+
+The outside review of 2026-12-06 (L02-15) found that six places read the
+Takes folder and showed what it held, each in a coroutine of its own, and
+the Takes pane asks for a read at every change of the take's phase. A read
+begun before a Delete and ended after the Delete's own read put the take
+deleted back in the list until the next read, and Open on it failed. The
+tones remembered, as Settings shows them, had the same race with Forget.
+
+Every place now reads the list and shows it through one helper that holds
+a lock from the read to its showing, so what is shown last was read last.
+The tones are read and shown the same way, and Forget deletes them in the
+same turn, before its read.
+
+No test: the slip needs one read held up between reading the folder and
+showing it while another runs whole, which a test cannot bring about
+from outside the code.
