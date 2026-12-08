@@ -12,7 +12,7 @@
 //! a break is moved on by the time lost there. Nothing is read again; the
 //! beats keep core's numbers.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use timegrapher_core as tg;
 
@@ -108,14 +108,55 @@ impl TakeClock {
     }
 }
 
-/// The last `seconds` of a take's sound, the last of its `files` read to
-/// its end: what the Scope draws of an opened take, whose engine, made from
-/// the beats read, keeps no sound of its own. None where it can't be read,
-/// or where `closed` says the take was let go meanwhile.
+/// The last `seconds` of a take's sound, from the last of its `files`:
+/// what the Scope draws of an opened take, whose engine, made from the
+/// beats read, keeps no sound of its own. A WAV of 16-bit sound, as the
+/// recorder writes a take's, is read from where they start ([`wav_tail`]);
+/// any other file is read to its end. None where it can't be read, or
+/// where `closed` says the take was let go meanwhile.
 pub fn tail_of(files: &[PathBuf], seconds: f64, closed: impl Fn() -> bool) -> Option<Vec<f32>> {
     let last = files.last()?;
-    let info = tg::audio::info(&tg::audio::kept_path(last).unwrap_or_else(|| last.clone())).ok()?;
+    let on_disk = tg::audio::kept_path(last).unwrap_or_else(|| last.clone());
+    let info = tg::audio::info(&on_disk).ok()?;
     let keep = (seconds.max(0.0) * f64::from(info.sample_rate)) as usize;
+    match wav_tail(&on_disk, keep) {
+        Some(tail) => (!closed()).then_some(tail),
+        None => streamed_tail(last, keep, closed),
+    }
+}
+
+/// The last `keep` frames of the WAV at `path`, as core streams a WAV
+/// (`audio::stream_while`) but from where they start: hound's reader moved
+/// there, as the desktop app reads a stretch of a WAV, and nothing before
+/// them read. Only for 16-bit sound, which the reader moves through as it
+/// is stored; None for any other file, or where it can't be read so.
+fn wav_tail(path: &Path, keep: usize) -> Option<Vec<f32>> {
+    if !tg::flac::is_wav(path) {
+        return None;
+    }
+    let mut wav = tg::audio::open_wav(path).ok()?;
+    let spec = wav.spec();
+    if spec.bits_per_sample != 16 {
+        return None;
+    }
+    let ch = usize::from(spec.channels.max(1));
+    let frames = wav.duration();
+    let keep = u32::try_from(keep).unwrap_or(u32::MAX).min(frames);
+    wav.seek(frames - keep).ok()?;
+    let scale = 1.0 / (1u64 << (spec.bits_per_sample - 1)) as f32;
+    let raw: Vec<f32> = wav
+        .samples::<i32>()
+        .take(keep as usize * ch)
+        .map(|s| s.map(|v| v as f32 * scale))
+        .collect::<Result<_, _>>()
+        .ok()?;
+    Some(raw.chunks_exact(ch).map(|f| f.iter().sum::<f32>() / ch as f32).collect())
+}
+
+/// The last `keep` frames of the take's sound file `last`, read to its
+/// end: a file [`wav_tail`] can't read. None where it can't be read, or
+/// where `closed` says the take was let go meanwhile.
+fn streamed_tail(last: &Path, keep: usize, closed: impl Fn() -> bool) -> Option<Vec<f32>> {
     let mut tail: Vec<f32> = Vec::with_capacity(2 * keep + (1 << 16));
     let mut let_go = false;
     tg::audio::stream_while(last, 1 << 16, |block| {
@@ -156,5 +197,36 @@ mod tests {
         assert_eq!(clock.at(40.0), 45.0);
         assert_eq!(clock.stretches(), vec![(20.0, 23.0), (38.0, 40.0)]);
         assert_eq!(clock.lost_s(), 5.0);
+    }
+
+    /// The last seconds of a take's WAV read from where they start are the
+    /// samples it gave read to its end: six of its ten, more than it holds
+    /// (the whole of it) and none; and none where the take was let go
+    /// (DECISIONS 188).
+    #[test]
+    fn a_wavs_last_seconds_read_from_where_they_start_are_those_read_to_its_end() {
+        let dir = std::env::temp_dir().join(format!("tg-tail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let wav = dir.join("audio-001.wav");
+        let rate = 48_000;
+        let samples: Vec<f32> = (0..10 * rate).map(|i| (i as f32 * 0.37).sin() * 0.8).collect();
+        tg::audio::write_wav(&wav, &tg::audio::Audio { samples, sample_rate: rate }).unwrap();
+        for seconds in [6.0, 12.0, 0.0] {
+            let keep = (seconds * f64::from(rate)) as usize;
+            let sought = wav_tail(&wav, keep).expect("read from where they start");
+            let streamed = streamed_tail(&wav, keep, || false).expect("read to its end");
+            let apart = sought.iter().zip(&streamed).position(|(a, b)| a != b);
+            assert!(
+                sought.len() == streamed.len() && apart.is_none(),
+                "{seconds} s: {} samples and {}, first apart at {apart:?}",
+                sought.len(),
+                streamed.len()
+            );
+            assert_eq!(sought.len(), keep.min(10 * rate as usize), "{seconds} s");
+            assert!(tail_of(&[wav.clone()], seconds, || false) == Some(sought), "{seconds} s");
+        }
+        assert!(tail_of(&[wav.clone()], 6.0, || true).is_none(), "let go");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -4552,3 +4552,23 @@ before, `synthetic::a_gap_in_a_live_input_is_a_break_as_record_takes_it`,
 `a_take_with_breaks_opens_again_with_them`,
 `a_take_moved_to_another_microphone_breaks_there` and
 `a_microphone_that_keeps_cutting_out_is_said_to` (bridge).
+
+### 188. An opened take's last seconds read from where they start
+
+The review of 1e475e7 (105) found that the six seconds of an opened
+take's sound the Scope draws (105) were read from the whole of its last
+sound file, up to an hour of it, decoded to its end to keep only those. A
+WAV of 16-bit sound, as the recorder writes a take's, is now read from
+where they start, its reader moved there as the desktop app reads a
+stretch of a WAV; the samples are the same. Any other file, a FLAC or a
+WAV of another kind, is read to its end as before: core reads a FLAC
+only from its start, and a kept take's hours are kept as FLACs after
+Stop, so this helps most a take opened before they are. On a desktop
+the last six seconds of an hour's WAV (48 kHz, 345.6 MB) took 2.2 to
+3.9 s read to its end, and take 3 to 10 ms now.
+
+Test: `whole::tests::a_wavs_last_seconds_read_from_where_they_start_are_those_read_to_its_end`
+(bridge): ten seconds of a WAV as the recorder writes one. Its last six,
+more than it holds and none, read from where they start, are the samples
+read to its end gave, and a take let go gets none. With the reader moved
+one frame early it fails at the first sample.
