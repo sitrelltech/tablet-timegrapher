@@ -4911,3 +4911,30 @@ Test: `OpenedFromTakesTest` (unit): an opened take starting after a
 microphone's take is opened, and a microphone's take starting after an
 opened take is not; once the take's snapshot has come, it goes by that.
 With the snapshot alone put back, the first two failed.
+
+### 202. The Position card goes by the take, not by the last take's snapshot
+
+Raised by the review of 198-201 (2026-12-08), as optional, and of the
+same kind as 201: whether the Position card only shows the position
+(179), and which position it shows, went by the snapshot alone, the last
+take's in a take's first moments. An opened take begun after a
+microphone's take could be set then, where a pick set only Settings'
+position, the next take's, the bridge leaving a take read whole as it is
+(179); a microphone's take begun after an opened take stayed locked on
+the opened take's position until its first snapshot.
+
+Until a take's first snapshot the card now goes by the kind the engine
+noted as the take began (198). A take opened from Takes is locked, on
+the first position it was heard in as Takes lists it (where the list is
+empty, the one it ended in); a take heard here shows the position
+picked, which it begins in. Then by the snapshot, as before. A Positions
+Test's first moments are as they were: the note does not say a test is
+starting, and the card is locked once the test's first snapshot says it
+runs.
+
+Test: `PositionShownTest.aTakesFirstMomentsGoByTheTakeNotTheLastTakesSnapshot`
+(unit). With the note left unused it failed at its first check: an
+opened take starting after a microphone's take was shown as (CU, set),
+not (DU, locked). The bench screen's wiring, which reads the note and
+the opened take's positions, has no test of its own, as the Save icon's
+in 200 has none.

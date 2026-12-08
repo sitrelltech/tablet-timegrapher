@@ -417,9 +417,19 @@ internal fun benchGiven(snapshot: Snapshot?, settings: AppSettings): Given =
  * The position the Position card shows, and whether it only shows it. As the desktop app's card, it
  * sets none while a Positions Test runs, which sets them itself, nor on a take opened from Takes, whose
  * positions are its history, and it shows that take's (DECISIONS 179). A take heard here and
- * stopped can still be set: the position picked is the next take's (DECISIONS 52).
+ * stopped can still be set: the position picked is the next take's (DECISIONS 52). Until a take's
+ * first snapshot comes, the snapshot is the last take's, and the card went by it: the take is known
+ * then by the kind the engine noted as it began, [noted], and shows the position it begins in, the
+ * one picked or, opened from Takes, the first it was heard in, [openedFrom] (DECISIONS 202).
  */
-internal fun positionShown(phase: Phase, snapshot: Snapshot?, picked: String): Pair<String, Boolean> {
+internal fun positionShown(
+    phase: Phase,
+    snapshot: Snapshot?,
+    picked: String,
+    noted: String? = null,
+    openedFrom: String? = null,
+): Pair<String, Boolean> {
+    if (noted != null) return if (noted == "take") (openedFrom ?: picked) to true else picked to false
     val locked = snapshot?.test?.running == true || snapshot?.source?.kind == "take"
     // While a take is heard, or one opened is on show, the position it is in; otherwise the one picked for the next take.
     val shown = if (phase == Phase.Listening || locked) snapshot?.position?.code ?: picked else picked
@@ -475,7 +485,15 @@ private fun ReadingsCards(
     }
 
     // The position the take is in, or the one picked for the next take; not set here during a test or on an opened take.
-    val (shownPosition, positionLocked) = positionShown(phase, snapshot, settings.position)
+    // In a take's first moments, by the kind the engine noted as it began, and an opened take's first
+    // position as Takes lists it (DECISIONS 202).
+    val (shownPosition, positionLocked) = positionShown(
+        phase,
+        snapshot,
+        settings.position,
+        noted = vm.engine.kindBeforeSnapshot,
+        openedFrom = vm.openedTake.value?.let { it.positions.firstOrNull() ?: it.position },
+    )
 
     @Composable
     fun position(m: Modifier) =
