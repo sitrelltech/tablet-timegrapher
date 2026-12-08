@@ -4858,3 +4858,35 @@ saved; before the change nothing was said. That the file goes has no
 test: the test's place is a file of its own, given as a file:// address
 as the restore test gives one, and Android deletes only a document its
 provider gave, so the file stays whatever the app does.
+
+### 200. A Save pressed as a take begins is kept
+
+Found while fixing 198, and taken further in its review (2026-12-08):
+what the bench says of a take (whether it is kept, the take opened, and
+the take kept in Takes and whether it was deleted there) was set in the
+start's turn only once the last take had closed (155). From the take
+being said to be Starting to then, the whole of the last take's close:
+
+- Save pressed was undone, and the take saved was let go at its Stop,
+  unsaid. Since 198 Save is taken then for the first take, and after
+  the demo watch, a file or an opened take, where it was refused.
+- For a microphone's take after another, Save marked the last take's
+  folder, still the engine's then, and the start kept that take in Takes
+  in place of the one saved.
+- The Back sheet said "It is kept in Takes." by the last take's.
+
+It is now set as the take is said to be Starting, still in the start's
+turn, after a start can be refused, so 155 holds. The engine lets go of
+the last take's folder then too: a Save pressed as the take begins marks
+the take's own folder as it is made, or once it is. The tidying and its
+words stay where they were, once the last take has closed. The Save icon
+is lit for a microphone's take kept from its start, by the kind noted
+(198), where it waited for the take's first snapshot to name its
+folder; that has no test, being drawn from the note on the screen's own
+bench.
+
+Test: `KeptTakeTest.aTakeSavedAsItBeginsIsKept` (device): a microphone's
+take after another, Save pressed inside the change of the phase to
+Starting (a watch on `Dispatchers.Unconfined`), before the last take
+closes. The take saved is kept, and Takes gains it alone; before the
+change Takes gained the last take in its place.

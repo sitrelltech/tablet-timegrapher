@@ -544,7 +544,9 @@ private fun ReadingsCards(
         onToggle = onToggle,
         onAverage = { menu = Menu.Average },
         modifier = m,
-        kept = kept && snapshot?.status?.takeDir != null,
+        // A microphone's take is lit from its start, by the kind noted until its first snapshot names
+        // its folder (DECISIONS 200).
+        kept = kept && (vm.engine.kindBeforeSnapshot == "microphone" || snapshot?.status?.takeDir != null),
         saveRefused = vm.saveRefused(phase),
         onSave = vm::keepTake,
         averageMenu = {

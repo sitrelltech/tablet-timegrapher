@@ -263,10 +263,11 @@ class Engine {
     }
 
     /**
-     * Start a take. [lengthSeconds] 0 runs until [stop]. [beforeStart] is run first, once the take
-     * before has finished and before this one is opened: where the takes are written is tidied then,
-     * and what the bench says of the take is set. A start asked for while a take begins or listens
-     * is refused, and [beforeStart] is not run.
+     * Start a take. [lengthSeconds] 0 runs until [stop]. [starting] is run first, in the start's turn,
+     * as the take is said to be Starting: what the bench says of the take is set then, so a Save
+     * pressed as it begins is this take's. [beforeStart] is run next, once the take before has
+     * finished and before this one is opened: where the takes are written is tidied then. A start
+     * asked for while a take begins or listens is refused, and neither is run.
      */
     fun start(
         input: Input,
@@ -274,10 +275,11 @@ class Engine {
         lengthSeconds: Int,
         /** How much room is left where the take is written, for a take written as it is heard. */
         room: (() -> Long)? = null,
+        starting: () -> Unit = {},
         beforeStart: () -> Unit = {},
     ) {
         work.launch(Dispatchers.IO) {
-            gate.withLock { startLocked(input, config, lengthSeconds, room, beforeStart) }
+            gate.withLock { startLocked(input, config, lengthSeconds, room, starting, beforeStart) }
         }
     }
 
@@ -286,16 +288,25 @@ class Engine {
         config: SessionConfig,
         lengthSeconds: Int,
         room: (() -> Long)?,
+        starting: () -> Unit,
         beforeStart: () -> Unit,
     ) {
         if (_phase.value == Phase.Listening || _phase.value == Phase.Starting) return
         // Set in the start's turn, once it is the take beginning: set as it was asked for, a start
         // refused here gave the take listening its own room, or none (DECISIONS 155).
         roomLeft = room
+        // No folder of this take's yet: Save pressed as it begins marks the take's own once it is made.
+        // Let go only once the last take had closed, it was the last take's, which Save marked and the
+        // start then kept in place of this one (DECISIONS 200).
+        takeFolder = null
         // The take's kind, noted before it is said to be Starting: what reads the bench again as the
         // phase changes knows the take by it until its first snapshot comes (DECISIONS 198).
         val noted = Unseen(kindOf(input))
         unseen.set(noted)
+        // What the bench says of the take, set as it is said to be Starting. Set once the last take had
+        // closed, it undid a Save pressed as the take began, and the take saved was let go at its Stop
+        // (DECISIONS 200).
+        starting()
         _phase.value = Phase.Starting
         _problem.value = null
         _note.value = null
@@ -307,7 +318,6 @@ class Engine {
         _scope.value = null
         _positions.value = null
         lengthS = lengthSeconds
-        takeFolder = null
         try {
             beforeStart()
             when (input) {
