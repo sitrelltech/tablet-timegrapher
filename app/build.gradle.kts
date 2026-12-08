@@ -154,6 +154,12 @@ val cargoNdk by tasks.registering(Exec::class) {
         "-o", out.asFile.absolutePath,
         "rustc", "--release", "--locked", "--lib", "--crate-type", "cdylib",
     )
+    // Linked with the NDK pinned above (ndkVersion), where the Android plugin finds it: cargo-ndk
+    // takes ANDROID_NDK_HOME before all else and, with none set, the newest NDK under the SDK,
+    // which need not be the one pinned. Asked for only as the task runs, so a build with
+    // -PskipCargo needs no NDK (DECISIONS 136).
+    val ndk = androidComponents.sdkComponents.ndkDirectory
+    doFirst { (this as Exec).environment("ANDROID_NDK_HOME", ndk.get().asFile.absolutePath) }
     inputs.dir(bridge.dir("src"))
     inputs.files(bridge.file("Cargo.toml"), bridge.file("Cargo.lock"), bridge.file("build.rs"))
     outputs.dir(out)

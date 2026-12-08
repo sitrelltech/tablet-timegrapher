@@ -3540,3 +3540,21 @@ Test: the test itself (device), run against an engine made to drop
 every change of Average Over after its first 400: before the change it
 passed; it now fails at round 1, finding 30 s where 10 s was the last
 change made.
+### 136. The library is linked with the NDK the build pins
+
+The outside review of 2026-12-06 (F7) found that the build's `cargoNdk`
+task gave cargo-ndk no NDK, so it took the one `ANDROID_NDK_HOME` names in
+the shell or, with none set, the newest NDK under the SDK: not always the
+27.1 that `ndkVersion` pins for the rest of the build. This computer, with
+27.0 and 27.1 installed, got 27.1 by luck. The task now gives cargo-ndk
+`ANDROID_NDK_HOME` from the Android plugin's own NDK directory for
+`ndkVersion`, asked for only as the task runs, so a build with
+`-PskipCargo` still needs no NDK. Cargo does not see which NDK links the
+library (the linker it is given is cargo-ndk itself), so a library linked
+with another NDK is linked again only once the bridge changes.
+
+No test: which NDK links the library is not anything the app's tests
+can see. With `ANDROID_NDK_HOME` naming NDK 27.0 in the shell, cargo-ndk,
+asked to say what it found (`-v`), found 27.0 before the change and 27.1
+after it, and the library's own note of its NDK read r27 before and r27b
+after.
