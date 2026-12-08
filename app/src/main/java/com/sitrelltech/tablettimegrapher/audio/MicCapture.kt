@@ -141,15 +141,21 @@ class MicCapture(
         on: MutableList<String>,
     ) {
         if (!available) return
-        try {
-            val e = create() ?: return
-            effects += e
-            // Listed as off only where Android answers that it switched it off and it reads off; one
-            // left on is said to be on (DECISIONS 133).
-            if (e.setEnabled(false) == AudioEffect.SUCCESS && !e.enabled) off += name else on += name
+        val e = try {
+            create()
         } catch (_: RuntimeException) {
             // An effect the tablet lists but will not hand over: nothing to switch off.
+            null
+        } ?: return
+        effects += e
+        // Listed as off only where Android answers that it switched it off and it reads off; one left
+        // on, or that throws when asked, is said to be on (DECISIONS 133).
+        val switchedOff = try {
+            e.setEnabled(false) == AudioEffect.SUCCESS && !e.enabled
+        } catch (_: RuntimeException) {
+            false
         }
+        if (switchedOff) off += name else on += name
     }
 
     /** Open the microphone. Throws with the reason when it cannot be opened. */

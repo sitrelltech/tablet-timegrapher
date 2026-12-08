@@ -3508,8 +3508,9 @@ the microphone's automatic gain, noise suppression and echo cancelling
 were listed as switched off whatever Android answered when asked to
 switch them off, and the Signal pane said so under Switched Off. An
 effect is now listed there only where Android answered that it was
-switched off and says it is off. One it leaves on is named on the pane
-under Still On, and Switched Off then says Nothing rather than that
+switched off and says it is off. One it leaves on, or one that throws
+when asked to switch off once it has been handed over, is named on the
+pane under Still On, and Switched Off then says Nothing rather than that
 there was nothing to switch off.
 
 No test: no tablet or emulator tried refuses to switch an effect off,
