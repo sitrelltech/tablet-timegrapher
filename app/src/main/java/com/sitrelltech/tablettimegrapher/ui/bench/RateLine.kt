@@ -6,6 +6,42 @@ import kotlin.math.floor
 import kotlin.math.min
 
 /**
+ * What the rate line is laid through, worked out once for each snapshot
+ * and not on each move of the pen (DECISIONS 160): the stretch being
+ * read, the slope of the reading's rate, and what each beat says of where
+ * the line lies, added up from the first beat, so that a drawing finds the
+ * line through the beats on its paper in a few steps and not one a beat.
+ */
+internal class RateFit(private val time: DoubleArray, leadMs: FloatArray, cuts: List<Double>, rateSPerDay: Double) {
+    /** ms of lead gained each second at this rate. */
+    val slope = rateSPerDay * 1000.0 / 86_400.0
+
+    /** The newest beat, seconds: the line goes no further. */
+    val last: Double = if (time.isEmpty()) 0.0 else time[time.size - 1]
+
+    /** Where the stretch being read began: the latest break, move or settle's end. */
+    val since: Double = cuts.filter { it <= last }.maxOrNull() ?: 0.0
+
+    /** What the beats before each say of the line's lead at 0 s, ms, added up. */
+    private val sums = DoubleArray(time.size + 1).also { s ->
+        for (i in time.indices) s[i + 1] = s[i] + (leadMs[i] - slope * time[i])
+    }
+
+    /** The line's lead at 0 s, ms, laid through the beats from [from] seconds on; null with fewer than eight. */
+    fun offset(from: Double): Double? {
+        // The first beat at or after it.
+        var lo = 0
+        var hi = time.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (time[mid] < from) lo = mid + 1 else hi = mid
+        }
+        val n = time.size - lo
+        return if (n < 8) null else (sums[time.size] - sums[lo]) / n
+    }
+}
+
+/**
  * The straight pieces of the line whose lead is [offset] + [slope] × t ms,
  * from [from] to [to] seconds, on a paper [half] ms either side of its
  * centre. It is folded into the paper's width as the beats are (`wrap`):

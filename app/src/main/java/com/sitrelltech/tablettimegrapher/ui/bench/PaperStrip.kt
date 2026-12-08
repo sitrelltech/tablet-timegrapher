@@ -219,8 +219,9 @@ fun PaperStrip(
     val measurer = rememberTextMeasurer(cacheSize = 64)
     val heardS = snapshot?.recordedS ?: 0.0
     val steady = smooth && snapshot?.listening == true
-    // What the beats come to on the paper is worked out for each snapshot, not for each move of the pen.
-    val rows = remember(snapshot?.strip, snapshot?.test?.unused) {
+    // What the beats come to on the paper is worked out for each snapshot, not for each move of the pen,
+    // and the rows' middles only for a line through each row (DECISIONS 160).
+    val rows = remember(snapshot?.strip, snapshot?.test?.unused, lines) {
         val strip = snapshot?.strip ?: return@remember StripRows.EMPTY
         val notUsed = snapshot.test?.unused.orEmpty().filter { !it.settling }
         StripRows(
@@ -228,15 +229,24 @@ fun PaperStrip(
             cuts = (strip.breaks + strip.moves.map { it.atS } + strip.settles.mapNotNull { it.getOrNull(1) }).toDoubleArray(),
             faintSpans = strip.settles.filter { it.size >= 2 }.map { it[0] to it[1] } + notUsed.map { it.fromS to it.toS },
             periodS = strip.periodS,
+            lines = lines,
         )
     }
-    val ink = remember(rows) { BeatInk(rows.size) }
+    // One for the strip, kept from snapshot to snapshot: its arrays grow only as the beats outgrow them.
+    val ink = remember { BeatInk() }
     val pen = rememberPen(heardS, steady, still, rows::after)
     val small = Type.small()
     val heading = Type.heading()
     val secondary = Type.secondary()
     val rate = remember(snapshot) {
         snapshot?.reading?.get("rate_s_per_day")?.jsonPrimitive?.doubleOrNull
+    }
+    // What the rate line is laid through, worked out for each snapshot too.
+    val fit = remember(snapshot?.strip, rate, rateLine) {
+        val strip = snapshot?.strip
+        if (!rateLine || rate == null || strip == null) return@remember null
+        val cuts = strip.breaks + strip.moves.map { it.atS } + strip.settles.mapNotNull { it.getOrNull(1) }
+        RateFit(strip.beats.time, strip.beats.leadMs, cuts, rate)
     }
     // What lies under the beats (the grid and its words) changes on a still paper with no position
     // track only as the pen passes a mark of the time axis: it goes by the pen's whole seconds, so it
@@ -302,7 +312,7 @@ fun PaperStrip(
                 drawBeats(g, rows, ink, strip.periodS, p, lines)
                 // Over the beats, as the desktop's strip draws them: the overlays, then the rate line.
                 for (s in scales) drawOverlayLine(g, s)
-                if (rateLine && rate != null) drawRateLine(g, strip, rate, ink, p)
+                if (fit != null) drawRateLine(g, fit, ink, p)
             }
             drawKey(g, p, measurer, small)
         }
@@ -750,24 +760,27 @@ private fun DrawScope.drawUnused(g: Geometry, unused: List<Unused>, p: Palette, 
 }
 
 /** The beats of one colour and strength, to be drawn in one go: x and y by turns. */
-private class Dots(most: Int) {
-    val xy = FloatArray(2 * most)
+private class Dots {
+    var xy = FloatArray(0)
+        private set
     var count = 0
 
     fun add(at: Offset) {
+        // More beats than there is room for: twice the room, kept for the snapshots after.
+        if (count + 2 > xy.size) xy = xy.copyOf(max(2 * xy.size, 64))
         xy[count++] = at.x
         xy[count++] = at.y
     }
 }
 
 /** The pieces of one line of one strength, to be drawn in one go: each its two ends, x and y by turns. */
-private class Segments(most: Int) {
-    var xy = FloatArray(4 * most)
+private class Segments {
+    var xy = FloatArray(0)
         private set
     var count = 0
 
     fun add(from: Offset, to: Offset) {
-        // More pieces than there is room for (the rate line's, which no beat count bounds): twice the room.
+        // More pieces than there is room for: twice the room, kept for the snapshots after.
         if (count + 4 > xy.size) xy = xy.copyOf(max(2 * xy.size, 64))
         xy[count++] = from.x
         xy[count++] = from.y
@@ -776,16 +789,21 @@ private class Segments(most: Int) {
     }
 }
 
-/** What the beats are drawn with, kept from frame to frame so that drawing them makes nothing to throw away. */
-private class BeatInk(most: Int) {
+/**
+ * What the beats are drawn with, kept from frame to frame and from snapshot to snapshot so that
+ * drawing them makes nothing to throw away. It was made anew for each snapshot, with room for
+ * all its beats; each array now grows only when there are more to draw than it holds
+ * (DECISIONS 160).
+ */
+private class BeatInk {
     /** By side, then whether faint, then whether on the page before. */
-    val dots = Array(8) { Dots(most) }
+    val dots = Array(8) { Dots() }
 
     /** By side, then whether on the page before. */
-    val lines = Array(4) { Segments(most) }
+    val lines = Array(4) { Segments() }
 
     /** The rate line's pieces: on the page being drawn, then on the page before. */
-    val rate = Array(2) { Segments(0) }
+    val rate = Array(2) { Segments() }
     val paint = android.graphics.Paint().apply {
         isAntiAlias = true
         style = android.graphics.Paint.Style.STROKE
@@ -891,30 +909,16 @@ private fun DrawScope.drawRowLines(g: Geometry, rows: StripRows, ink: BeatInk, p
 
 /**
  * The line a watch at the reading's rate draws: core's rate as a slope,
- * laid through the newest stretch's beats. It goes to the screen as its
- * straight pieces ([foldedLine]), those of one strength in one call.
+ * laid through the newest stretch's beats on the paper ([RateFit]). It goes
+ * to the screen as its straight pieces ([foldedLine]), those of one
+ * strength in one call.
  */
-private fun DrawScope.drawRateLine(g: Geometry, strip: Strip, rateSPerDay: Double, ink: BeatInk, p: Palette) {
-    val beats = strip.beats
-    if (beats.size < 8) return
-    // The stretch being read: since the latest break, move or settle's end.
-    val cuts = strip.breaks + strip.moves.map { it.atS } + strip.settles.mapNotNull { it.getOrNull(1) }
-    val since = cuts.filter { it <= beats.time[beats.size - 1] }.maxOrNull() ?: 0.0
-    val from = max(since, g.time.oldest)
-    // ms of lead gained each second at this rate.
-    val slope = rateSPerDay * 1000.0 / 86_400.0
-    var sum = 0.0
-    var n = 0
-    for (i in 0 until beats.size) {
-        val t = beats.time[i]
-        if (t < from) continue
-        sum += beats.leadMs[i] - slope * t
-        n++
-    }
-    if (n < 8) return
-    val offset = sum / n
+private fun DrawScope.drawRateLine(g: Geometry, fit: RateFit, ink: BeatInk, p: Palette) {
+    val from = max(fit.since, g.time.oldest)
+    val offset = fit.offset(from) ?: return
+    val slope = fit.slope
     // Through the beats it was laid on, and no further: not into time still to come.
-    val to = min(beats.time[beats.size - 1], g.time.newest)
+    val to = min(fit.last, g.time.newest)
     if (to <= from) return
     // A line that would cross the paper more often than the paper has pixels along it is a
     // hatch, not a line, and is left out.

@@ -29,6 +29,8 @@ internal class StripRows(
     faintSpans: List<Pair<Double, Double>> = emptyList(),
     /** The beat period, seconds: a gap of more than three of them also ends a run. */
     periodS: Double? = null,
+    /** Whether a line is drawn through each row: without one, no beat's middle is worked out. */
+    lines: Boolean = true,
     val smoothS: Double = LINE_S,
 ) {
     val size: Int = time.size
@@ -53,9 +55,11 @@ internal class StripRows(
             if (faint[i] != faint[i - 1]) next++
             run[i] = next
         }
-        val near = FloatArray(MOST_NEAR)
+        // Each middle is a sort of the beats about it: none is worked out for a line not drawn
+        // (DECISIONS 160).
+        val near = FloatArray(if (lines) MOST_NEAR else 0)
         for (i in 0 until size) {
-            if (faint[i]) {
+            if (!lines || faint[i]) {
                 middle[i] = Float.NaN
                 continue
             }

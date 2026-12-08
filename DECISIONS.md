@@ -3985,3 +3985,30 @@ long and ±1 ms wide, where a step of 3 dp passes half the width, every
 piece runs the slope's way and together they cover the line from end to
 end. With the steps put back, a piece ran down from +1.00 to +0.51 ms on
 a rising line.
+
+### 160. The strip works out only what it draws, and keeps what it draws with
+
+The outside review of 2026-12-06 (D03, and LT11's second part) found
+three costs the strip paid for nothing. The middle of each row about
+every beat, a small sort for each beat, was worked out with A Line
+Through Each Row off, when no line is drawn. What the beats are drawn
+with (`BeatInk`, with room in its arrays for every beat) was made anew
+for each snapshot, twice a second, the beats being a new object each
+time: some 384 KB a snapshot on a strip of 5 min at 36,000 bph. And the
+rate line's stretch and the mean of the beats it is laid through were
+worked out again on every move of the pen, from every beat.
+
+The middles are now worked out only for a line that is drawn
+(`StripRows(lines = ...)`), and again when the switch changes. One
+`BeatInk` is kept for the strip, each of its arrays grown only when
+there are more beats to draw than it holds. The rate line's stretch and
+what each beat says of where it lies are worked out once for each
+snapshot (`RateFit`), so that a move of the pen finds the line through
+the beats on its paper in a few steps. Nothing drawn changes.
+
+Test: `StripRowsTest.withNoLineThroughTheRowsNoMiddleIsWorkedOut` (unit):
+with no line through the rows no beat's middle is worked out, and the
+runs and the faint beats are as they are with the lines; before the
+change every middle was worked out. The other two are costs only;
+`RateLineTest.theLineLiesThroughTheBeatsFromWhereItIsLaid` checks that
+the sums give the mean each drawing had worked out.

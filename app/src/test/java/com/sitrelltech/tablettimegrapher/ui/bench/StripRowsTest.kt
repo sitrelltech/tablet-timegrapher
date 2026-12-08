@@ -69,6 +69,18 @@ class StripRowsTest {
     }
 
     @Test
+    fun withNoLineThroughTheRowsNoMiddleIsWorkedOut() {
+        val (time, lead, side) = beats(10.0, tick = 2f, tock = 1f) { 0f }
+        val rows = StripRows(time, lead, side, cuts = doubleArrayOf(5.0), faintSpans = listOf(1.0 to 2.0), periodS = 1 / 6.0, lines = false)
+        assertTrue("no beat's middle", rows.middle.all { it.isNaN() })
+        // What the dots are drawn by is as it is with the lines.
+        val with = StripRows(time, lead, side, cuts = doubleArrayOf(5.0), faintSpans = listOf(1.0 to 2.0), periodS = 1 / 6.0)
+        assertEquals(with.faint.toList(), rows.faint.toList())
+        assertEquals(with.run.toList(), rows.run.toList())
+        assertFalse(with.middle.all { it.isNaN() })
+    }
+
+    @Test
     fun beatsThatAreInNoReadingAreInNoLine() {
         val (time, lead, side) = beats(10.0, tick = 0f, tock = 0f) { 0f }
         val rows = StripRows(time, lead, side, faintSpans = listOf(2.0 to 4.0), periodS = 1 / 6.0)

@@ -3,6 +3,7 @@
 package com.sitrelltech.tablettimegrapher.ui.bench
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -61,6 +62,26 @@ class RateLineTest {
             assertEquals(e.t1, p.t1, 1e-9)
             assertEquals(e.lead1, p.lead1, 1e-9)
         }
+    }
+
+    @Test
+    fun theLineLiesThroughTheBeatsFromWhereItIsLaid() {
+        // Beats a sixth of a second apart, gaining 0.1 ms a second, scattered either way.
+        val time = DoubleArray(120) { it / 6.0 }
+        val lead = FloatArray(120) { (2.0 + 0.1 * time[it] + if (it % 2 == 0) 0.05 else -0.05).toFloat() }
+        val fit = RateFit(time, lead, cuts = listOf(3.0, 25.0), rateSPerDay = 0.1 * 86_400.0 / 1000.0)
+        assertEquals(0.1, fit.slope, 1e-12)
+        // The stretch read began at the latest cut up to the newest beat.
+        assertEquals(3.0, fit.since, 0.0)
+        assertEquals(time.last(), fit.last, 0.0)
+        // The mean of what the beats from there say, as each drawing worked it out.
+        for (from in listOf(3.0, 7.25, 15.0)) {
+            val on = time.indices.filter { time[it] >= from }
+            val mean = on.sumOf { lead[it] - fit.slope * time[it] } / on.size
+            assertEquals(mean, fit.offset(from)!!, 1e-9)
+        }
+        // Fewer than eight beats to lay it through: no line.
+        assertNull(fit.offset(19.0))
     }
 
     @Test
