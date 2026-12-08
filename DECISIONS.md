@@ -3381,3 +3381,26 @@ No test: the watch is told the time by its caller, and `StallWatchTest`
 holds its rule; a test cannot set the tablet's clock to show the
 difference. The look at the room in the same loop is timed the same way,
 and is left with the review's other findings about keeping takes.
+
+### 126. A file for Play a File is copied in on its own
+
+A file picked for Play a File is copied into the app's cache and played
+from there. The outside review of 2026-12-06 (T05-14 and L02-14) found
+three slips in that copy. The folder was emptied before the new copy was
+made, so a pick that failed (a file that could not be read) left Play a
+File on a file deleted, and the next Listen failed. Two files picked one
+after the other were copied into the same folder at once, each emptying
+it for the other. And the file's name was asked of its provider outside
+the guard, so a provider that refused threw, and the app ended.
+
+Each pick is now copied into a folder of its own, one at a time; the
+folders before it go once the copy is whole, all but the one picked
+last, which may be playing. A pick that fails leaves Play a File as it
+was and says why, as does a provider that refuses to name the file. A
+name that is empty or only dots, which would name the copy's folder or
+the one above it, is copied in as recording.wav.
+
+Tests: `PlayFileImportTest` (device): a pick that fails leaves the file
+there was in place (before, it was deleted), and a provider that refuses
+to name the file (the contacts, which the app may not read) is said
+(before, the app ended). `PlayNameTest` (unit): a name of dots or none.

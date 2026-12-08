@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.sitrelltech.tablettimegrapher.audio.InputDevice
 import com.sitrelltech.tablettimegrapher.audio.Inputs
 import com.sitrelltech.tablettimegrapher.core.CoreInfo
@@ -68,6 +70,19 @@ private const val ROOM_TO_WARN_MIN = 120L
 
 /** An export older than this is let go when another is packed, ms (DECISIONS 54). */
 private const val EXPORT_KEPT_MS = 60 * 60 * 1000L
+
+/** The name a file picked for Play a File is copied in under where its own can't serve (DECISIONS 126). */
+internal const val PLAY_NAME_NONE = "recording.wav"
+
+/**
+ * The name a file picked for Play a File, called [shown] by its provider, is copied in under: its own,
+ * each letter other than a plain one, a digit, ".", "_" or "-" made "_", and [PLAY_NAME_NONE] where
+ * that leaves no name, or only dots, which would name the folder or the one above it (DECISIONS 126).
+ */
+internal fun playName(shown: String?): String {
+    val plain = shown.orEmpty().replace(Regex("[^A-Za-z0-9._-]"), "_")
+    return if (plain.all { it == '.' }) PLAY_NAME_NONE else plain
+}
 
 /**
  * The bench's state: the settings, the take on the bench, and the
@@ -956,33 +971,52 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
      * Take a recording picked from the tablet's files as the file to play:
      * core reads a file by its path, so it is copied into the app's cache.
      */
+    /** One sound file copied in for Play a File at a time (DECISIONS 126). */
+    private val copyingIn = Mutex()
+
     fun importFile(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
-            val app = getApplication<Application>()
+            copyingIn.withLock { copyIn(uri) }
+        }
+    }
+
+    /**
+     * Copy the sound file at [uri] in for Play a File, into a folder of its own. The copies before it
+     * go only once it is whole, but for the one picked last, which may be playing: a copy that fails
+     * leaves Play a File on the file it had, and a file picked while another copies waits for it
+     * rather than emptying its folder (DECISIONS 126).
+     */
+    private fun copyIn(uri: Uri) {
+        val app = getApplication<Application>()
+        val replay = File(app.cacheDir, "replay")
+        var into: File? = null
+        val why = try {
             val name = app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                 ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-                ?: "recording.wav"
-            val dir = File(app.cacheDir, "replay").apply {
-                deleteRecursively()
-                mkdirs()
+            replay.mkdirs()
+            val dir = java.nio.file.Files.createTempDirectory(replay.toPath(), "pick").toFile().also { into = it }
+            val copy = File(dir, playName(name))
+            val copied = app.contentResolver.openInputStream(uri)?.use { input ->
+                copy.outputStream().use { input.copyTo(it) }
             }
-            val copy = File(dir, name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
-            try {
-                val copied = app.contentResolver.openInputStream(uri)?.use { input ->
-                    copy.outputStream().use { input.copyTo(it) }
-                }
-                if (copied == null) {
-                    engine.report("The file could not be opened.")
-                    return@launch
-                }
-            } catch (e: java.io.IOException) {
-                engine.report("The file could not be read: ${e.message ?: "no reason given"}.")
-                return@launch
-            } catch (e: SecurityException) {
-                engine.report("The file could not be read: ${e.message ?: "no reason given"}.")
-                return@launch
+            if (copied == null) {
+                "The file could not be opened."
+            } else {
+                val before = settings.value.filePath.takeIf { it.isNotEmpty() }?.let { File(it).parentFile }
+                update { it.copy(filePath = copy.absolutePath, fileName = name ?: copy.name, input = InputKind.File) }
+                replay.listFiles()?.filter { it != dir && it != before }?.forEach { it.deleteRecursively() }
+                null
             }
-            update { it.copy(filePath = copy.absolutePath, fileName = name, input = InputKind.File) }
+        } catch (e: IOException) {
+            "The file could not be read: ${e.message ?: "no reason given"}."
+        } catch (e: SecurityException) {
+            "The file could not be read: ${e.message ?: "no reason given"}."
+        } catch (e: IllegalArgumentException) {
+            "The file could not be read: ${e.message ?: "no reason given"}."
+        }
+        if (why != null) {
+            into?.deleteRecursively()
+            engine.report(why)
         }
     }
 
